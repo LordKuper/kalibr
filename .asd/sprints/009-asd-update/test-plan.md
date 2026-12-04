@@ -63,13 +63,15 @@ responsibility:
 
 ## Suite run
 
-Предварительные доказательства записаны в `Area runs`. Адресные проверки после авторинга перечислены ниже. Полный контрольный прогон делегируется отдельно.
+Полный контрольный прогон выполнен последовательно. Предварительные результаты сохранены в `Area runs`.
 
-- Command: `dotnet test --solution Kalibr.slnx --filter-class '*NoSmtpTests' --filter-class '*PromotionRatingMessageTests' --filter-class '*AuthorizationTests' --filter-class '*OptimisticConcurrencyTests'`; `npm --prefix web test -- src/features/auth/linkScreens.test.tsx src/features/desk/ConnectUnitPage.test.tsx src/features/promotion/RatingMessagesPage.test.tsx`
-- Scope: named
-- Result: pass — 31 серверная и 29 веб-проверок, 0 сбоев, 0 пропущено.
-- Lint / build: pass для `npm --prefix web run lint` с проверкой типов и компиляции тестируемых серверных проектов.
+- Command: `dotnet test --solution Kalibr.slnx` и затем `npm --prefix web test`.
+- Scope: full
+- Scope evidence: изменения общей платформы, доступа, API, испытательной инфраструктуры и SPA затрагивают несколько модулей одновременно. Выбор отдельных тестов не покрывал бы общие зависимости.
+- Result: pass — сервер 961 из 961, веб 858 из 858 в 85 файлах. Оба раннера завершились с кодом 0. Сбоев и пропусков нет.
+- Lint / build: pass — `npm --prefix web run lint`, `dotnet build Kalibr.slnx --tl:off` и `npm --prefix web run build` завершились с кодом 0. Сборка .NET без предупреждений.
 - Allowance: проверки охватывают выдачу доступа и безопасное локальное восстановление с PostgreSQL, полный переход к круговой оценке без SMTP, адресность сообщений при SMTP, обнаружение действий комиссии и временное хранение черновика в веб-интерфейсе. Две детерминированные гонки и общие фикстуры обслуживают разные серверные контракты.
+- HEAD: b9ed4f4cc8078096a191549e1843842d8a95e6c2
 
 ## Defects
 
