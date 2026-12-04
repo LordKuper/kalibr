@@ -35,6 +35,8 @@ responsibility:
 | AC-11 · Ручная выдача и перевыпуск ссылок | Прежний запрет может лишить назначенных HR, глобального администратора или руководителя регистрации; перевыпуск может раскрыть доступ вне назначения, оставить действующим старый токен или изменить права при погашении | Интеграционный, PostgreSQL | add | Один сценарий проверяет переход через HTTP от назначения до выдачи, подтверждённого перевыпуска и входа всех трёх получателей с прежними правами. Он проверяет этап, блокировку, область руководителя, отказы для других ролей и обязательную актуальную версию. |
 | AC-5, AC-8 · Истечение и конкурентный перевыпуск | Изменение теста может потерять проверку истечения или принять два перевыпуска по одной версии | Интеграционный, PostgreSQL | keep | `Ac5_Ac8_ReplacementRequiresTheCurrentVersionAndAnExpiredLinkCannotBeSpent` сохраняет отказ по истёкшей ссылке, детерминированную гонку и одноразовость. Удалено устаревшее ожидание о роли HR, которое заменяет сценарий AC-11. |
 | AC-11 · Отображение подготовленных ссылок | Удаление прежнего статуса может повлиять на обработку готового черновика и явное подтверждение замены | Компонентный и контрактный | none | `RatingMessagesPage.test.tsx` проверяет те же состояния выдачи и подтверждения для любого получателя. Готовые строки не зависят от роли получателя. Схема сверяется при сборке и проверке API. |
+| AC-3, AC-5, AC-8 · Перевыпуск при смене режима доставки | Вкладка с кэшированным SMTP может отозвать действующую ссылку до согласия отправителя | Компонентный | add | Два действия в списке пользователей и общее действие рабочего стола проверяют отмену без POST, единственный POST после подтверждения и показ подготовленного сообщения из ручного ответа. |
+| wave-1/iter-02, замечание 2 · Загрузка параметров доставки | Признак загрузки может остаться только внутри отключённого действия | Компонентный | keep | Действующие сценарии списка пользователей, рабочего стола и подключения подразделения расширены проверкой видимого текста с `role="status"` во время отложенного ответа и его исчезновения после ответа. |
 
 ## Removed tests
 
@@ -46,6 +48,8 @@ responsibility:
 | Test | Gap proof | Regression proof |
 |---|---|---|
 | `PromotionRatingMessageTests.cs:Ac11_TheHeadCanIssueAndReplaceRegistrationLinksForAssignedPrivilegedRaters` | В изолированной копии `8dab3dd9^` без нового сценария пять прежних проверок после удаления устаревшего ожидания зелёные. `dotnet .asd/tmp/009-entry3-rater-proof/before/tests/Kalibr.Tests/bin/Debug/net10.0/Kalibr.Tests.dll -class Kalibr.Tests.PromotionRatingMessageTests -method- Kalibr.Tests.PromotionRatingMessageTests.Ac11_TheHeadCanIssueAndReplaceRegistrationLinksForAssignedPrivilegedRaters` → exit 0. | Fail-first на `8dab3dd9^`: `dotnet .asd/tmp/009-entry3-rater-proof/before/tests/Kalibr.Tests/bin/Debug/net10.0/Kalibr.Tests.dll -method Kalibr.Tests.PromotionRatingMessageTests.Ac11_TheHeadCanIssueAndReplaceRegistrationLinksForAssignedPrivilegedRaters` → exit 1, `Kalibr.Tests.PromotionRatingMessageTests.Ac11_TheHeadCanIssueAndReplaceRegistrationLinksForAssignedPrivilegedRaters`: глобальный администратор получил `RequiresAdministrator` вместо `Ready`. Проверен один тест, runs: 1. |
+| `userMail.test.tsx: %s confirms and handles a manual response with cached SMTP enabled (AC-3, AC-5, AC-8)` | Изолированная копия `fa74ed8b^` с прежним кодом и прежними тестами. `npm --prefix .asd/tmp/009-fix2-proof/web test -- src/features/users/userMail.test.tsx src/features/desk/ConnectUnitPage.test.tsx src/features/desk/DeskPage.test.tsx` → exit 0, 41 из 41. | Fail-first на `fa74ed8b^` с тестами из `3b1a1ae4`. `npm --prefix .asd/tmp/009-fix2-proof/web test -- src/features/users/userMail.test.tsx src/features/desk/ConnectUnitPage.test.tsx src/features/desk/DeskPage.test.tsx -t 'cached SMTP enabled\|explains the loading delivery mode\|waits for the delivery mode'` → exit 1. Варианты `resend-invitation` и `send-password-reset` упали на первом клике с одним POST при ожидаемых нуле. runs: 1 (общий прогон). |
+| `DeskPage.test.tsx: confirms and handles a manual response with cached SMTP enabled (AC-3, AC-5, AC-8)` | Тот же изолированный прогон прежних тестов на `fa74ed8b^`, 41 из 41, exit 0. | Fail-first на `fa74ed8b^` с тестами из `3b1a1ae4`. `npm --prefix .asd/tmp/009-fix2-proof/web test -- src/features/users/userMail.test.tsx src/features/desk/ConnectUnitPage.test.tsx src/features/desk/DeskPage.test.tsx -t 'cached SMTP enabled\|explains the loading delivery mode\|waits for the delivery mode'` → exit 1. `confirms and handles a manual response with cached SMTP enabled (AC-3, AC-5, AC-8)` упал на первом клике с одним POST при ожидаемых нуле. runs: 1 (тот же прогон). |
 
 ## Suite run
 
@@ -89,6 +93,16 @@ responsibility:
 - Result: pass — сервер 156 из 156, веб 19 из 19 в 6 файлах. Оба раннера завершились с кодом 0. Сбоев и пропусков нет. Веб-раннер выводил сообщения jsdom о `getComputedStyle` с псевдоэлементами.
 - Lint / build: pass — `npm --prefix web run lint`, `dotnet build Kalibr.slnx --tl:off`, `npm --prefix web run build` и `npm --prefix web run check:api` завершились с кодом 0. Сборка .NET без предупреждений и ошибок.
 - HEAD: c53b88ba455cefe857d2a9d32ff90338c3952077
+
+Адресная перепроверка после ревью wave-1/iter-02. Идентификаторы HEAD совпали до и после. Пути к рабочему коду, тестам, OpenAPI и заглушкам были чисты.
+
+- Command: `npm --prefix web test -- src/features/users/userMail.test.tsx src/features/desk/ConnectUnitPage.test.tsx src/features/desk/DeskPage.test.tsx`
+- Scope: named
+- Result: pass — 44 из 44 в 3 файлах, exit 0. Веб-раннер выводил сообщения jsdom о `getComputedStyle` с псевдоэлементами.
+- Lint / build: pass — `npm --prefix web run lint` и `npm --prefix web run build` завершились с кодом 0.
+- HEAD: 3b1a1ae457745375cacd26188af2feb35752ce9b
+
+В общем fail-first прогоне из таблицы Added tests также упали четыре расширенных случая: два варианта `waits for the delivery mode and confirms a manual replacement (AC-3, AC-5, AC-8)`, `explains the loading delivery mode and locks the unit choice until the letter is sent` и `explains the loading delivery mode, then sends with the account version and reports delivery`. Все четыре не нашли текст «Уточняем режим доставки…» с `role="status"`. Всего 7 ожидаемых сбоев, exit 1.
 
 ## Defects
 
