@@ -1,13 +1,13 @@
 {
   "sprint_id": "009-asd-update",
   "branch": "sprint/009-asd-update",
-  "phase": "scope",
+  "phase": "audit",
   "workflow": "lite",
   "documents": { "audit": true, "prd": true, "ux_spec": false, "design_system": true, "adr": true, "c4": true },
-  "mockup_format": "none",
+  "mockup_format": "html",
   "cleanup": true,
   "user_gates": "adaptive",
-  "gate_decisions": [{ "gate": "workflow choice", "decision_actor": "user", "reason": "lite", "evidence": "decisions-log.md 2026-12-04" }],
+  "gate_decisions": [{ "gate": "workflow choice", "decision_actor": "user", "reason": "lite", "evidence": "decisions-log.md 2026-12-04" }, { "gate": "approach choice", "decision_actor": "user", "reason": "email identifier; administrator-mediated access and recovery", "evidence": "research.md Approaches" }, { "gate": "scope", "decision_actor": "user", "reason": "accepted AC-1..AC-9 and mockups; retro A-7 rejected", "evidence": "sprint.md; design/mockups; decisions-log.md; zero review iterations and fix rounds", "artifact_revision": "scope 2026-12-04" }],
   "task_routing": {},
   "skipped_phases": [],
   "reviews": {
