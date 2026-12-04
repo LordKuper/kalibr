@@ -1,15 +1,39 @@
+---
+responsibility:
+  owns: approved decisions for THIS sprint
+  excludes: cross-sprint/durable decisions, sprint state, review notes
+  delegates_to: docs/** + adr fold targets (durable design decisions), CHANGELOG.md (releases), .asd/project/stubs.md (standing open defects), .asd/project/retro-backlog.md (retro row dispositions), state.json (state), reviews/ (verdicts)
+---
+
 # Decisions Log
 
-- 2026-12-04 — Пользователь выбрал workflow lite.
-- 2026-12-04 — Пользователь поручил включить все существовавшие изменения в новый спринт; они зафиксированы в dec4db59 до архивирования спринта 008. Порядок отличается от предусмотренного workflow.
-- 2026-12-04 — Пользователь выбрал подход A: проверить и сохранить обновление; project.mockup_format остаётся html.
-- 2026-12-04 — Retro A-6 закрыт: .asd/rules/git-strategy.md требует commit-check до commit и проверяет лимит 50 символов.
-- 2026-12-04 — Пользователь уточнил основной объём: все функции системы должны выполняться без SMTP и использования электронной почты; предыдущий черновик объёма обновления ASD отклонён. Коммит обновления сохраняется в ветке.
-- 2026-12-04 — Пользователь уточнил: почта остаётся основным сценарием; работа без неё предоставляется отдельным режимом.
-- 2026-12-04 — Подход A принят пользователем: e-mail остаётся идентификатором, в режиме без почты доступ и восстановление выполняются через администратора.
-- 2026-12-04 — В режиме без SMTP система формирует mailto: с готовым содержимым; копирование остаётся доступным при отсутствии почтовой программы.
-- 2026-12-04 — Пользователь уточнил: при переходе к круговой оценке руководителю показывается суммарный список оценивающих с подготовленной информацией и mailto: для каждого; учётные записи и приглашения к этому моменту созданы.
-- 2026-12-04 — Пользователь уточнил назначение писем: регистрация; регистрация и оценка конкретных сотрудников; только оценка конкретных сотрудников.
-- 2026-12-04 — Пользователь уточнил тон приглашения к оценке: доброжелательное побуждение без указания на обязательность участия.
-- 2026-12-04 — Пользователь принял объём AC-1–AC-9, формулировку писем и макеты; ретро 008#A-7 отдельно отклонён пользователем. Для AC-1–AC-9: 0 итераций ревью и 0 раундов исправлений.
-- 2026-12-04 — Для подготовки HTML-ресурсов использована временная проекция DESIGN.md: 52 ссылки на составные типографические токены раскрыты в ссылки на те же свойства 13 существующих групп; значения не менялись. Исходный DESIGN.md не изменён. Генератор исходного файла выдавал undefined token --typography-body-md; проверка постоянных ресурсов потребуется при переносе.
+Per-sprint, append-only. Never edited or removed. Created at `scope`, rotated at phase entry (`.asd/rules/artifact-layout.md` "Decisions log"), archived with the sprint.
+
+## Entry format
+
+```markdown
+## YYYY-MM-DD — <one-line summary>
+
+- **Decision**: <what was decided> (≤3 sentences)
+- **Rationale**: <why> (≤3 sentences)
+- **Affected docs**: <links> (unrestricted)
+```
+
+A no-op skip, other zero-content decision, dispatch routing line or failed-dispatch reconstruction uses the one-line form instead:
+
+```markdown
+- YYYY-MM-DD — <phase> skipped: <reason>
+- YYYY-MM-DD — route <taskIds>: <tier>, dispatch HEAD <sha>[; risk <declaration>]
+- YYYY-MM-DD — reconstruction: landed <ids>; re-dispatched <ids>
+- YYYY-MM-DD — stall: <agent> <dispatch ids>
+- YYYY-MM-DD — cleanup checkpoint <sha>
+- YYYY-MM-DD — cleanup: removed <paths/symbols>; reverted <ids or none>; verified <build, lint, tests @sha>
+```
+
+## Durability rule
+
+A decision whose value must survive this sprint's archival is ALSO written into an existing persistent home — a `docs/` fold target, `CHANGELOG.md`, `.asd/project/stubs.md`, or `.asd/project/retro-backlog.md` (retro row dispositions). Never invent a new document type for this. This log records that the decision was made; the persistent home is what a later sprint can still read.
+
+## Entries
+
+<!-- entries appended below this line -->
