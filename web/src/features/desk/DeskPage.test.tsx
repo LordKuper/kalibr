@@ -1,4 +1,10 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -632,12 +638,17 @@ describe("an invitation sent again from the desk (AC-39, AC-40)", () => {
     await openResend(user);
     expect(fakeApi.calls(MAIL_SETTINGS)).toHaveLength(0);
     expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(0);
-    const confirm = within(await screen.findByRole("dialog"));
+    const dialog = await screen.findByRole("dialog");
+    const confirm = within(dialog);
     expect(
       confirm.getByText(/прежняя ссылка.*перестанет работать/),
     ).toBeInTheDocument();
     await user.click(confirm.getByRole("button", { name: "Отмена" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => {
+      fireEvent.animationEnd(dialog);
+      fireEvent.transitionEnd(dialog);
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
     expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(0);
 
     await openResend(user);

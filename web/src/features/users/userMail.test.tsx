@@ -1,4 +1,11 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 import { queryClient } from "../../api/queryClient";
@@ -225,12 +232,17 @@ describe("row menu (AC-6, AC-9, AC-11)", () => {
       await user.click(await screen.findByRole("menuitem", { name: item }));
       expect(fakeApi.calls(MAIL_SETTINGS)).toHaveLength(0);
       expect(fakeApi.calls(route)).toHaveLength(0);
-      const confirm = within(await screen.findByRole("dialog"));
+      const dialog = await screen.findByRole("dialog");
+      const confirm = within(dialog);
       expect(
         confirm.getByText(/прежняя ссылка.*перестанет работать/),
       ).toBeInTheDocument();
       await user.click(confirm.getByRole("button", { name: "Отмена" }));
-      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      await waitFor(() => {
+        fireEvent.animationEnd(dialog);
+        fireEvent.transitionEnd(dialog);
+        expect(screen.queryByRole("dialog")).toBeNull();
+      });
       expect(fakeApi.calls(route)).toHaveLength(0);
 
       await openMenuOf(user, row);
@@ -273,8 +285,8 @@ describe("row menu (AC-6, AC-9, AC-11)", () => {
       });
       expect(loading).toBeVisible();
       await openMenuOf(user, row);
-      const pending = await screen.findByRole("menuitem", {
-        name: LOADING_DELIVERY,
+      const pending = await screen.findByText(LOADING_DELIVERY, {
+        ignore: '[role="status"]',
       });
       await user.click(pending);
       expect(fakeApi.calls(route)).toHaveLength(0);
