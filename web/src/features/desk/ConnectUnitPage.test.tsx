@@ -13,6 +13,7 @@ const CREATE_ROUTE = "POST /api/v1/users";
 const RESEND_ROUTE = "POST /api/v1/users/acc-head/resend-invitation";
 const MAIL_SETTINGS = "GET /api/v1/mail-settings";
 const CREATE_LABEL = "Создать и отправить приглашение";
+const LOADING_DELIVERY = "Уточняем режим доставки…";
 const SENDING_TEXT =
   "Пока идёт отправка письма, выбор подразделения и повторная отправка в других строках недоступны.";
 const HEAD = { id: "e-head", fullName: "Иванов Иван Иванович" };
@@ -219,14 +220,31 @@ describe("the account of the one who is assigned is offered whether or not the o
 });
 
 describe("the unit page says why its choices are off while an invitation is being sent (AC-83)", () => {
-  it("shows the reason and turns the choice of the unit off until the letter is sent", async () => {
+  it("explains the loading delivery mode and locks the unit choice until the letter is sent", async () => {
     serve({ ...BOTH_PRESENT, headAccount: INVITED_HEAD_ACCOUNT });
+    const settings = deferred<Response>();
+    fakeApi.on(MAIL_SETTINGS, () => settings.promise);
     const sent = deferred<Response>();
     fakeApi.on(RESEND_ROUTE, () => sent.promise);
     const user = renderPage();
+    const loading = await screen.findByText(LOADING_DELIVERY, {
+      selector: '[role="status"]',
+    });
+    expect(loading).toBeVisible();
+    const unavailable = screen.getByRole("button", { name: LOADING_DELIVERY });
+    expect(unavailable).toBeDisabled();
+    await user.click(unavailable);
+    expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(0);
+
+    settings.resolve(Response.json({ smtpEnabled: true }));
+    const resend = await screen.findByRole("button", {
+      name: "Отправить приглашение повторно",
+    });
+    expect(loading).not.toBeInTheDocument();
+    await user.click(resend);
     await user.click(
-      await screen.findByRole("button", {
-        name: "Отправить приглашение повторно",
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "Отправить",
       }),
     );
 

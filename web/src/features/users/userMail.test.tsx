@@ -38,6 +38,7 @@ const RESET_LINK = /Отправить ссылку для сброса паро
 const OLD_RESET = /Сбросить пароль/;
 const MAIL_NOT_SENT = /Почтовый сервер не принял письмо/;
 const MAIL_SETTINGS = "GET /api/v1/mail-settings";
+const LOADING_DELIVERY = "Уточняем режим доставки…";
 
 function serveUsers() {
   fakeApi.on("GET /api/v1/users", () =>
@@ -70,6 +71,11 @@ async function openMenuOf(
       name: `Действия с пользователем ${row.email}`,
     }),
   );
+}
+
+async function confirmSend(user: ReturnType<typeof userEvent.setup>) {
+  const confirm = within(await screen.findByRole("dialog"));
+  await user.click(confirm.getByRole("button", { name: "Отправить" }));
 }
 
 const rowOf = (row: UserResponse) =>
@@ -184,6 +190,7 @@ describe("row menu (AC-6, AC-9, AC-11)", () => {
 
       await openMenuOf(user, row);
       await user.click(await screen.findByRole("menuitem", { name: item }));
+      await confirmSend(user);
 
       expect(await screen.findByText(sentText)).toBeInTheDocument();
       const [request] = fakeApi.calls(`POST /api/v1/users/${row.id}/${action}`);
@@ -192,6 +199,47 @@ describe("row menu (AC-6, AC-9, AC-11)", () => {
         expect(fakeApi.calls("GET /api/v1/users")).toHaveLength(2),
       );
       expect(screen.queryByText(MAIL_NOT_SENT)).not.toBeInTheDocument();
+    },
+  );
+
+  it.each([
+    ["resend-invitation", INVITED, RESEND, "accept-invitation"],
+    ["send-password-reset", ACTIVE, RESET_LINK, "reset-password"],
+  ] as const)(
+    "%s confirms and handles a manual response with cached SMTP enabled (AC-3, AC-5, AC-8)",
+    async (action, row, item, destination) => {
+      queryClient.setQueryData(["mail-settings"], { smtpEnabled: true });
+      fakeApi.on(MAIL_SETTINGS, () => Response.json({ smtpEnabled: false }));
+      const route = `POST /api/v1/users/${row.id}/${action}`;
+      const body = `https://kalibr.test/${destination}#token=prepared`;
+      fakeApi.on(route, () =>
+        Response.json({
+          ...row,
+          preparedMail: { recipient: row.email, subject: "Новая ссылка", body },
+        }),
+      );
+      await openUsers();
+      const user = userEvent.setup();
+
+      await openMenuOf(user, row);
+      await user.click(await screen.findByRole("menuitem", { name: item }));
+      expect(fakeApi.calls(MAIL_SETTINGS)).toHaveLength(0);
+      expect(fakeApi.calls(route)).toHaveLength(0);
+      const confirm = within(await screen.findByRole("dialog"));
+      expect(
+        confirm.getByText(/прежняя ссылка.*перестанет работать/),
+      ).toBeInTheDocument();
+      await user.click(confirm.getByRole("button", { name: "Отмена" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(fakeApi.calls(route)).toHaveLength(0);
+
+      await openMenuOf(user, row);
+      await user.click(await screen.findByRole("menuitem", { name: item }));
+      expect(fakeApi.calls(route)).toHaveLength(0);
+      await confirmSend(user);
+
+      expect(await screen.findByLabelText("Текст сообщения")).toHaveValue(body);
+      expect(fakeApi.calls(route)).toHaveLength(1);
     },
   );
 
@@ -220,10 +268,14 @@ describe("row menu (AC-6, AC-9, AC-11)", () => {
       await openUsers();
       const user = userEvent.setup();
 
+      const loading = await screen.findByText(LOADING_DELIVERY, {
+        selector: '[role="status"]',
+      });
+      expect(loading).toBeVisible();
       await openMenuOf(user, row);
-      const pending = await screen.findByText(
-        /Уточняем режим доставки|Отправить приглашение повторно|Отправить ссылку для сброса пароля/,
-      );
+      const pending = await screen.findByRole("menuitem", {
+        name: LOADING_DELIVERY,
+      });
       await user.click(pending);
       expect(fakeApi.calls(route)).toHaveLength(0);
 
@@ -231,6 +283,7 @@ describe("row menu (AC-6, AC-9, AC-11)", () => {
         settings.resolve(Response.json({ smtpEnabled: false })),
       );
       const manualAction = await screen.findByText(label, { exact: true });
+      expect(loading).not.toBeInTheDocument();
       await user.click(manualAction);
       const confirm = within(await screen.findByRole("dialog"));
       expect(
@@ -264,6 +317,7 @@ describe("row menu (AC-6, AC-9, AC-11)", () => {
 
     await openMenuOf(user, INVITED);
     await user.click(await screen.findByRole("menuitem", { name: RESEND }));
+    await confirmSend(user);
 
     expect(await screen.findByText("Отправка письма…")).toBeInTheDocument();
     await openMenuOf(user, INVITED);
@@ -290,6 +344,7 @@ describe("row menu (AC-6, AC-9, AC-11)", () => {
 
     await openMenuOf(user, INVITED);
     await user.click(await screen.findByRole("menuitem", { name: RESEND }));
+    await confirmSend(user);
 
     expect(await screen.findByText(MAIL_NOT_SENT)).toBeInTheDocument();
     expect(
@@ -306,6 +361,7 @@ describe("row menu (AC-6, AC-9, AC-11)", () => {
 
     await openMenuOf(user, INVITED);
     await user.click(await screen.findByRole("menuitem", { name: RESEND }));
+    await confirmSend(user);
 
     expect(
       await screen.findByText(/Данные изменены другим пользователем/),
