@@ -12,10 +12,13 @@ responsibility:
 |---|---|---|
 | 1 | e918f936 | full change surface |
 | 2 | e240c3f3 | delta since entry 1 |
+| 3 |  | delta since entry 2 |
 
 До выбора новых проверок запущены существующие серверный и веб-наборы на `d782a17ef3ca1715731264330386229686e35bfa`. Платформа, управление пользователями, продвижение, рабочий стол, OpenAPI и общие компоненты SPA затронуты одновременно. После применения исключений consumer-review в diff 158 файлов, среди которых есть изменения от обновления ASD. Прогоны использовали рабочие команды проекта, веб-набор запускался под Node 24.15.0 и npm 11.12.1. Для следующего полного прогона запускать сервер и веб по очереди.
 
 До выбора новой проверки в записи 2 на чистых путях к коду, тестам и заглушкам на `10e21ad4928a03077df8c907f28a63301ef35d6c` серверный impacted-набор прошёл 326 из 326, веб-набор — 338 из 338 в 32 файлах. Оба раннера завершились с кодом 0. Первая попытка запуска сервера завершилась до исполнения тестов с кодом 5 из-за недопустимых внутренних подстановок в фильтре класса xUnit. Повтор с фильтрами по префиксам классов прошёл.
+
+В записи 3 предварительный прогон на `d9ce9aeb84c7cd3ac39ad220387797a99dc432c3` выявил устаревшее ожидание `RequiresAdministrator` для HR в `PromotionRatingMessageTests.Ac5_Ac8_ReplacementRequiresTheCurrentVersionAndAnExpiredLinkCannotBeSpent`. Получен `PreviouslyIssued`. Сервер: 154 прошло, 1 сбой, 0 пропусков, exit 2. Веб: 19 из 19 в 6 файлах, exit 0.
 
 ## Area runs
 
@@ -29,24 +32,20 @@ responsibility:
 
 | Change | Material risk | Chosen check | Decision | Reason |
 |---|---|---|---|---|
-| AC-3, AC-5, AC-8 · «Пользователи» и подключение подразделения | Пока режим доставки неизвестен, действие может отозвать действующую ссылку без подтверждения | Компонентный | none | Сценарии `userMail.test.tsx` для приглашения и сброса ждут загрузку режима, а `ConnectUnitPage.test.tsx` проверяет отказ получения режима, повтор и подтверждение. Их доказательства перенесены в запись 1. |
-| AC-3, AC-5 · Рабочий стол | После ошибки запроса режима администратор не может подготовить приглашение с рабочего стола | Компонентный | add | `ExpectedActions` показывает собственную кнопку повтора. Проверка другого экрана не выявляет потерю этой кнопки. Проверяем, что при ошибке приглашение не выпускается и что повтор разрешает ручную подготовку. |
-| AC-5, AC-8, AC-10 · Выдача черновика после активации и ограничения учётной записи | Регистрация выигрывает блокировку, но руководитель теряет черновик оценки. Изменение проверок может допустить ссылку для неподходящей учётной записи | Интеграционный, PostgreSQL | none | `PromotionRatingMessageTests` проверяет гонку первой подготовки с регистрацией, ограничения для приглашённого HR, срок и конфликт версий, а `NoSmtpTests` и `AccountLinkTests` проверяют выдачу и погашение приглашений администратором. Изменённый выпуск по SMTP покрывает сценарий совмещённого сообщения. |
-| AC-10 · Уведомления и действия без SMTP | Оценивающий не видит срок, HR не находит заявки без решения | Интеграционный | none | `PromotionDeskActionTests` проверяет срок и снятие действия после оценки. `PromotionResultsTests` проверяет фильтр заявок без решения от лица HR. Матрица маршрутов и доказательства остались в записи 1. |
-| AC-4, AC-10 · `PreparedMail` в сводке, диалоге и подключении сотрудника | Изменение отображения ломает открытие черновика или копирование | Компонентный и статический | none | `RatingMessagesPage.test.tsx` проверяет доступность действий, одинаковый текст для показа и копирования, кодирование `mailto:` и очистку черновика. `userMail.test.tsx` и `ConnectUnitPage.test.tsx` проверяют показ подготовленного текста в диалоге. У создания сотрудника сохранён общий компонент с теми же настройками по умолчанию. Тип и размер кнопок сверены по коду с правилами действий в строке. |
+| AC-11 · Ручная выдача и перевыпуск ссылок | Прежний запрет может лишить назначенных HR, глобального администратора или руководителя регистрации; перевыпуск может раскрыть доступ вне назначения, оставить действующим старый токен или изменить права при погашении | Интеграционный, PostgreSQL | add | Один сценарий проверяет переход через HTTP от назначения до выдачи, подтверждённого перевыпуска и входа всех трёх получателей с прежними правами. Он проверяет этап, блокировку, область руководителя, отказы для других ролей и обязательную актуальную версию. |
+| AC-5, AC-8 · Истечение и конкурентный перевыпуск | Изменение теста может потерять проверку истечения или принять два перевыпуска по одной версии | Интеграционный, PostgreSQL | keep | `Ac5_Ac8_ReplacementRequiresTheCurrentVersionAndAnExpiredLinkCannotBeSpent` сохраняет отказ по истёкшей ссылке, детерминированную гонку и одноразовость. Удалено устаревшее ожидание о роли HR, которое заменяет сценарий AC-11. |
+| AC-11 · Отображение подготовленных ссылок | Удаление прежнего статуса может повлиять на обработку готового черновика и явное подтверждение замены | Компонентный и контрактный | none | `RatingMessagesPage.test.tsx` проверяет те же состояния выдачи и подтверждения для любого получателя. Готовые строки не зависят от роли получателя. Схема сверяется при сборке и проверке API. |
 
 ## Removed tests
 
 | Test | Reason | In change scope |
 |---|---|---|
 
-Удаления не требуются. Изменённые проверки охватывают разные контракты.
-
 ## Added tests
 
 | Test | Gap proof | Regression proof |
 |---|---|---|
-| `DeskPage.test.tsx > restores manual invitation preparation when delivery settings are retried (AC-3, AC-5)` | Без уведомления о сбое в `DeskPage.tsx` все 18 прежних тестов страницы остаются зелёными. `npm --prefix .asd/tmp/009-entry2-desk-proof/web test -- src/features/desk/DeskPage.test.tsx -t '^(?!.*restores manual invitation preparation)'` → exit 0. | Из изолированной копии убрано уведомление с повтором в `DeskPage.tsx`. `npm --prefix .asd/tmp/009-entry2-desk-proof/web test -- src/features/desk/DeskPage.test.tsx -t 'restores manual invitation preparation'` → exit 1, `restores manual invitation preparation when delivery settings are retried (AC-3, AC-5)`. Не найдена кнопка «Повторить». |
+| `PromotionRatingMessageTests.cs:Ac11_TheHeadCanIssueAndReplaceRegistrationLinksForAssignedPrivilegedRaters` | В изолированной копии `8dab3dd9^` без нового сценария пять прежних проверок после удаления устаревшего ожидания зелёные. `dotnet .asd/tmp/009-entry3-rater-proof/before/tests/Kalibr.Tests/bin/Debug/net10.0/Kalibr.Tests.dll -class Kalibr.Tests.PromotionRatingMessageTests -method- Kalibr.Tests.PromotionRatingMessageTests.Ac11_TheHeadCanIssueAndReplaceRegistrationLinksForAssignedPrivilegedRaters` → exit 0. | Fail-first на `8dab3dd9^`: `dotnet .asd/tmp/009-entry3-rater-proof/before/tests/Kalibr.Tests/bin/Debug/net10.0/Kalibr.Tests.dll -method Kalibr.Tests.PromotionRatingMessageTests.Ac11_TheHeadCanIssueAndReplaceRegistrationLinksForAssignedPrivilegedRaters` → exit 1, `Kalibr.Tests.PromotionRatingMessageTests.Ac11_TheHeadCanIssueAndReplaceRegistrationLinksForAssignedPrivilegedRaters`: глобальный администратор получил `RequiresAdministrator` вместо `Ready`. Проверен один тест, runs: 1. |
 
 ## Suite run
 
@@ -81,6 +80,15 @@ responsibility:
 - Result: pass — сервер 584 из 584, веб 339 из 339 в 32 файлах. Оба раннера завершились с кодом 0. Сбоев и пропусков нет. Веб-раннер выводил сообщения jsdom о `getComputedStyle` с псевдоэлементами.
 - Lint / build: pass — `npm --prefix web run lint`, `dotnet build Kalibr.slnx --tl:off` и `npm --prefix web run build` завершились с кодом 0. Сборка .NET без предупреждений и ошибок.
 - HEAD: 3004b6c23b233a0bfaa527dc189c50dcb58da8e7
+
+Контрольный прогон записи 3. Пути к рабочему коду, тестам, OpenAPI и заглушкам были чисты до и после. Во время прогона коммит `461c4791` отключил внешний обзор в `.asd/project/config.yaml`; diff путей к коду и проверкам между двумя HEAD пуст.
+
+- Command: `dotnet test --project tests/Kalibr.Tests/Kalibr.Tests.csproj --filter-class 'Kalibr.Tests.Promotion*' --filter-class 'Kalibr.Tests.AccountLink*' --filter-class 'Kalibr.Tests.NoSmtpTests' --filter-class 'Kalibr.Tests.AuthorizationTests' --filter-class 'Kalibr.Tests.OptimisticConcurrencyTests' --filter-class 'Kalibr.Tests.ContractTests'` и затем `npm --prefix web test -- src/features/promotion`.
+- Scope: impacted
+- Scope evidence: изменённый `PrepareEmployeeInvitationAsync` вызывается только из `RatingMessageEndpoints`. Покрыты продвижение, ручной режим, погашение приглашений, доступ к маршрутам, обязательный `If-Match` и контракт OpenAPI. В SPA изменён только статус строки сводки и его сгенерированный тип; выполнены тесты продвижения, включая `RatingMessagesPage.test.tsx`. Общая инфраструктура выполнения тестов не менялась.
+- Result: pass — сервер 156 из 156, веб 19 из 19 в 6 файлах. Оба раннера завершились с кодом 0. Сбоев и пропусков нет. Веб-раннер выводил сообщения jsdom о `getComputedStyle` с псевдоэлементами.
+- Lint / build: pass — `npm --prefix web run lint`, `dotnet build Kalibr.slnx --tl:off`, `npm --prefix web run build` и `npm --prefix web run check:api` завершились с кодом 0. Сборка .NET без предупреждений и ошибок.
+- HEAD: c53b88ba455cefe857d2a9d32ff90338c3952077
 
 ## Defects
 
