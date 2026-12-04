@@ -68,3 +68,6 @@ A decision whose value must survive this sprint's archival is ALSO written into 
 - 2026-12-04 — route review-fix wave-1/iter-01: escalated, dispatch HEAD b884996a; risk change: authentication, change: security, change: broad-reasoning.
 - 2026-12-04 — route review-fix wave-1/iter-01 finding 5: standard, dispatch HEAD c4ca9d8b.
 - 2026-12-04 — impl fix for wave-1/iter-01: findings 1–6 resolved; код b34c9020, 918e9a8d, c4ca9d8b; тесты f336b7b6, 9c343500, ea8478a5, 192c24f3; матрица 17 событий 9cb5764e. PostgreSQL 7/7, web 193/193; старый код воспроизводит ошибки, новых дефектов нет.
+- 2026-12-04 — route impl-test entry 2: standard, dispatch HEAD 10e21ad4.
+- 2026-12-04 — unresolved AC-10 scope question: для незарегистрированного оценивающего с привилегированной ролью выдача ссылки руководителю позволяет установить первый пароль к привилегированной записи. Advisor рекомендует сохранить выдачу через администратора до регистрации; это исключение из обещания готовой ссылки требует решения пользователя.
+- 2026-12-04 — impl-test entry 2: impacted set green (584 backend, 339 web), 1/0 tests
