@@ -4,3 +4,6 @@
 {"op":"close","id":"audit#1","kind":"phase","parent":null,"start":"2026-12-04T14:17:22.136Z","end":"2026-12-04T14:19:50.128Z","outcome":"done","attrs":{}}
 {"op":"open","id":"plan#1","kind":"phase","parent":null,"start":"2026-12-04T14:19:50.128Z","attrs":{}}
 {"op":"open","id":"token-storage-decision","kind":"user-wait","parent":"plan#1","start":"2026-12-04T14:23:45.847Z","attrs":{"gate":"token-storage"}}
+{"op":"close","id":"token-storage-decision","kind":"user-wait","parent":"plan#1","start":"2026-12-04T14:23:45.847Z","end":"2026-12-04T14:35:15.700Z","outcome":"done","attrs":{"gate":"token-storage"}}
+{"op":"close","id":"plan#1","kind":"phase","parent":null,"start":"2026-12-04T14:19:50.128Z","end":"2026-12-04T14:37:15.346Z","outcome":"done","attrs":{}}
+{"op":"open","id":"impl#1","kind":"phase","parent":null,"start":"2026-12-04T14:37:15.346Z","attrs":{}}

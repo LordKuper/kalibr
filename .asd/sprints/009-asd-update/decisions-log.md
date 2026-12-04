@@ -39,3 +39,5 @@ A decision whose value must survive this sprint's archival is ALSO written into 
 <!-- entries appended below this line -->
 
 - 2026-12-04 — plan: исправлены примеры макетов: ссылки регистрации используют существующий фрагмент `#token`, переносы строк `mailto:` кодируются как CRLF; содержание согласованных сценариев не менялось.
+- 2026-12-04 — scope amendment: пользователь выбрал выпуск без обратимого хранения, ссылка готова при показе руководителю. AC-10 заменяет AC-6; Tasks 2 / wave 2, 3 / wave 3 и 5 / wave 5. Стоимость AC-6: 0 итераций и 0 раундов исправлений; AC-10: 0 и 0.
+- 2026-12-04 — plan.md accepted (adaptive, оркестратор): задачи следуют согласованным критериям и выбору пользователя, новых зависимостей нет; исходные `dotnet build Kalibr.slnx --tl:off` и `npm --prefix web run build` успешны.
