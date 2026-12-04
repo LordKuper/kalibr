@@ -116,25 +116,10 @@ public sealed class PromotionRatingMessageTests(NoSmtpHost manual, PromotionHost
     {
         var scene = await PromotionScene.CreateAsync(manual.Host);
         var (_, pendingId, _, _) = await SubmitAssignmentsAsync(scene);
-        var privilegedEmployee = (await scene.Org.Admin.CreateEmployeeAsync(scene.Org.Sibling.Id)).Id;
-        var privileged = await scene.Org.Admin.InviteUserAsync(Scenarios.Hr, privilegedEmployee);
-        var candidate = await scene.NewCandidateAsync();
-        var raters = await scene.NewRatersAsync(3, 2);
-        var application = await scene.SubmitForAdmissionAsync(candidate, raters);
-        var assignments = raters[..^1].Select(rater => new { employeeId = rater.Employee, email = (string?)null })
-            .Append(new { employeeId = privilegedEmployee, email = (string?)null }).ToArray();
-        (await scene.Org.TeamHead.Client.PutAsync(
-            $"/api/v1/promotion/applications/{application.Id}/raters", new { raters = assignments }, application.ETag)).Expect(HttpStatusCode.OK);
         await scene.PutInStageAsync(3);
         var head = scene.Org.TeamHead.Client;
         var path = MessagePath(scene);
         var shown = Rows((await head.PostAsync(path)).Expect(HttpStatusCode.OK).Json!);
-        var restricted = shown.Single(row => Id(row) == privilegedEmployee);
-        Status(restricted).Should().Be("RequiresAdministrator");
-        restricted["body"].Should().BeNull();
-        var privilegedTag = (await scene.Org.Admin.GetUserAsync(privileged.Id)).ETag;
-        (await head.PostAsync($"{path}/{privilegedEmployee}", ifMatch: privilegedTag)).Expect(HttpStatusCode.Conflict);
-        (await scene.Org.Admin.GetUserAsync(privileged.Id)).ETag.Should().Be(privilegedTag);
         var current = shown.Single(row => Id(row) == pendingId);
         var stale = VersionETag.Format(current["version"]!.GetValue<int>());
         var old = Draft(current).Token;
@@ -154,6 +139,88 @@ public sealed class PromotionRatingMessageTests(NoSmtpHost manual, PromotionHost
         var token = Draft(winner.Json!).Token;
         (await anonymous.PostAsync(AcceptInvitation, new { token, password = Password })).Expect(HttpStatusCode.NoContent);
         (await anonymous.PostAsync(AcceptInvitation, new { token, password = Password })).Expect(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Ac11_TheHeadCanIssueAndReplaceRegistrationLinksForAssignedPrivilegedRaters()
+    {
+        var scene = await PromotionScene.CreateAsync(manual.Host, withSibling: true);
+        var admin = scene.Org.Admin;
+        var head = scene.Org.TeamHead.Client;
+        var headedUnit = await admin.CreateUnitAsync(scene.Org.Department.Id);
+        var adminEmployee = (await admin.CreateEmployeeAsync(scene.Org.Sibling.Id)).Id;
+        var hrEmployee = (await admin.CreateEmployeeAsync(scene.Org.Sibling.Id)).Id;
+        var headEmployee = (await admin.CreateEmployeeAsync(headedUnit.Id)).Id;
+        var blockedEmployee = (await admin.CreateEmployeeAsync(scene.Org.Sibling.Id)).Id;
+        (await admin.SetHeadAsync(headedUnit, headEmployee)).Expect(HttpStatusCode.OK);
+        var privileged = new[]
+        {
+            (Employee: adminEmployee, Role: Scenarios.GlobalAdmin, Account: await admin.InviteUserAsync(Scenarios.GlobalAdmin, adminEmployee)),
+            (Employee: hrEmployee, Role: Scenarios.Hr, Account: await admin.InviteUserAsync(Scenarios.Hr, hrEmployee)),
+            (Employee: headEmployee, Role: Scenarios.User, Account: await admin.InviteUserAsync(employeeId: headEmployee)),
+        };
+        var blocked = await admin.InviteUserAsync(Scenarios.Hr, blockedEmployee);
+        var candidate = await scene.NewCandidateAsync();
+        var raters = await scene.NewRatersAsync(2, 3);
+        var application = await scene.SubmitForAdmissionAsync(candidate, raters);
+        var assigned = raters[..2].Select(rater => rater.Employee).Concat(privileged.Select(rater => rater.Employee)).Append(blockedEmployee);
+        var assignments = assigned.Select(employeeId => new { employeeId, email = (string?)null }).ToArray();
+        (await head.PutAsync(
+            $"/api/v1/promotion/applications/{application.Id}/raters", new { raters = assignments }, application.ETag)).Expect(HttpStatusCode.OK);
+
+        var path = MessagePath(scene);
+        (await head.PostAsync(path)).Expect(HttpStatusCode.Conflict);
+        await scene.PutInStageAsync(3);
+        (await admin.PostAsync($"/api/v1/users/{blocked.Id}/block", ifMatch: (await admin.GetUserAsync(blocked.Id)).ETag)).Expect(HttpStatusCode.OK);
+        foreach (var rater in privileged)
+        {
+            await scene.Host.ExecuteAsync($"UPDATE users SET link_expires_at = now() - interval '1 second' WHERE id = '{rater.Account.Id}'");
+        }
+
+        foreach (var caller in new[] { admin, scene.Org.Hr.Client, raters[0].Client })
+        {
+            (await caller.PostAsync(path)).Expect(HttpStatusCode.NotFound);
+            (await caller.PostAsync($"{path}/{adminEmployee}", ifMatch: privileged[0].Account.ETag)).Expect(HttpStatusCode.NotFound);
+        }
+
+        var unrelatedHead = scene.Org.SiblingHead.Client;
+        Rows((await unrelatedHead.PostAsync(path)).Expect(HttpStatusCode.OK).Json!).Should().BeEmpty();
+        (await unrelatedHead.PostAsync($"{path}/{adminEmployee}", ifMatch: privileged[0].Account.ETag)).Expect(HttpStatusCode.NotFound);
+
+        var shown = Rows((await head.PostAsync(path)).Expect(HttpStatusCode.OK).Json!);
+        var unavailable = shown.Single(row => Id(row) == blockedEmployee);
+        Status(unavailable).Should().Be("Unavailable");
+        unavailable["body"].Should().BeNull();
+        var blockedTag = (await admin.GetUserAsync(blocked.Id)).ETag;
+        (await head.PostAsync($"{path}/{blockedEmployee}", ifMatch: blockedTag)).Expect(HttpStatusCode.Conflict);
+        (await admin.GetUserAsync(blocked.Id)).ETag.Should().Be(blockedTag);
+
+        using var anonymous = scene.Host.Anonymous();
+        foreach (var rater in privileged)
+        {
+            var ready = shown.Single(row => Id(row) == rater.Employee);
+            Status(ready).Should().Be("Ready", "the assigned rater must be able to register: {0}", rater.Role);
+            ready["recipient"]!.GetValue<string>().Should().Be(rater.Account.Email);
+            var oldToken = Draft(ready).Token;
+            var current = VersionETag.Format(ready["version"]!.GetValue<int>());
+            var replacePath = $"{path}/{rater.Employee}";
+            (await head.PostAsync(replacePath)).Expect(HttpStatusCode.PreconditionRequired);
+            var replacement = (await head.PostAsync(replacePath, ifMatch: current)).Expect(HttpStatusCode.OK);
+            (await head.PostAsync(replacePath, ifMatch: current)).Expect(HttpStatusCode.PreconditionFailed);
+            (await anonymous.PostAsync(AcceptInvitation, new { token = oldToken, password = Password })).Expect(HttpStatusCode.BadRequest);
+
+            var token = Draft(replacement.Json!).Token;
+            (await anonymous.PostAsync(AcceptInvitation, new { token, password = Password })).Expect(HttpStatusCode.NoContent);
+            (await anonymous.PostAsync(AcceptInvitation, new { token, password = Password })).Expect(HttpStatusCode.BadRequest);
+            using var registered = await scene.Host.LoginAsync(rater.Account.Email, Password);
+            var me = (await registered.GetAsync("/api/v1/auth/me")).Expect(HttpStatusCode.OK);
+            me.Id.Should().Be(rater.Account.Id);
+            me.Json!["roles"]!.AsArray().Select(role => role!.GetValue<string>()).Should().BeEquivalentTo(Scenarios.RolesOf(rater.Role));
+            var ratings = Rows((await registered.GetAsync("/api/v1/promotion/ratings/mine")).Expect(HttpStatusCode.OK).Json!);
+            ratings.Select(rating => rating["applicationId"]!.GetValue<Guid>()).Should().Contain(application.Id);
+        }
+
+        (await admin.GetUnitAsync(headedUnit.Id)).Json!["headEmployeeId"]!.GetValue<Guid>().Should().Be(headEmployee);
     }
 
     [Fact]
