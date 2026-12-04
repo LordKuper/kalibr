@@ -4,6 +4,22 @@
  */
 
 export interface paths {
+    "/api/v1/mail-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetMailSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/password-policy": {
         parameters: {
             query?: never;
@@ -3198,6 +3214,9 @@ export interface components {
             email: string;
             password: string;
         };
+        MailSettingsResponse: {
+            smtpEnabled: boolean;
+        };
         /** @enum {unknown} */
         MatrixAction: "Edit" | "Submit" | "Approve" | "Return" | "AcceptChanges" | "AcceptAndRevise" | "RollbackChanges";
         MatrixBlockWeight: {
@@ -4440,6 +4459,26 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    GetMailSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailSettingsResponse"];
+                };
+            };
+        };
+    };
     GetPasswordPolicy: {
         parameters: {
             query?: never;

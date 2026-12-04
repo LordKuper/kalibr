@@ -22,6 +22,7 @@ internal sealed class PasswordResetQueue(
     IAuditWriter audit,
     TimeProvider time,
     IOptions<AccountLinkOptions> links,
+    IOptions<AppOptions> app,
     ILogger<PasswordResetQueue> logger) : BackgroundService
 {
     /// <summary>
@@ -36,11 +37,17 @@ internal sealed class PasswordResetQueue(
         _ => logger.LogWarning("A password reset request was dropped: the queue is full."));
 
     /// <summary>
-    /// Queues a request without waiting; it never fails and never tells whether an account has the address.
+    /// Queues a request for SMTP delivery without revealing whether an account has the address.
     /// </summary>
     /// <param name="email">The trimmed e-mail address from the request.</param>
     /// <param name="requestId">The id of the request, journaled with the link it issues.</param>
-    public void Enqueue(string email, string? requestId) => requests.Writer.TryWrite(new Request(email, requestId));
+    public void Enqueue(string email, string? requestId)
+    {
+        if (app.Value.SmtpEnabled)
+        {
+            requests.Writer.TryWrite(new Request(email, requestId));
+        }
+    }
 
     /// <inheritdoc />
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

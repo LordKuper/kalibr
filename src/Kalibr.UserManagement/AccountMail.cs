@@ -32,6 +32,11 @@ internal sealed class AccountMail(MailSender sender, IOptions<AppOptions> app, I
     /// <returns><see langword="true"/> when the mail server accepted the message.</returns>
     public async Task<bool> SendInvitationAsync(AppUser user, string token, bool isRepeat, CancellationToken cancellationToken)
     {
+        if (!sender.IsEnabled)
+        {
+            return false;
+        }
+
         var body = $"""
             Здравствуйте!
 
@@ -60,6 +65,11 @@ internal sealed class AccountMail(MailSender sender, IOptions<AppOptions> app, I
     /// <returns><see langword="true"/> when the mail server accepted the message.</returns>
     public async Task<bool> SendPasswordResetAsync(AppUser user, string token, string? requestId, CancellationToken cancellationToken)
     {
+        if (!sender.IsEnabled)
+        {
+            return false;
+        }
+
         var body = $"""
             Здравствуйте!
 

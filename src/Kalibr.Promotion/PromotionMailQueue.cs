@@ -29,10 +29,16 @@ internal sealed class PromotionMailQueue(
         letter => logger.LogWarning("A promotion letter of kind {Kind} was dropped: the queue is full.", letter.Kind));
 
     /// <summary>
-    /// Queues a ready letter without waiting; it never fails.
+    /// Queues a ready letter without waiting when SMTP delivery is enabled.
     /// </summary>
     /// <param name="letter">The letter.</param>
-    public void Enqueue(Letter letter) => letters.Writer.TryWrite(letter);
+    public void Enqueue(Letter letter)
+    {
+        if (sender.IsEnabled)
+        {
+            letters.Writer.TryWrite(letter);
+        }
+    }
 
     /// <inheritdoc />
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

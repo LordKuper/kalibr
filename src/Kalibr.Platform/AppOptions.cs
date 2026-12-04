@@ -11,6 +11,11 @@ public sealed class AppOptions
     public Uri PublicBaseUrl { get; set; } = null!;
 
     /// <summary>
+    /// Whether the application delivers messages through SMTP.
+    /// </summary>
+    public bool SmtpEnabled { get; set; } = true;
+
+    /// <summary>
     /// The IANA identifier of the time zone of the organization, which decides where one day ends and the next begins for dates that carry no time.
     /// </summary>
     public string TimeZone { get; set; } = "Europe/Moscow";
