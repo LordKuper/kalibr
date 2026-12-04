@@ -5,7 +5,7 @@ import { api } from "../../api/client";
 import { unwrap } from "../../api/unwrap";
 import { ErrorAlert } from "../../app/ErrorAlert";
 import type { UserRole } from "../../app/featureContract";
-import type { LeaveEdits } from "../../app/leaveGuard";
+import { type LeaveEdits, useMailPreparation } from "../../app/leaveGuard";
 import { invalidateOrgStructure } from "../org-structure/orgStructureApi";
 import { UserForm, type UserInput } from "../users/UserForm";
 import { type UserResponse, usersQueryKey } from "../users/usersApi";
@@ -37,6 +37,7 @@ export function CreateAccountForm({
   scenarioActions,
 }: CreateAccountFormProps) {
   const queryClient = useQueryClient();
+  const prepareMail = useMailPreparation();
   const [isDirty, setIsDirty] = useState(false);
   const create = useMutation({
     mutationFn: async (input: UserInput) => {
@@ -64,7 +65,7 @@ export function CreateAccountForm({
         isNew
         lockedTo={{ employeeId, roles }}
         submitLabel={submitLabel}
-        onSubmit={(input) => create.mutateAsync(input)}
+        onSubmit={(input) => prepareMail(() => create.mutateAsync(input))}
         onCancel={onCancel}
         onDirtyChange={setIsDirty}
         scenarioActions={scenarioActions}

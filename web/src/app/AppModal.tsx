@@ -40,7 +40,9 @@ export function AppModal({
 }: ModalProps & { isUnsaved?: boolean }) {
   const [isTouched, setIsTouched] = useState(false);
   const isModalUnsaved = !!props.open && (isTouched || isUnsaved);
-  const { confirmLeave } = useLeaveGuard({ isUnsaved: isModalUnsaved });
+  const { confirmLeave, isPreparingMail } = useLeaveGuard({
+    isUnsaved: isModalUnsaved,
+  });
   const bodyRef = useRef<HTMLDivElement>(null);
   const stopWaiting = useRef<() => void>(() => {});
   useEffect(() => () => stopWaiting.current(), []);
@@ -73,7 +75,7 @@ export function AppModal({
       {...props}
       afterOpenChange={handleOpenChange}
       onCancel={(event) => {
-        if (event.defaultPrevented) return;
+        if (event.defaultPrevented || isPreparingMail()) return;
         const close = () => onCancel?.(event);
         if (isModalUnsaved) confirmLeave(close);
         else close();

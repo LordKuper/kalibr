@@ -7,6 +7,7 @@ import { ifMatchOf } from "../../api/ifMatch";
 import { unwrap } from "../../api/unwrap";
 import { AppModal } from "../../app/AppModal";
 import { ErrorAlert } from "../../app/ErrorAlert";
+import { useMailPreparation } from "../../app/leaveGuard";
 import { useEditBase } from "../../app/useEditBase";
 import { invalidateOrgStructure } from "../org-structure/orgStructureApi";
 import { PreparedAccountMailModal } from "./PreparedAccountMailModal";
@@ -119,6 +120,7 @@ function UserEditor({
   const queryClient = useQueryClient();
   const { message } = App.useApp();
   const reportMail = useMailReport();
+  const prepareMail = useMailPreparation();
   const { base: existing, noteSaveFailure } = useEditBase(latest);
   const save = useMutation({
     mutationFn: async (account: UserInput) => {
@@ -182,7 +184,11 @@ function UserEditor({
         rolesError={rolesError}
         isNew={!existing}
         submitLabel={existing ? "Сохранить" : "Создать"}
-        onSubmit={(input) => save.mutateAsync(input)}
+        onSubmit={(input) =>
+          existing
+            ? save.mutateAsync(input)
+            : prepareMail(() => save.mutateAsync(input))
+        }
         onCancel={onClose}
       />
     </Space>

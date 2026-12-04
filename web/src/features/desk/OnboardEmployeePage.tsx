@@ -11,7 +11,7 @@ import {
   NO_LEAVE_EDITS,
   useLeaveGuard,
 } from "../../app/leaveGuard";
-import { PreparedMail } from "../../app/PreparedMail";
+import { PreparedMail, usePreparedMailGuard } from "../../app/PreparedMail";
 import { isStaleVersion } from "../../app/useEditBase";
 import { useMailSettings } from "../../app/useMailSettings";
 import { useIsAdmin } from "../auth/useCurrentUser";
@@ -118,6 +118,14 @@ export function OnboardEmployeePage() {
   const [round, setRound] = useState(0);
   const [edits, setEdits] = useState(NO_LEAVE_EDITS);
   const { confirmLeave, leaveAfterSave } = useLeaveGuard(edits);
+  const isAdmin = useIsAdmin();
+  const preparedMail = isAdmin ? outcome?.account?.preparedMail : undefined;
+  const { markCopied } = usePreparedMailGuard(
+    preparedMail ? [preparedMail] : [],
+  );
+  const onCopied = () => {
+    if (preparedMail) markCopied(preparedMail);
+  };
   const navigate = useNavigate();
   const origin = useReturnLink();
   const selection: Selection = round === 0 ? requested : {};
@@ -135,7 +143,9 @@ export function OnboardEmployeePage() {
         current={step}
         reached={reached}
         isLocked={edits.isSaving}
-        onChange={(next) => confirmLeave(() => goTo(next))}
+        onChange={(next) =>
+          confirmLeave(() => goTo(next), { keepsPreparedMail: true })
+        }
       />
       {step === EMPLOYEE_STEP && requested.isPending && <Skeleton active />}
       {step === EMPLOYEE_STEP && !requested.isPending && (
@@ -164,18 +174,22 @@ export function OnboardEmployeePage() {
           }}
           onBack={() => goTo(EMPLOYEE_STEP)}
           onEditsChange={setEdits}
+          onCopied={onCopied}
         />
       )}
       {step === SUMMARY_STEP && outcome && (
         <SummaryStep
           outcome={outcome}
           onBack={() => goTo(ACCOUNT_STEP)}
-          onAnother={() => {
-            setOutcome(undefined);
-            setIsRefused(false);
-            setRound((count) => count + 1);
-            goTo(EMPLOYEE_STEP);
-          }}
+          onCopied={onCopied}
+          onAnother={() =>
+            confirmLeave(() => {
+              setOutcome(undefined);
+              setIsRefused(false);
+              setRound((count) => count + 1);
+              goTo(EMPLOYEE_STEP);
+            })
+          }
         />
       )}
     </ScenarioPage>
@@ -360,6 +374,7 @@ interface AccountStepProps {
   onDone: (outcome: Outcome) => void;
   onBack: () => void;
   onEditsChange: (edits: LeaveEdits) => void;
+  onCopied: () => void;
 }
 
 function AccountStep({
@@ -367,6 +382,7 @@ function AccountStep({
   onDone,
   onBack,
   onEditsChange,
+  onCopied,
 }: AccountStepProps) {
   const { employee, account } = outcome;
   const isAdmin = useIsAdmin();
@@ -386,7 +402,7 @@ function AccountStep({
         <>
           <ResultTable rows={accountRows(account)} />
           {isAdmin && account.preparedMail && (
-            <PreparedMail mail={account.preparedMail} />
+            <PreparedMail mail={account.preparedMail} onCopied={onCopied} />
           )}
           <ActionBar start={<Button onClick={onBack}>Назад</Button>}>
             <Button
@@ -536,15 +552,21 @@ interface SummaryStepProps {
   outcome: Outcome;
   onBack: () => void;
   onAnother: () => void;
+  onCopied: () => void;
 }
 
-function SummaryStep({ outcome, onBack, onAnother }: SummaryStepProps) {
+function SummaryStep({
+  outcome,
+  onBack,
+  onAnother,
+  onCopied,
+}: SummaryStepProps) {
   const isAdmin = useIsAdmin();
   return (
     <FormColumn>
       <ResultTable rows={resultRows(outcome, isAdmin)} />
       {isAdmin && outcome.account?.preparedMail && (
-        <PreparedMail mail={outcome.account.preparedMail} />
+        <PreparedMail mail={outcome.account.preparedMail} onCopied={onCopied} />
       )}
       <ActionBar start={<Button onClick={onBack}>Назад</Button>}>
         <Button onClick={onAnother}>Принять ещё одного сотрудника</Button>

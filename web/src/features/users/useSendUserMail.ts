@@ -6,6 +6,7 @@ import { ifMatchOf } from "../../api/ifMatch";
 import { unwrap } from "../../api/unwrap";
 import { describeApiError } from "../../app/apiErrors";
 import { destructiveConfirm } from "../../app/destructiveConfirm";
+import { useMailPreparation } from "../../app/leaveGuard";
 import { useMailSettings } from "../../app/useMailSettings";
 import {
   type PreparedAccountMail,
@@ -40,6 +41,7 @@ const SENDING_KEY = "send-user-mail";
  */
 export function useSendUserMail() {
   const { message, modal } = App.useApp();
+  const prepareMail = useMailPreparation();
   const reportMail = useMailReport();
   const mailSettings = useMailSettings();
   const isManual = mailSettings.data?.smtpEnabled === false;
@@ -119,7 +121,9 @@ export function useSendUserMail() {
         ...destructiveConfirm(false, {}, true),
         onOk: () => {
           if (confirmation.current !== dialog) return;
-          return send.mutateAsync(user).catch(() => undefined);
+          return prepareMail(() => send.mutateAsync(user)).catch(
+            () => undefined,
+          );
         },
         afterClose: () => {
           if (confirmation.current === dialog) confirmation.current = null;

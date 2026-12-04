@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useReducer,
   useRef,
@@ -19,21 +20,30 @@ export interface LeaveEdits {
   isUnsaved: boolean;
   /** A save is in flight: leaving waits for it. */
   isSaving?: boolean;
+  /** Latest expiry of an uncopied one-time message on the screen. */
+  mailExpiresAt?: number;
 }
 
 /** Edits of a screen with nothing to lose. */
 export const NO_LEAVE_EDITS: LeaveEdits = { isUnsaved: false, isSaving: false };
 
 interface LeaveGuard {
-  setEdits: (id: string, edits: LeaveEdits | undefined) => void;
-  confirmLeave: (action: () => void) => void;
+  setEdits: (id: string, edits: GuardEntry | undefined) => void;
+  confirmLeave: (
+    action: () => void,
+    options?: { keepsPreparedMail: boolean },
+  ) => void;
   leaveAfterSave: (action: () => void) => void;
+  isPreparingMail: () => boolean;
 }
+
+type GuardEntry = LeaveEdits & { isPreparingMail?: boolean };
 
 const NO_GUARD: LeaveGuard = {
   setEdits: () => {},
   confirmLeave: (action) => action(),
   leaveAfterSave: (action) => action(),
+  isPreparingMail: () => false,
 };
 
 const LeaveGuardContext = createContext<LeaveGuard>(NO_GUARD);
@@ -46,44 +56,76 @@ const DIALOG = {
   stay: "Остаться",
 };
 
+const PREPARED_MAIL_DIALOG = {
+  title: "Закрыть подготовленный текст?",
+  content:
+    "Текст с одноразовой ссылкой нельзя будет открыть снова. Если он вам ещё нужен, останьтесь и скопируйте его.",
+  leave: "Уйти",
+};
+
 function warnBeforeUnload(event: BeforeUnloadEvent) {
   event.preventDefault();
   event.returnValue = true;
 }
 
 /**
- * The single guard against losing edits: asks for confirmation on router navigation, wizard steps, sign-out and closing
- * a dialog, and lets the browser warn on closing or reloading the tab. Never forbids leaving.
+ * The single guard against losing edits or one-time messages when leaving an app screen or closing the tab.
  */
 export function LeaveGuardProvider({ children }: { children: ReactNode }) {
   const { modal } = App.useApp();
-  const edits = useRef(new Map<string, LeaveEdits>());
+  const edits = useRef(new Map<string, GuardEntry>());
   const [, rerender] = useReducer((tick: number) => tick + 1, 0);
-  const isDialogOpen = useRef(false);
+  const openDialog = useRef<"local" | "router" | null>(null);
   const isPassed = useRef(false);
 
   const isUnsaved = useCallback(
     () => [...edits.current.values()].some((entry) => entry.isUnsaved),
     [],
   );
-  const isSaving = () =>
-    [...edits.current.values()].some((entry) => entry.isSaving);
-  const isGuarded = isUnsaved() || isSaving();
+  const isSaving = useCallback(
+    () => [...edits.current.values()].some((entry) => entry.isSaving),
+    [],
+  );
+  const isPreparingMail = useCallback(
+    () => [...edits.current.values()].some((entry) => entry.isPreparingMail),
+    [],
+  );
+  const hasPreparedMail = useCallback(() => {
+    const now = Date.now();
+    return [...edits.current.values()].some(
+      (entry) => (entry.mailExpiresAt ?? 0) > now,
+    );
+  }, []);
+  const isSavingNow = isSaving();
+  const isGuarded = isUnsaved() || isSavingNow || hasPreparedMail();
 
-  const setEdits = useCallback((id: string, next: LeaveEdits | undefined) => {
+  const setEdits = useCallback((id: string, next: GuardEntry | undefined) => {
     if (next) edits.current.set(id, next);
     else edits.current.delete(id);
     rerender();
   }, []);
 
   const ask = useCallback(
-    (onLeave: () => void, onStay?: () => void) => {
-      if (isDialogOpen.current) return;
-      isDialogOpen.current = true;
+    (onLeave: () => void, onStay?: () => void, keepsPreparedMail = false) => {
+      const losesMail = !keepsPreparedMail && hasPreparedMail();
+      const losesEdits = isUnsaved();
+      if (!losesMail && !losesEdits) {
+        onLeave();
+        return;
+      }
+      if (openDialog.current) {
+        if (openDialog.current === "local") onStay?.();
+        return;
+      }
+      openDialog.current = onStay ? "router" : "local";
+      const dialog = losesMail ? PREPARED_MAIL_DIALOG : DIALOG;
       modal.confirm({
-        title: DIALOG.title,
-        content: DIALOG.content,
-        okText: DIALOG.leave,
+        title: dialog.title,
+        content:
+          losesMail && losesEdits
+            ? `${dialog.content} Несохранённые правки будут потеряны.`
+            : dialog.content,
+        okText: dialog.leave,
         okType: "default",
         cancelText: DIALOG.stay,
         cancelButtonProps: { type: "primary" },
@@ -98,16 +140,19 @@ export function LeaveGuardProvider({ children }: { children: ReactNode }) {
         onOk: onLeave,
         onCancel: onStay,
         afterClose: () => {
-          isDialogOpen.current = false;
+          openDialog.current = null;
         },
       });
     },
-    [modal],
+    [hasPreparedMail, isUnsaved, modal],
   );
 
-  const confirmLeave = useCallback(
-    (action: () => void) => (isUnsaved() ? ask(action) : action()),
-    [ask, isUnsaved],
+  const confirmLeave: LeaveGuard["confirmLeave"] = useCallback(
+    (action, options) => {
+      if (!isPreparingMail())
+        ask(action, undefined, options?.keepsPreparedMail);
+    },
+    [ask, isPreparingMail],
   );
 
   const leaveAfterSave = useCallback((action: () => void) => {
@@ -119,10 +164,8 @@ export function LeaveGuardProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const blocker = useBlocker(({ currentLocation, nextLocation }) => {
-    if (isPassed.current) {
-      isPassed.current = false;
-      return false;
-    }
+    const passed = isPassed.current;
+    isPassed.current = false;
     if (nextLocation.pathname === LOGIN_PATH) return false;
     if (
       nextLocation.pathname === currentLocation.pathname &&
@@ -130,25 +173,32 @@ export function LeaveGuardProvider({ children }: { children: ReactNode }) {
     ) {
       return false;
     }
-    return isUnsaved() || isSaving();
+    return (
+      hasPreparedMail() ||
+      isPreparingMail() ||
+      (!passed && (isUnsaved() || isSaving()))
+    );
   });
 
-  const isSavingNow = isSaving();
   useEffect(() => {
     if (blocker.state !== "blocked" || isSavingNow) return;
-    if (isUnsaved()) ask(blocker.proceed, blocker.reset);
-    else blocker.proceed();
-  }, [ask, blocker, isSavingNow, isUnsaved]);
+    if (isSaving()) return;
+    ask(blocker.proceed, blocker.reset);
+  }, [ask, blocker, isSaving, isSavingNow]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!isGuarded) return;
-    window.addEventListener("beforeunload", warnBeforeUnload);
-    return () => window.removeEventListener("beforeunload", warnBeforeUnload);
-  }, [isGuarded]);
+    const warn = (event: BeforeUnloadEvent) => {
+      if (isUnsaved() || isSaving() || hasPreparedMail())
+        warnBeforeUnload(event);
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [hasPreparedMail, isGuarded, isSaving, isUnsaved]);
 
   const guard = useMemo(
-    () => ({ setEdits, confirmLeave, leaveAfterSave }),
-    [setEdits, confirmLeave, leaveAfterSave],
+    () => ({ setEdits, confirmLeave, leaveAfterSave, isPreparingMail }),
+    [setEdits, confirmLeave, leaveAfterSave, isPreparingMail],
   );
   return (
     <LeaveGuardContext.Provider value={guard}>
@@ -159,21 +209,51 @@ export function LeaveGuardProvider({ children }: { children: ReactNode }) {
 
 /**
  * Registers the caller's edits with the guard until it unmounts (nothing without an argument) and returns the ways to
- * leave: `confirmLeave` asks when any registered edits are unsaved, `leaveAfterSave` runs a navigation right after the
- * caller's own successful save without asking.
+ * leave: `confirmLeave` checks for edits or prepared mail, and `leaveAfterSave` skips the form's own warning.
  */
 export function useLeaveGuard(registered?: LeaveEdits) {
   const guard = useContext(LeaveGuardContext);
   const id = useId();
   const isUnsaved = registered?.isUnsaved;
   const isSaving = registered?.isSaving;
+  const mailExpiresAt = registered?.mailExpiresAt;
   const { setEdits } = guard;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (isUnsaved === undefined) return;
-    setEdits(id, { isUnsaved, isSaving });
+    setEdits(id, { isUnsaved, isSaving, mailExpiresAt });
     return () => setEdits(id, undefined);
-  }, [id, isUnsaved, isSaving, setEdits]);
+  }, [id, isUnsaved, isSaving, mailExpiresAt, setEdits]);
 
-  const { confirmLeave, leaveAfterSave } = guard;
-  return { confirmLeave, leaveAfterSave };
+  const { confirmLeave, leaveAfterSave, isPreparingMail } = guard;
+  return { confirmLeave, leaveAfterSave, isPreparingMail };
+}
+
+/**
+ * Holds navigation from the start of issuance until React commits the response or error. A component showing
+ * the response can register its one-time mail before the blocker resumes the pending navigation.
+ */
+export function useMailPreparation() {
+  const { setEdits } = useContext(LeaveGuardContext);
+  const id = useId();
+  const inFlight = useRef(0);
+  const [completion, finish] = useReducer((current: number) => current + 1, 0);
+
+  useLayoutEffect(() => {
+    if (completion !== 0 && inFlight.current === 0) setEdits(id, undefined);
+  }, [completion, id, setEdits]);
+  useLayoutEffect(() => () => setEdits(id, undefined), [id, setEdits]);
+
+  return useCallback(
+    async (issue: () => Promise<unknown>) => {
+      inFlight.current += 1;
+      setEdits(id, { isUnsaved: false, isSaving: true, isPreparingMail: true });
+      try {
+        await issue();
+      } finally {
+        inFlight.current -= 1;
+        if (inFlight.current === 0) finish();
+      }
+    },
+    [id, setEdits],
+  );
 }

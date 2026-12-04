@@ -1,5 +1,6 @@
 import { Alert, App, Button, Flex, Input, Typography } from "antd";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useReducer, useState } from "react";
+import { useLeaveGuard } from "./leaveGuard";
 
 const DATE_TIME = new Intl.DateTimeFormat("ru-RU", {
   dateStyle: "short",
@@ -25,17 +26,7 @@ function mailtoOf({ recipient, subject, body }: PreparedMessage) {
   return `mailto:${address}?subject=${header}&body=${text}`;
 }
 
-/** Displays the one text used for both clipboard and the draft in the user's mail client. */
-export function PreparedMail({
-  mail,
-  inTable = false,
-}: {
-  mail: PreparedMessage;
-  inTable?: boolean;
-}) {
-  const fieldId = useId();
-  const { message } = App.useApp();
-  const expiresAt = Date.parse(mail.expiresAt ?? "");
+function useMailboxClock(expiresAt: number) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (!(expiresAt > now)) return;
@@ -45,10 +36,56 @@ export function PreparedMail({
     );
     return () => window.clearTimeout(timer);
   }, [expiresAt, now]);
+  return now;
+}
+
+/**
+ * Protects live one-time messages until they are copied or removed. Register the whole result, including rows
+ * outside the visible table page. Use the same message object when reporting a successful copy.
+ */
+export function usePreparedMailGuard(
+  mails: readonly Pick<PreparedMessage, "expiresAt">[],
+) {
+  const [copied] = useState(() => new WeakSet<object>());
+  const [, update] = useReducer((current: number) => current + 1, 0);
+  let expiresAt = 0;
+  for (const mail of mails) {
+    if (copied.has(mail)) continue;
+    expiresAt = Math.max(expiresAt, Date.parse(mail.expiresAt ?? "") || 0);
+  }
+  const now = useMailboxClock(expiresAt);
+  const guard = useLeaveGuard({
+    isUnsaved: false,
+    mailExpiresAt: expiresAt > now ? expiresAt : undefined,
+  });
+  return {
+    confirmLeave: guard.confirmLeave,
+    markCopied: (mail: Pick<PreparedMessage, "expiresAt">) => {
+      copied.add(mail);
+      update();
+    },
+  };
+}
+
+/** Displays the one text used for both clipboard and the draft in the user's mail client. */
+export function PreparedMail({
+  mail,
+  inTable = false,
+  onCopied,
+}: {
+  mail: PreparedMessage;
+  inTable?: boolean;
+  onCopied: () => void;
+}) {
+  const fieldId = useId();
+  const { message } = App.useApp();
+  const expiresAt = Date.parse(mail.expiresAt ?? "");
+  const now = useMailboxClock(expiresAt);
 
   async function copy() {
     try {
       await navigator.clipboard.writeText(mail.body);
+      onCopied();
       void message.success("Текст скопирован");
     } catch {
       const field = document.getElementById(fieldId);

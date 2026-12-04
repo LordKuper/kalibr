@@ -11,12 +11,13 @@ import {
   Typography,
   theme,
 } from "antd";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { ApiError } from "../../api/ApiError";
 import { destructiveConfirm } from "../../app/destructiveConfirm";
 import { ErrorAlert } from "../../app/ErrorAlert";
-import { PreparedMail } from "../../app/PreparedMail";
+import { useMailPreparation } from "../../app/leaveGuard";
+import { PreparedMail, usePreparedMailGuard } from "../../app/PreparedMail";
 import { contentMaxWidth } from "../../app/theme";
 import { useCurrentUser } from "../auth/useCurrentUser";
 import { Panel } from "./Panel";
@@ -96,6 +97,7 @@ export function RatingMessagesPage() {
 function RaterMessages({ waveId }: { waveId: string }) {
   const { modal } = App.useApp();
   const { token } = theme.useToken();
+  const prepareMail = useMailPreparation();
   const [prepared, setPrepared] = useState<RatingMessage[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const inFlight = useRef(false);
@@ -103,25 +105,39 @@ function RaterMessages({ waveId }: { waveId: string }) {
   const confirmation = useRef<ReturnType<typeof modal.confirm> | null>(null);
   const [actionError, setActionError] = useState<unknown>(null);
   const [stale, setStale] = useState(false);
+  const { markCopied } = usePreparedMailGuard(
+    prepared?.filter(
+      (row) =>
+        row.status === "Ready" && row.recipient && row.subject && row.body,
+    ) ?? [],
+  );
 
   useEffect(() => {
     let active = true;
-    initialRequest.current ??= prepareRatingMessages(waveId);
-    void initialRequest.current.then(
-      (rows) => {
-        initialRequest.current = null;
+    void prepareMail(async () => {
+      try {
+        initialRequest.current ??= prepareRatingMessages(waveId);
+        const rows = await initialRequest.current;
         if (active) setPrepared(rows);
-      },
-      (error: unknown) => {
-        initialRequest.current = null;
+      } catch (error) {
         if (active) setActionError(error);
-      },
-    );
+      } finally {
+        initialRequest.current = null;
+      }
+    });
     return () => {
       active = false;
-      confirmation.current?.destroy();
     };
-  }, [waveId]);
+  }, [prepareMail, waveId]);
+
+  useLayoutEffect(
+    () => () => {
+      const dialog = confirmation.current;
+      confirmation.current = null;
+      dialog?.destroy();
+    },
+    [],
+  );
 
   async function refresh() {
     try {
@@ -165,8 +181,8 @@ function RaterMessages({ waveId }: { waveId: string }) {
 
   function confirmReplacement(row: RatingMessage) {
     const { employeeId, version } = row;
-    if (version == null) return;
-    confirmation.current = modal.confirm({
+    if (version == null || confirmation.current) return;
+    const dialog = modal.confirm({
       title: `Создать новое приглашение для сотрудника «${row.employeeName}»?`,
       content:
         row.status === "PreviouslyIssued"
@@ -175,17 +191,29 @@ function RaterMessages({ waveId }: { waveId: string }) {
       okText: "Создать приглашение",
       cancelText: "Отмена",
       ...destructiveConfirm(false, {}, true),
-      onOk: () =>
-        run(employeeId, async () => {
-          const fresh = await replaceRatingMessage(waveId, employeeId, version);
-          setPrepared(
-            (previous) =>
-              previous?.map((item) =>
-                item.employeeId === employeeId ? fresh : item,
-              ) ?? null,
-          );
-        }),
+      onOk: () => {
+        if (confirmation.current !== dialog) return;
+        return prepareMail(() =>
+          run(employeeId, async () => {
+            const fresh = await replaceRatingMessage(
+              waveId,
+              employeeId,
+              version,
+            );
+            setPrepared(
+              (previous) =>
+                previous?.map((item) =>
+                  item.employeeId === employeeId ? fresh : item,
+                ) ?? null,
+            );
+          }),
+        );
+      },
+      afterClose: () => {
+        if (confirmation.current === dialog) confirmation.current = null;
+      },
     });
+    confirmation.current = dialog;
   }
 
   if (prepared === null && actionError != null) {
@@ -194,9 +222,11 @@ function RaterMessages({ waveId }: { waveId: string }) {
         title="Не удалось подготовить список оценивающих"
         error={actionError}
         onRetry={() =>
-          void run("load", async () => {
-            setPrepared(await prepareRatingMessages(waveId));
-          })
+          void prepareMail(() =>
+            run("load", async () => {
+              setPrepared(await prepareRatingMessages(waveId));
+            }),
+          )
         }
       />
     );
@@ -221,6 +251,7 @@ function RaterMessages({ waveId }: { waveId: string }) {
             <PreparedMail
               mail={{ recipient, subject, body, expiresAt }}
               inTable
+              onCopied={() => markCopied(row)}
             />
           ) : (
             <Typography.Text type="secondary">

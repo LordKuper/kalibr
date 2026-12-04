@@ -1,6 +1,6 @@
 import { Button, Flex, Typography } from "antd";
 import { AppModal } from "../../app/AppModal";
-import { PreparedMail } from "../../app/PreparedMail";
+import { PreparedMail, usePreparedMailGuard } from "../../app/PreparedMail";
 import type { PreparedAccountMail } from "./usersApi";
 
 export function PreparedAccountMailModal({
@@ -12,6 +12,8 @@ export function PreparedAccountMailModal({
   kind: "invitation" | "reset";
   onClose: () => void;
 }) {
+  const { confirmLeave, markCopied } = usePreparedMailGuard([mail]);
+  const close = () => confirmLeave(onClose);
   return (
     <AppModal
       open
@@ -20,15 +22,15 @@ export function PreparedAccountMailModal({
           ? "Приглашение пользователя"
           : "Восстановление доступа"
       }
-      onCancel={onClose}
-      footer={<Button onClick={onClose}>Закрыть</Button>}
+      onCancel={close}
+      footer={<Button onClick={close}>Закрыть</Button>}
     >
       <Flex vertical gap="middle">
         <Typography.Text>
           Проверьте личность получателя и передайте ссылку по доверенному
           каналу.
         </Typography.Text>
-        <PreparedMail mail={mail} />
+        <PreparedMail mail={mail} onCopied={() => markCopied(mail)} />
       </Flex>
     </AppModal>
   );

@@ -8,6 +8,7 @@ import type { components } from "../../api/schema";
 import { unwrap } from "../../api/unwrap";
 import { describeApiError } from "../../app/apiErrors";
 import { destructiveConfirm } from "../../app/destructiveConfirm";
+import { useMailPreparation } from "../../app/leaveGuard";
 import { useMailSettings } from "../../app/useMailSettings";
 import { type PreparedAccountMail, usersQueryKey } from "../users/usersApi";
 
@@ -34,29 +35,25 @@ export interface InvitationResend {
  * until closed because a passing toast is easy to miss. A refusal (stale version, blocked account) is reported and the
  * desk reread; nothing is retried by itself. One send at a time: the server answers only after the mail server does.
  */
-export function useResendInvitation(unitId?: string): InvitationResend {
+export function useResendInvitation(): InvitationResend {
   const { message, modal } = App.useApp();
+  const prepareMail = useMailPreparation();
   const mailSettings = useMailSettings();
   const isManual = mailSettings.data?.smtpEnabled === false;
   const canSend = mailSettings.isSuccess && !mailSettings.isFetching;
   const unavailableLabel = mailSettings.isError
     ? "Выдача ссылки недоступна"
     : "Уточняем режим доставки…";
-  const confirmation = useRef<{
-    unitId: string | undefined;
-    dialog: ReturnType<typeof modal.confirm>;
-  } | null>(null);
+  const confirmation = useRef<ReturnType<typeof modal.confirm> | null>(null);
   const [prepared, setPrepared] = useState<PreparedAccountMail>();
   const queryClient = useQueryClient();
   useLayoutEffect(
     () => () => {
-      const active = confirmation.current;
-      if (active && active.unitId === unitId) {
-        confirmation.current = null;
-        active.dialog.destroy();
-      }
+      const dialog = confirmation.current;
+      confirmation.current = null;
+      dialog?.destroy();
     },
-    [unitId],
+    [],
   );
   const resend = useMutation({
     mutationFn: async (invitation: DeskInvitation) => {
@@ -109,15 +106,16 @@ export function useResendInvitation(unitId?: string): InvitationResend {
         cancelText: "Отмена",
         ...destructiveConfirm(false, {}, true),
         onOk: () => {
-          if (confirmation.current?.dialog !== dialog) return;
-          return resend.mutateAsync(invitation).catch(() => undefined);
+          if (confirmation.current !== dialog) return;
+          return prepareMail(() => resend.mutateAsync(invitation)).catch(
+            () => undefined,
+          );
         },
         afterClose: () => {
-          if (confirmation.current?.dialog === dialog)
-            confirmation.current = null;
+          if (confirmation.current === dialog) confirmation.current = null;
         },
       });
-      confirmation.current = { unitId, dialog };
+      confirmation.current = dialog;
     },
     sendingAccountId: resend.isPending
       ? (resend.variables?.accountId ?? null)

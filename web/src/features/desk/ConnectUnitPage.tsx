@@ -101,8 +101,12 @@ const ACCOUNT_STATES: Record<Account["state"], string> = {
 /** «Подключить подразделение»: what the unit lacks to work, row by row, and the action that closes each gap on the spot. */
 export function ConnectUnitPage() {
   const { unitId } = useParams();
+  return <ConnectUnit key={unitId} unitId={unitId} />;
+}
+
+function ConnectUnit({ unitId }: { unitId?: string }) {
   const navigate = useNavigate();
-  const resend = useResendInvitation(unitId);
+  const resend = useResendInvitation();
   const setup = useQuery({
     ...unitSetupQuery(unitId ?? ""),
     enabled: unitId !== undefined,
@@ -135,12 +139,7 @@ export function ConnectUnitPage() {
         </Typography.Text>
       )}
       {unitId ? (
-        <SetupScreen
-          key={unitId}
-          unitId={unitId}
-          setup={setup}
-          resend={resend}
-        />
+        <SetupScreen unitId={unitId} setup={setup} resend={resend} />
       ) : (
         <Typography.Text type="secondary">
           Выберите подразделение, чтобы увидеть, чего ему не хватает.
