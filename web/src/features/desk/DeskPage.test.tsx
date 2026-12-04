@@ -84,6 +84,9 @@ function renderDesk() {
 
 beforeEach(() => {
   queryClient.clear();
+  fakeApi.on("GET /api/v1/mail-settings", () =>
+    Response.json({ smtpEnabled: true }),
+  );
 });
 
 describe("the desk page (AC-2…AC-9)", () => {

@@ -4,13 +4,14 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { beforeEach, describe, expect, it } from "vitest";
 import { queryClient } from "../../api/queryClient";
 import { Providers } from "../../app/Providers";
-import { deferred, fakeApi } from "../../test/fakeApi";
+import { deferred, fakeApi, problem } from "../../test/fakeApi";
 import { LONG_FLOW_TIMEOUT } from "../../test/timeouts";
 import { ConnectUnitPage } from "./ConnectUnitPage";
 
 const SETUP_ROUTE = "GET /api/v1/career/org-units/u1/setup";
 const CREATE_ROUTE = "POST /api/v1/users";
 const RESEND_ROUTE = "POST /api/v1/users/acc-head/resend-invitation";
+const MAIL_SETTINGS = "GET /api/v1/mail-settings";
 const CREATE_LABEL = "Создать и отправить приглашение";
 const SENDING_TEXT =
   "Пока идёт отправка письма, выбор подразделения и повторная отправка в других строках недоступны.";
@@ -127,6 +128,7 @@ async function createdBody() {
 
 beforeEach(() => {
   queryClient.clear();
+  fakeApi.on(MAIL_SETTINGS, () => Response.json({ smtpEnabled: true }));
 });
 
 const ACCOUNT_ROWS = [
@@ -240,4 +242,38 @@ describe("the unit page says why its choices are off while an invitation is bein
     await waitFor(() => expect(screen.queryByText(SENDING_TEXT)).toBeNull());
     expect(screen.getByRole("combobox")).toBeEnabled();
   });
+});
+
+it("offers retry after a delivery settings error and confirms the manual invitation replacement (AC-3, AC-5, AC-8)", async () => {
+  serve({ ...BOTH_PRESENT, headAccount: INVITED_HEAD_ACCOUNT });
+  fakeApi.on(MAIL_SETTINGS, () => problem(503));
+  const body = "https://kalibr.test/accept-invitation#token=prepared";
+  fakeApi.on(RESEND_ROUTE, () =>
+    Response.json({
+      ...INVITED_HEAD_ACCOUNT,
+      preparedMail: { recipient: INVITED_HEAD_ACCOUNT.email, subject: "Приглашение", body },
+    }),
+  );
+  const user = renderPage();
+
+  const unavailable = await screen.findByRole("button", {
+    name: "Выдача ссылки недоступна",
+  });
+  expect(unavailable).toBeDisabled();
+  await user.click(unavailable);
+  expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(0);
+
+  fakeApi.on(MAIL_SETTINGS, () => Response.json({ smtpEnabled: false }));
+  await user.click(screen.getByRole("button", { name: "Повторить" }));
+  await user.click(await screen.findByRole("button", { name: "Создать приглашение" }));
+  const confirm = within(await screen.findByRole("dialog"));
+  expect(confirm.getByText(/прежняя ссылка.*перестанет работать/)).toBeInTheDocument();
+  expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(0);
+  await user.click(confirm.getByRole("button", { name: "Создать ссылку" }));
+
+  expect(await screen.findByLabelText("Текст сообщения")).toHaveValue(body);
+  expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(1);
+  expect(fakeApi.calls(RESEND_ROUTE)[0]?.headers.get("If-Match")).toBe(
+    `"${INVITED_HEAD_ACCOUNT.version}"`,
+  );
 });

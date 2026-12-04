@@ -83,6 +83,35 @@ public sealed class PromotionRatingMessageTests(NoSmtpHost manual, PromotionHost
     }
 
     [Fact]
+    public async Task Ac5_Ac10_FirstDisplayReturnsTheRatingDraftWhenRegistrationWinsTheAccountLock()
+    {
+        var scene = await PromotionScene.CreateAsync(manual.Host);
+        var (_, pendingId, email, names) = await SubmitAssignmentsAsync(scene);
+        await scene.PutInStageAsync(3);
+        var userId = await scene.Host.ScalarAsync<Guid>($"SELECT id FROM users WHERE employee_id = '{pendingId}'");
+        var account = await scene.Org.Admin.GetUserAsync(userId);
+        var issued = (await scene.Org.Admin.PostAsync(
+            $"/api/v1/users/{userId}/resend-invitation", ifMatch: account.ETag)).Expect(HttpStatusCode.OK);
+        var token = Draft(issued.Json!["preparedMail"]!).Token;
+
+        using var anonymous = scene.Host.Anonymous();
+        await using var held = await RowLock.HoldAsync(scene.Host, userId);
+        var accept = await RowLock.StartWaitingAsync(scene.Host, 1, () =>
+            anonymous.PostAsync(AcceptInvitation, new { token, password = Password }));
+        var display = await RowLock.StartWaitingAsync(scene.Host, 2, () =>
+            scene.Org.TeamHead.Client.PostAsync(MessagePath(scene)));
+        await held.ReleaseAsync();
+
+        (await accept).Expect(HttpStatusCode.NoContent);
+        var row = Rows((await display).Expect(HttpStatusCode.OK).Json!).Single(row => Id(row) == pendingId);
+        Status(row).Should().Be("Ready");
+        row["recipient"]!.GetValue<string>().Should().Be(email);
+        var draft = Draft(row);
+        AssertVoluntaryAndTargeted(draft.Text, names);
+        draft.Text.Should().Contain("/promotion/ratings").And.NotContain("/accept-invitation").And.NotContain("#token=");
+    }
+
+    [Fact]
     public async Task Ac5_Ac8_ReplacementRequiresTheCurrentVersionAndAnExpiredLinkCannotBeSpent()
     {
         var scene = await PromotionScene.CreateAsync(manual.Host);

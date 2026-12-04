@@ -37,6 +37,7 @@ const RESEND = /Отправить приглашение повторно/;
 const RESET_LINK = /Отправить ссылку для сброса пароля/;
 const OLD_RESET = /Сбросить пароль/;
 const MAIL_NOT_SENT = /Почтовый сервер не принял письмо/;
+const MAIL_SETTINGS = "GET /api/v1/mail-settings";
 
 function serveUsers() {
   fakeApi.on("GET /api/v1/users", () =>
@@ -86,6 +87,7 @@ function isClosing(text: string) {
 
 beforeEach(() => {
   queryClient.clear();
+  fakeApi.on(MAIL_SETTINGS, () => Response.json({ smtpEnabled: true }));
 });
 
 describe("account states (AC-6, AC-11)", () => {
@@ -190,6 +192,50 @@ describe("row menu (AC-6, AC-9, AC-11)", () => {
         expect(fakeApi.calls("GET /api/v1/users")).toHaveLength(2),
       );
       expect(screen.queryByText(MAIL_NOT_SENT)).not.toBeInTheDocument();
+    },
+  );
+
+  it.each([
+    ["resend-invitation", INVITED, "Создать приглашение", "accept-invitation"],
+    ["send-password-reset", ACTIVE, "Создать ссылку для сброса пароля", "reset-password"],
+  ] as const)(
+    "%s waits for the delivery mode and confirms a manual replacement (AC-3, AC-5, AC-8)",
+    async (action, row, label, destination) => {
+      const settings = deferred<Response>();
+      const route = `POST /api/v1/users/${row.id}/${action}`;
+      const subject = "Новая ссылка";
+      const body = `https://kalibr.test/${destination}#token=prepared`;
+      fakeApi.on(MAIL_SETTINGS, () => settings.promise);
+      fakeApi.on(route, () =>
+        Response.json({
+          ...row,
+          preparedMail: { recipient: row.email, subject, body },
+        }),
+      );
+      await openUsers();
+      const user = userEvent.setup();
+
+      await openMenuOf(user, row);
+      const pending = await screen.findByRole("menuitem", {
+        name: "Уточняем режим доставки…",
+      });
+      expect(pending).toHaveAttribute("aria-disabled", "true");
+      await user.click(pending);
+      expect(fakeApi.calls(route)).toHaveLength(0);
+
+      settings.resolve(Response.json({ smtpEnabled: false }));
+      await user.click(await screen.findByRole("menuitem", { name: label }));
+      const confirm = within(await screen.findByRole("dialog"));
+      expect(confirm.getByText(/прежняя ссылка.*перестанет работать/)).toBeInTheDocument();
+      expect(fakeApi.calls(route)).toHaveLength(0);
+      await user.click(confirm.getByRole("button", { name: "Создать ссылку" }));
+
+      expect(await screen.findByLabelText("Текст сообщения")).toHaveValue(body);
+      expect(screen.getByRole("link", { name: "Подготовить письмо" })).toHaveAttribute(
+        "href", `mailto:${row.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`,
+      );
+      expect(fakeApi.calls(route)).toHaveLength(1);
+      expect(fakeApi.calls(route)[0]?.headers.get("If-Match")).toBe(`"${row.version}"`);
     },
   );
 
