@@ -60,4 +60,6 @@ A decision whose value must survive this sprint's archival is ALSO written into 
 - 2026-12-04 — initial impl assessment (adaptive): Tasks 1–8 завершены, открытых stubs нет, предупреждения инфраструктурной npm 12 устранены повторным прогоном штатных lint/build под официальными Node 24.15.0/npm 11.12.1 (SHA-256 архива сверён с nodejs.org); Release build, EF pending и check:api успешны. Runtime, гонки, права и состояние ссылок проверяются в impl-test; документация и runbook — в design-promote.
 - 2026-12-04 — route impl-test entry 1 strategy: standard, dispatch HEAD d782a17e.
 - 2026-12-04 — route impl-test entry 1 author: standard, dispatch HEAD 4a8e422c.
+- 2026-12-05 — route impl-test entry 1 suite: standard, dispatch HEAD b9ed4f4c.
 - 2026-12-04 — plan refinement AC-7: `AdminBootstrapper` не помогает при потере пароля действующим единственным администратором. Для согласованного AC-7 добавлена Task 8 / wave 8: локальная операторская выдача одноразовой ссылки с аудитом; ручное изменение БД отвергнуто как нарушающее инвариант последнего администратора. Advice: asd-advisor рекомендует команду, повторное решение пользователя при отсутствии сетевого интерфейса или новой роли не требуется.
+- 2026-12-04 — impl-test: impacted set green (961 backend, 858 web), 11/0 tests
