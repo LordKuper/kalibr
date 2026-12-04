@@ -47,16 +47,33 @@ responsibility:
 
 | Test | Gap proof | Regression proof |
 |---|---|---|
+| `NoSmtpTests.Ac1_Ac2_Ac3_Ac5_ManualRegistrationAndPasswordRecoveryWorkWithoutAnSmtpServer` | Поиск `mail-settings`, `preparedMail` в `tests/Kalibr.Tests`: прежние тесты получали ссылку из Mailpit, выдача и одноразовое погашение подготовленных ссылок без SMTP не проверялись. | n/a, новая возможность. |
+| `NoSmtpTests.Ac7_OperatorRecoveryOnlyForTheSoleActiveAdministrator_AndTheLinkIsSpentThroughHttp` | Поиск `PrepareAdministratorRecoveryAsync` в `tests/Kalibr.Tests`: теста локального восстановления и его гонки с активацией приглашённого администратора не было. | В изолированной копии заблокированы только строки уже активных администраторов. `dotnet test --project tests/Kalibr.Tests/Kalibr.Tests.csproj --filter-method '*TheHeadReceivesDraftsOnTheFirstDisplay_AndRefreshPreservesTheCurrentLink' --filter-method '*OperatorRecoveryOnlyForTheSoleActiveAdministrator_AndTheLinkIsSpentThroughHttp'` → exit 2, `Kalibr.Tests.NoSmtpTests.Ac7_OperatorRecoveryOnlyForTheSoleActiveAdministrator_AndTheLinkIsSpentThroughHttp`. Восстановление завершилось до активации приглашённого администратора. |
+| `NoSmtpTests.Ac7_RecoveryCommandRefusesRedirectedOutput` | Поиск `recover-admin` в `tests/Kalibr.Tests`: теста запуска процесса и проверки stdout не было. | n/a, новая команда. |
+| `PromotionRatingMessageTests.Ac5_Ac10_TheHeadReceivesDraftsOnTheFirstDisplay_AndRefreshPreservesTheCurrentLink` | Поиск `rater-messages` в `tests/Kalibr.Tests`: первый выпуск, отказ GET от выпуска, сводка подразделения и сохранение действующей ссылки не проверялись. | В изолированной копии повторный POST перевыпускал выданную ссылку. `dotnet test --project tests/Kalibr.Tests/Kalibr.Tests.csproj --filter-method '*TheHeadReceivesDraftsOnTheFirstDisplay_AndRefreshPreservesTheCurrentLink' --filter-method '*OperatorRecoveryOnlyForTheSoleActiveAdministrator_AndTheLinkIsSpentThroughHttp'` → exit 2, `Kalibr.Tests.PromotionRatingMessageTests.Ac5_Ac10_TheHeadReceivesDraftsOnTheFirstDisplay_AndRefreshPreservesTheCurrentLink`. Повторный ответ выдал `Ready` вместо `PreviouslyIssued`. |
+| `PromotionRatingMessageTests.Ac5_Ac8_ReplacementRequiresTheCurrentVersionAndAnExpiredLinkCannotBeSpent` | Поиск `rater-messages` и `RequiresAdministrator` в `tests/Kalibr.Tests`: прежние тесты ссылки администратора не проверяли перевыпуск руководителем, защиту приглашённого HR и две конкурирующие операции с одним If-Match. | n/a, новый маршрут. |
+| `PromotionRatingMessageTests.Ac1_Ac9_SmtpSendsOneCombinedMessageToTheNewRater_AndAnEvaluationOnlyMessageToExistingRaters` | `PromotionCycleTests` проверял приход сообщения об оценке зарегистрированному сотруднику. Проверки сведений нескольких кандидатур и одного совмещённого сообщения новому сотруднику не было. | n/a, новый вариант сообщения. |
+| `PromotionRatingMessageTests.Ac10_TheCommissionFindsReviewAndFeedbackInTheSystem_WithFeedbackRestrictedToResponsibleRoles` | Поиск `commission-sessions/mine`, `feedbackReceived` в серверных тестах: прежний жизненный цикл проверял подтверждение кандидатом, но не поиск работы комиссией и видимость нового поля в рейтинге. | n/a, новая проекция. |
+| `linkScreens.test.tsx > directs the user to the administrator when SMTP is disabled (sprint 009 AC-4)` | Прежний `linkScreens.test.tsx` проверял отправку запроса сброса. Указаний об администраторе и отсутствия запроса без SMTP в нём не было. | n/a, новый режим формы. |
+| `RatingMessagesPage.test.tsx > prepares the message once on first display, supports delivery, and drops the draft after leaving` | Поиск `rater-messages`, `mailto` в веб-тестах: выдача при первом показе, кодирование черновика, копирование и очистка текста не проверялись. | В изолированной копии каждый повтор эффекта делал новый POST. `npm --prefix web test -- src/features/promotion/RatingMessagesPage.test.tsx -t 'prepares the message once on first display'` → exit 1, `prepares the message once on first display, supports delivery, and drops the draft after leaving`. При первом показе черновик исчез. |
+| `RatingMessagesPage.test.tsx > asks before replacing a live link and refreshes only by GET after a 412` | Поиск `rater-messages`, `PreviouslyIssued` в веб-тестах: диалог отзыва и обновление текущего списка после 412 не проверялись. | n/a, новый сценарий. |
+| `RatingMessagesPage.test.tsx > exposes draft, review and missing-feedback actions through commission discovery` | Поиск `commission-sessions/mine` в веб-тестах: новая навигация комиссии и руководителя не проверялась. | n/a, новый сценарий. |
 
-Проверки в этой записи пока не написаны. При авторинге заполнить строки только для доказанных пробелов, с точной командой проверки, именем теста и результатом. Предварительный поиск `mail-settings`, `rater-messages`, `commission-sessions/mine`, `PrepareAdministratorRecoveryAsync`, `recover-admin`, `preparedMail`, `mailto` в существующих тестах соответствующих проверок не обнаружил.
+Таблицы маршрутов `AuthorizationTests` и `OptimisticConcurrencyTests` дополнены без исключений. В фикстурах `linkScreens` и `ConnectUnitPage` обновлены ответы API и ожидаемые формулировки.
 
 ## Suite run
 
-Предварительные доказательства записаны в `Area runs`. Прогон после авторинга и результат для выхода из текущей записи остаются открытыми.
+Предварительные доказательства записаны в `Area runs`. Адресные проверки после авторинга перечислены ниже. Полный контрольный прогон делегируется отдельно.
+
+- Command: `dotnet test --solution Kalibr.slnx --filter-class '*NoSmtpTests' --filter-class '*PromotionRatingMessageTests' --filter-class '*AuthorizationTests' --filter-class '*OptimisticConcurrencyTests'`; `npm --prefix web test -- src/features/auth/linkScreens.test.tsx src/features/desk/ConnectUnitPage.test.tsx src/features/promotion/RatingMessagesPage.test.tsx`
+- Scope: named
+- Result: pass — 31 серверная и 29 веб-проверок, 0 сбоев, 0 пропущено.
+- Lint / build: pass для `npm --prefix web run lint` с проверкой типов и компиляции тестируемых серверных проектов.
+- Allowance: проверки охватывают выдачу доступа и безопасное локальное восстановление с PostgreSQL, полный переход к круговой оценке без SMTP, адресность сообщений при SMTP, обнаружение действий комиссии и временное хранение черновика в веб-интерфейсе. Две детерминированные гонки и общие фикстуры обслуживают разные серверные контракты.
 
 ## Defects
 
 | ID | Entry | Location | Symptom | Failing test | Status | Fix commit |
 |---|---|---|---|---|---|---|
 
-В предварительном прогоне доказаны расхождения в тестовых таблицах, фикстурах и ожидаемых формулировках. Дефект продукта будет записан сюда, если новая проверка подтвердит отклонение от AC.
+Предварительный прогон выявил расхождения в тестовых таблицах, фикстурах и ожидаемых формулировках. Два сбоя первого адресного прогона относились к новой тестовой настройке и исправлены. В адресных проверках отклонений реализации от критериев приёмки не выявлено.

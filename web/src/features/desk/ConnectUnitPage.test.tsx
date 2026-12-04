@@ -134,14 +134,14 @@ const ACCOUNT_ROWS = [
     who: "head",
     place: HEAD_ACCOUNT_ROW,
     title: "Учётная запись руководителя",
-    intro: `У ${HEAD.fullName} нет учётной записи. Она будет создана с приглашением по почте и привязана к нему.`,
+    intro: `У ${HEAD.fullName} нет учётной записи. Она будет создана с приглашением и привязана к сотруднику.`,
     sent: { roles: [], employeeId: HEAD.id },
   },
   {
     who: "HR",
     place: HR_ACCOUNT_ROW,
     title: "Учётная запись HR",
-    intro: `У ${HR.name} нет учётной записи. Она будет создана с ролью «HR» и с приглашением по почте и привязана к нему.`,
+    intro: `У ${HR.name} нет учётной записи. Она будет создана с ролью «HR» и с приглашением и привязана к сотруднику.`,
     sent: { roles: ["Hr"], employeeId: HR.employeeId },
   },
 ];

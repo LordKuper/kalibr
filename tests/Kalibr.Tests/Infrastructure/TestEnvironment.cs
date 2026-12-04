@@ -62,8 +62,9 @@ public sealed class TestEnvironment : IAsyncLifetime
     /// Starts a host on a new empty database, so migrations and the first administrator are created by that host.
     /// </summary>
     /// <param name="settings">Configuration overrides for this host, as environment variable names with <c>__</c> separators.</param>
-    public async Task<ApiHost> StartHostAsync(IReadOnlyDictionary<string, string>? settings = null) =>
-        await ApiHost.StartAsync(await CreateDatabaseAsync(), WithMail(settings));
+    /// <param name="withMail">Whether to configure the test SMTP relay.</param>
+    public async Task<ApiHost> StartHostAsync(IReadOnlyDictionary<string, string>? settings = null, bool withMail = true) =>
+        await ApiHost.StartAsync(await CreateDatabaseAsync(), withMail ? WithMail(settings) : settings);
 
     /// <summary>
     /// Creates an empty database owned by the application role in the shared container, for a host to migrate.

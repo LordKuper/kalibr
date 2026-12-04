@@ -67,7 +67,10 @@ public sealed class ApiClient : IDisposable
             response.Content.Headers.ContentType?.MediaType,
             text.Length > 0 && response.Content.Headers.ContentType?.MediaType?.Contains("json", StringComparison.Ordinal) == true
                 ? JsonNode.Parse(text)
-                : null);
+                : null)
+        {
+            CacheControl = response.Headers.CacheControl?.ToString(),
+        };
     }
 
     public void Dispose() => http.Dispose();
@@ -84,6 +87,8 @@ public sealed class ApiClient : IDisposable
 /// <param name="Json">The parsed body, or null when there is none or it is not JSON.</param>
 public sealed record ApiResponse(HttpStatusCode Status, string Body, string? ETag, string? RequestId, string? ContentType, JsonNode? Json)
 {
+    public string? CacheControl { get; init; }
+
     public int Code => (int)Status;
 
     public Guid Id => Guid.Parse(Json!["id"]!.GetValue<string>());

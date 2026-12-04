@@ -35,6 +35,7 @@ public sealed class OptimisticConcurrencyTests(TestEnvironment environment)
         ("PUT", "/api/v1/promotion/commissions/{id}", new { }),
         ("PUT", "/api/v1/promotion/waves/{id}", new { }),
         ("POST", "/api/v1/promotion/waves/{id}/rollback", new { }),
+        ("POST", "/api/v1/promotion/waves/{id}/head/rater-messages/{id}", null),
         ("PUT", "/api/v1/promotion/applications/{id}", new { }),
         ("DELETE", "/api/v1/promotion/applications/{id}", null),
         ("POST", "/api/v1/promotion/applications/{id}/submit", null),
