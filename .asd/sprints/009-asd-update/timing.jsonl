@@ -1,3 +1,5 @@
 {"op":"open","id":"scope#1","kind":"phase","parent":null,"start":"2026-12-04T11:01:06.999Z","attrs":{}}
 {"op":"close","id":"scope#1","kind":"phase","parent":null,"start":"2026-12-04T11:01:06.999Z","end":"2026-12-04T14:17:22.136Z","outcome":"done","attrs":{}}
 {"op":"open","id":"audit#1","kind":"phase","parent":null,"start":"2026-12-04T14:17:22.136Z","attrs":{}}
+{"op":"close","id":"audit#1","kind":"phase","parent":null,"start":"2026-12-04T14:17:22.136Z","end":"2026-12-04T14:19:50.128Z","outcome":"done","attrs":{}}
+{"op":"open","id":"plan#1","kind":"phase","parent":null,"start":"2026-12-04T14:19:50.128Z","attrs":{}}
