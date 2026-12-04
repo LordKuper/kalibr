@@ -79,5 +79,8 @@ A decision whose value must survive this sprint's archival is ALSO written into 
 - 2026-12-05 — route review-fix wave-1/iter-02: standard, dispatch HEAD 208f2489; risk change: security, change: authentication.
 - 2026-12-05 — route review-fix wave-1/iter-02 tests: standard, dispatch HEAD fa74ed8b.
 - 2026-12-05 — impl fix for wave-1/iter-02: findings 1–2 resolved, production fa74ed8b, tests bb651395 и 3b1a1ae4, evidence 016863ea; 44/44 web, lint/build green, предыдущий код воспроизвёл 7 сбоев.
+- 2026-12-05 — route impl-test entry 4: standard, dispatch HEAD 004e5040.
+- 2026-12-05 — route impl-test entry 4 gate: runner, dispatch HEAD 0c2cc2f1.
 - 2026-12-04 — impl-test entry 2: impacted set green (584 backend, 339 web), 1/0 tests
 - 2026-12-04 — impl-test entry 3: impacted set green (156 backend, 19 web), AC-11
+- 2026-12-04 — impl-test entry 4: impacted set green (298 web), 0/0 tests
