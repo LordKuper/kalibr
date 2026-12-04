@@ -1,7 +1,7 @@
 ---
 {
   "name": "asd-phase-pr",
-  "description": "Runs the final ASD pr phase: the phase orchestrator verifies DoD, opens the sprint PR and later merges it, publishing the self-hosting release after the merge; it never archives or marks the sprint done, which the next sprint's scope does. Use when asd-sprint dispatches the pr phase, or when the user explicitly asks to run or re-run the pr phase for the active sprint.",
+  "description": "Open and merge the active ASD sprint PR. Use on asd-sprint pr dispatch or an explicit request to run or rerun the PR phase.",
   "claude": { "allowed-tools": "Read Write Edit Glob Grep Bash AskUserQuestion Task" },
   "codex": {}
 }

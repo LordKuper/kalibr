@@ -4,7 +4,7 @@
   "entries": {
     "AGENTS.md": {
       "kind": "managed-block",
-      "content_digest": "sha256:60264d776662369991b7fcd7242704b5cda6c7bf1ffc83cfc06f2c5389acd368"
+      "content_digest": "sha256:9ad665b6c6e0fa0af8ceaabe35f67e8f7904219736cf84cde1a66cd4fd758ac8"
     },
     "CLAUDE.md": {
       "kind": "managed-block",

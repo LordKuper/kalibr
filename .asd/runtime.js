@@ -12,7 +12,8 @@ const PROBE_TIMEOUT_MS = 3000;
 const MAX_NEGATIVE_TTL_MS = 3600000;
 /** The longest a tool call may run before its silent transcript counts as a stall: the host's maximum command timeout. */
 const TOOL_CALL_CEILING_MS = 600000;
-const RESERVED_CHANGE_RISKS = ['security', 'authentication', 'migration', 'public contract', 'workflow gate'];
+const ESCALATED_CHANGE_RISKS = ['migration', 'broad reasoning', 'cross domain'];
+const RESERVED_CHANGE_RISKS = ['security', 'authentication', 'public contract', 'workflow gate', ...ESCALATED_CHANGE_RISKS];
 /** The single review-ledger row vocabulary: allowed statuses per row type, plus the one status carrying `p` and the one carrying `f`. Emitted into every manifest and enforced on every ledger from here, so published and enforced vocabulary cannot drift. */
 const LEDGER_VOCABULARY = { files: ['checked', 'n/a'], rules: ['pass', 'n/a', 'finding'], sections: ['reviewed', 'n/a'], p: 'n/a', f: 'finding' };
 /** One filled ledger row, published beside the vocabulary so a reviewer reads the row shape off its own input too. Its status is taken from the vocabulary constant and paired with the key that status requires, so the example cannot teach a row the validator rejects. */
@@ -45,7 +46,7 @@ const WORKFLOWS_DIR = path.join(__dirname, 'workflows');
 const WORKFLOW_KEYS = ['name', 'next', 'phases', 'reviewers', 'rollback_reset'];
 /** Review nodes a definition's `reviewers` and `rollback_reset` are keyed by, as `persist-review --phase` takes them. */
 const REVIEW_NODES = ['design', 'impl'];
-/** `NEXT:` targets that end the chain instead of naming a phase: `pr`'s open and merge exits; `done` names completion, the closure write follows at the next sprint's start. */
+/** `NEXT:` targets that end the chain instead of naming a phase: `pr` merge mode's blocked and merged exits; `done` names completion, the closure write follows at the next sprint's start. */
 const CHAIN_EXITS = ['await-merge', 'done'];
 /** Severities a finding row may carry (`review-policy.md` "Severity levels"). */
 const SEVERITIES = ['low', 'medium', 'high', 'critical'];
@@ -79,7 +80,7 @@ const IMPL_CYCLE = ['impl', 'impl-test', 'impl-review'];
 const DECISION_ENTRY = /^(## |- )\d{4}-\d{2}-\d{2} /m;
 /** A retro row's acting side; like its row id, an English literal under any docs language, so intake can filter on it. */
 const ACTS_ON = ['consumer', 'asd'];
-/** The retro tables intake reads: row-id prefix and cell positions, fixed by the retrospective template because translated headers cannot locate them. Actions may be absent (empty friction log); systemic proposals never are. */
+/** The retro tables intake reads: row-id prefix and cell positions, fixed by the retrospective template because translated headers cannot locate them. Actions may be absent (empty friction log); a systemic-proposals section never is, though it may hold no table. */
 const RETRO_TABLES = [
   { section: 'actions', prefix: 'A', cells: 4, guardrail: 1, actsOn: 2, home: 3, required: false },
   { section: 'systemic-proposals', prefix: 'P', cells: 4, guardrail: 0, actsOn: 1, home: 2, required: true },
@@ -106,14 +107,34 @@ const TIMING_LEDGER = 'timing.jsonl';
 const TIMING_KINDS = ['phase', 'dispatch', 'review-iteration', 'suite', 'external-review', 'user-wait'];
 /** Kinds timing a single machine operation, the only ones the slow set ranks; user waits are never slow. */
 const LEAF_MACHINE_KINDS = ['dispatch', 'suite', 'external-review'];
-const TIMING_OUTCOMES = ['done', 'interrupted'];
+/** Close outcomes; `continued` closes an operation a recovery had closed as `interrupted` and the orchestrator carried on. */
+const TIMING_OUTCOMES = ['done', 'interrupted', 'continued'];
 /** Longest leaf machine operations the timing summary always lists as slow. */
 const SLOW_TOP_N = 5;
-/** Minutes past which a leaf machine operation is slow whatever its rank. */
+/** Archived full-suite runs the suite baseline needs before it reports a median. */
+const SUITE_BASELINE_MIN_SAMPLES = 3;
+/** How many times its baseline median the sprint's full suite may take before it is over. */
+const SUITE_OVER_FACTOR = 1.5;
+/** Minutes past which a leaf machine operation is slow, and a phase stretch covered by no operation is idle. */
 const SLOW_MINUTES = 30;
+/** Longest commit header, `<type>(<scope>): <subject>` whole, in characters. */
+const COMMIT_HEADER_MAX = 50;
+
+/** How long a PR may report no check before it counts as having none. */
+const CHECKS_GRACE_MS = 60000;
+/** How long checks may stay pending before the wait gives up. */
+const CHECKS_LIMIT_MS = 1800000;
+/** Gap between two check reads. */
+const CHECKS_POLL_MS = 10000;
+/** Ceiling for one `gh pr checks` call. */
+const CHECKS_READ_TIMEOUT_MS = 60000;
+/** `gh` check buckets that fail a PR. */
+const CHECK_FAIL_BUCKETS = ['fail', 'cancel'];
 
 /** The `providers.md` section holding the role grant table `context` reads. */
 const CONTEXT_SECTION = 'Role-scoped context';
+/** Bundle files a reviewer reads from the base branch rather than the working tree. */
+const BASE_REF_FILES = ['.asd/rules/review-policy.md', '.asd/rules/external-review.md', '.asd/templates/t_reliability-checklist.md'];
 
 function stable(value) {
   if (Array.isArray(value)) return '[' + value.map(stable).join(',') + ']';
@@ -141,7 +162,7 @@ function riskEntry(value) {
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) fail('risks entry must be a name or a typed risk');
   if (typeof entry.name !== 'string' || entry.name.length === 0 || entry.name.includes('\0')) fail('risks entry name must be a non-empty string');
   if (entry.target !== 'change' && entry.target !== 'artifact') fail('risks entry target must be change or artifact');
-  if (entry.target === 'artifact' && RESERVED_CHANGE_RISKS.includes(entry.name.toLowerCase().replace(/[\s_-]+/g, ' ').trim())) fail(`reserved risk class is change by definition: ${entry.name}`);
+  if (entry.target === 'artifact' && RESERVED_CHANGE_RISKS.includes(normalizedRiskName(entry.name))) fail(`reserved risk class is change by definition: ${entry.name}`);
   return { name: entry.name, target: entry.target };
 }
 
@@ -184,10 +205,14 @@ function loadWorkflow(name) {
   return definition;
 }
 
+/** The name of every workflow definition. */
+function workflowNames() {
+  return fs.readdirSync(WORKFLOWS_DIR).filter((file) => file.endsWith('.json')).map((file) => file.slice(0, -'.json'.length));
+}
+
 /** The reviewer keys one review node accepts: the union of every definition's `reviewers[node]`. */
 function reviewerKeys(node) {
-  const names = fs.readdirSync(WORKFLOWS_DIR).filter((file) => file.endsWith('.json')).map((file) => file.slice(0, -'.json'.length));
-  return [...new Set(names.flatMap((name) => loadWorkflow(name).reviewers[node]))];
+  return [...new Set(workflowNames().flatMap((name) => loadWorkflow(name).reviewers[node]))];
 }
 
 /** Builds the spawn shape for a command: direct argv, or the Windows PowerShell JSON-stdin fallback. */
@@ -215,7 +240,7 @@ function runLocal(command, args) {
       encoding: 'utf8', input: plan.input, shell: false, timeout: PROBE_TIMEOUT_MS, windowsHide: true,
     });
   }
-  return { ok: !result.error && result.status === 0 };
+  return { ok: !result.error && result.status === 0, stdout: result.stdout };
 }
 
 function defaultAuthArgs(provider) {
@@ -258,30 +283,96 @@ function authGeneration(input) {
   }
 }
 
-function cacheKey(input, authReady) {
-  return fingerprint({ provider: input.provider, model: input.model, command: input.command, auth_args: defaultAuthArgs(input.provider), auth_ready: authReady, auth_generation: authGeneration(input) });
+function cacheKey(input, authReady, profileIdentity) {
+  return fingerprint({ provider: input.provider, model: input.model, command: input.command, auth_args: profileIdentity ? [] : defaultAuthArgs(input.provider), auth_ready: authReady, auth_generation: authGeneration(input), ...(profileIdentity && { profile: profileIdentity }) });
+}
+
+/** Selects from the host and config values for both init and review. Legacy preflight callers supply the resolved values. */
+function externalRoute(input) {
+  if (input.host === undefined) return { provider: input.provider, command: input.command, model: input.model };
+  defaultAuthArgs(input.host);
+  if (input.host === 'codex' && input.codexProfile !== undefined && input.codexProfile !== '') {
+    return { provider: 'codex', command: input.codexCommand || 'codex', profile: input.codexProfile };
+  }
+  const { loadReleaseManifest, parseCanonicalFrontmatter, readNormalized, resolveModelFamily } = require('./sync.js');
+  const { meta } = parseCanonicalFrontmatter(readNormalized(path.join(__dirname, 'agents', 'asd-external-review.md')));
+  const wrapped = meta[input.host];
+  const provider = wrapped.wraps_cli;
+  const command = (provider === 'codex' ? input.codexCommand : input.claudeCommand) || provider;
+  return { provider, command, model: resolveModelFamily(loadReleaseManifest(path.dirname(__dirname)), provider, wrapped.wraps_model) };
+}
+
+/** Pins the named profile's inference route against overriding project config.
+ * shortcut: read simple root TOML assignments up to the first table or multiline value. Use a TOML parser if route fields need broader syntax.
+ */
+function codexProfileRoute(route) {
+  if (typeof route.profile !== 'string' || !/^[A-Za-z0-9_-]+$/.test(route.profile)) {
+    return { status: 'profile-invalid', identity: {} };
+  }
+  const codexDir = process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
+  const profileFile = path.resolve(codexDir, `${route.profile}.config.toml`);
+  const identity = { file: profileFile, generation: authGeneration({ credentialPath: profileFile }), base: authGeneration({ credentialPath: path.join(codexDir, 'config.toml') }) };
+  let text;
+  try {
+    if (!fs.statSync(profileFile).isFile()) return { status: 'profile-unavailable', identity };
+    text = fs.readFileSync(profileFile, 'utf8');
+  } catch (_) {
+    return { status: 'profile-unavailable', identity };
+  }
+  const fields = new Map();
+  const keys = ['model', 'model_provider', 'model_reasoning_effort'];
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    if (line.startsWith('[') || /^[A-Za-z0-9_-]+[ \t]*=[ \t]*(?:\[|\{|"""|'''|$)/.test(line)) break;
+    const entry = /^([A-Za-z0-9_-]+)[ \t]*=[ \t]*(["'])([A-Za-z0-9_~./:@+-]+)\2[ \t]*(?:#.*)?$/.exec(line);
+    if (!entry || !keys.includes(entry[1])) continue;
+    if (fields.has(entry[1])) return { status: 'profile-invalid', identity };
+    fields.set(entry[1], entry[3]);
+  }
+  const model = fields.get('model');
+  const provider = fields.get('model_provider') || '';
+  const effort = fields.get('model_reasoning_effort') || '';
+  if (!model || !/^[A-Za-z0-9_-]+$/.test(provider) || !/^(none|minimal|low|medium|high|xhigh|max|ultra)$/.test(effort)) {
+    return { status: 'profile-invalid', identity };
+  }
+  const args = ['exec', '--profile', route.profile, `--model=${model}`,
+    '-c', `model_provider=${JSON.stringify(provider)}`, '-c', `model_reasoning_effort=${JSON.stringify(effort)}`,
+    '-c', 'approval_policy="never"', '-c', 'features.apps=false', '--sandbox', 'read-only', '--ephemeral', '-'];
+  return { route: { ...route, model, model_provider: provider, args }, identity: { ...identity, provider, effort } };
 }
 
 /** Checks executable and authentication locally without making a model request; reports the host platform External Review combines with its host shell to pick stdin syntax. */
 function externalPreflight(input) {
-  return { ...localReadiness(input), platform: process.platform };
+  if (!input || typeof input !== 'object') fail('preflight input required');
+  if (input.authArgs !== undefined) fail('authArgs are not supported');
+  const route = externalRoute(input);
+  const profile = route.profile === undefined ? null : codexProfileRoute(route);
+  const resolved = profile?.route || route;
+  const result = localReadiness({ ...input, ...resolved }, profile);
+  return { ...result, ...(input.host !== undefined && { host: input.host, route: resolved }), platform: process.platform };
 }
 
-function localReadiness(input) {
-  if (!input || typeof input !== 'object') fail('preflight input required');
+/** Probes local readiness. Codex login status covers only OpenAI auth, so named profiles use the version probe alone. */
+function localReadiness(input, profile) {
   const provider = input.provider;
   const model = input.model;
-  if (provider !== 'codex' && provider !== 'claude') fail('provider must be codex or claude');
-  if (input.authArgs !== undefined) fail('authArgs are not supported');
-  if (typeof model !== 'string' || model.length === 0) fail('model required');
   const authArgs = defaultAuthArgs(provider);
+  if (profile?.status) return { status: profile.status, model_access: 'unknown', fingerprint: cacheKey(input, false, profile.identity) };
+  if (typeof model !== 'string' || model.length === 0) fail('model required');
   const version = runLocal(input.command, ['--version']);
   if (!version.ok) {
-    return { status: 'command-unavailable', model_access: 'unknown', fingerprint: cacheKey(input, false) };
+    return { status: 'command-unavailable', model_access: 'unknown', fingerprint: cacheKey(input, false, profile?.identity) };
   }
-  const auth = runLocal(input.command, authArgs);
-  const key = cacheKey(input, auth.ok);
-  if (!auth.ok) return { status: 'authentication-unavailable', model_access: 'unknown', fingerprint: key };
+  if (profile) {
+    const match = /^codex(?:-cli)? (\d+)\.(\d+)\.(\d+)(?:[-+\s]|$)/.exec(version.stdout?.trim() || '');
+    if (!match || (Number(match[1]) === 0 && Number(match[2]) < 134)) {
+      return { status: 'profile-cli-unsupported', model_access: 'unknown', fingerprint: cacheKey(input, false, profile.identity) };
+    }
+  }
+  const authReady = profile ? null : runLocal(input.command, authArgs).ok;
+  const key = cacheKey(input, authReady, profile?.identity);
+  if (authReady === false) return { status: 'authentication-unavailable', model_access: 'unknown', fingerprint: key };
   const now = Number.isFinite(input.now) ? input.now : Date.now();
   const cached = readCache(input.cachePath, now).entries[key];
   if (cached) {
@@ -293,7 +384,7 @@ function localReadiness(input) {
 /** Stores one sanitized external-model failure for later retry control: retry-after is the provider-reported reset, capped at one hour, and one hour when none was reported, so a quota never reads as reset minutes after it hit. */
 function recordExternalFailure(input) {
   if (!input || !/^[a-f0-9]{64}$/.test(input.fingerprint || '')) fail('valid fingerprint required');
-  if (!['authentication', 'quota', 'reachability', 'command'].includes(input.status)) fail('unsupported external failure status');
+  if (!['authentication', 'account-hold', 'quota', 'reachability', 'command'].includes(input.status)) fail('unsupported external failure status');
   const now = Number.isFinite(input.now) ? input.now : Date.now();
   const cap = now + MAX_NEGATIVE_TTL_MS;
   const reported = input.retryAfter === undefined || input.retryAfter === null ? cap : input.retryAfter;
@@ -305,29 +396,42 @@ function recordExternalFailure(input) {
   return cache.entries[input.fingerprint];
 }
 
-/** Selects a task class without allowing a task to move to a weaker class; a change risk or a failed objective check only forbids `mechanical`, and a legacy `critical` prior tier reads `standard`. */
+function normalizedRiskName(name) {
+  return name.toLowerCase().replace(/[\s_-]+/g, ' ').trim();
+}
+
+/** Selects a task class without allowing a task to move to a weaker class. A change risk forbids `mechanical`, and migration, broad reasoning and cross-domain risks select `escalated`. A failed objective check after its correction attempt first keeps the tier and asks for one effort level higher (`raiseEffort`); once `effortRaised`, it moves one tier up. A legacy `critical` prior tier reads `standard`. */
 function routeTask(input) {
   if (!input || typeof input !== 'object') fail('routing input required');
   if (!['command', 'mechanical', 'standard'].includes(input.kind)) fail('routing kind invalid');
   if (typeof input.objectiveInputs !== 'boolean' || typeof input.failedObjectiveCheck !== 'boolean') fail('routing evidence incomplete');
+  if (input.effortRaised !== undefined && typeof input.effortRaised !== 'boolean') fail('effortRaised invalid');
   const risks = riskArray(input.risks, 'risks');
   const checks = stringArray(input.checks, 'checks');
   if (!Number.isInteger(input.correctionAttempts) || input.correctionAttempts < 0) fail('correctionAttempts invalid');
-  const attempted = input.correctionAttempts;
-  const ranks = { mechanical: 0, standard: 1 };
+  const tiers = ['mechanical', 'standard', 'escalated'];
   const priorTier = input.priorTier === 'critical' ? 'standard' : input.priorTier;
-  if (priorTier !== undefined && !Object.prototype.hasOwnProperty.call(ranks, priorTier)) fail('priorTier invalid');
-  const changeRisk = risks.find((risk) => risk.target === 'change');
+  if (priorTier !== undefined && !tiers.includes(priorTier)) fail('priorTier invalid');
+  const changeRisks = risks.filter((risk) => risk.target === 'change');
+  const escalatingRisk = changeRisks.find((risk) => ESCALATED_CHANGE_RISKS.includes(normalizedRiskName(risk.name)));
+  const changeRisk = escalatingRisk || changeRisks[0];
   const artifactRisk = risks.find((risk) => risk.target === 'artifact');
   const deterministicCommand = input.kind === 'command' && input.objectiveInputs === true && checks.includes('deterministic-state');
   const mechanical = input.kind === 'mechanical' && input.objectiveInputs === true && checks.includes('deterministic-check') && checks.includes('exhaustive-match-validation');
-  const escalated = changeRisk || (input.failedObjectiveCheck && attempted >= 1);
-  const computedTier = !escalated && (deterministicCommand || mechanical) ? 'mechanical' : 'standard';
-  const clamped = Boolean(priorTier) && ranks[priorTier] > ranks[computedTier];
-  const tier = clamped ? priorTier : computedTier;
-  const execution = deterministicCommand && tier === 'mechanical' && risks.length === 0 ? 'command' : 'agent';
-  const reason = changeRisk ? `risk:${changeRisk.name}` : input.failedObjectiveCheck && attempted >= 1 ? 'failed-objective-check' : clamped ? 'no-downgrade' : artifactRisk ? `artifact-risk:${artifactRisk.name}` : execution === 'command' ? 'deterministic-command' : tier === 'mechanical' ? 'objective-mechanical' : 'normal';
-  return { tier, execution, reason };
+  const failed = input.failedObjectiveCheck && input.correctionAttempts >= 1;
+  const computedRank = escalatingRisk ? 2 : !changeRisk && (deterministicCommand || mechanical) ? 0 : 1;
+  const priorRank = priorTier === undefined ? 0 : tiers.indexOf(priorTier);
+  const clamped = priorRank > computedRank;
+  const baseRank = Math.max(computedRank, priorRank);
+  const raiseEffort = failed && input.effortRaised !== true;
+  const tier = tiers[failed && !raiseEffort ? Math.min(baseRank + 1, 2) : baseRank];
+  const execution = deterministicCommand && tier === 'mechanical' && risks.length === 0 && !failed ? 'command' : 'agent';
+  const reason = raiseEffort ? 'effort-step' : changeRisk ? `risk:${changeRisk.name}` : failed ? 'failed-objective-check' : clamped ? 'no-downgrade' : artifactRisk ? `artifact-risk:${artifactRisk.name}` : execution === 'command' ? 'deterministic-command' : tier === 'mechanical' ? 'objective-mechanical' : 'normal';
+  return { tier, execution, reason, raiseEffort };
+}
+
+function findingId(value) {
+  return Number.isFinite(value) ? String(value) : value;
 }
 
 function rowsById(rows, expected, allowedNa, findings, label) {
@@ -341,7 +445,7 @@ function rowsById(rows, expected, allowedNa, findings, label) {
     if (!allowedStatuses.has(row.s)) fail(`${label} status invalid: ${row.s}`);
     if (row.s === naStatus && (typeof row.p !== 'string' || !allowedNa.get(row.i).has(row.p))) fail(`${label} n/a predicate invalid: ${row.i}`);
     if (row.s !== naStatus && row.p !== undefined) fail(`${label} predicate only allowed for n/a: ${row.i}`);
-    if (row.s === findingStatus && (typeof row.f !== 'string' || !findings.has(row.f))) fail(`${label} finding reference invalid: ${row.i}`);
+    if (row.s === findingStatus && !findings.has(findingId(row.f))) fail(`${label} finding reference invalid: ${row.i}`);
     if (row.s !== findingStatus && row.f !== undefined) fail(`${label} finding reference only allowed for finding: ${row.i}`);
     seen.add(row.i);
   }
@@ -387,7 +491,7 @@ function validateCoverageLedger(manifest, ledger, actualFindings) {
     for (const id of Object.keys(entries)) if (!expected.has(id)) fail(`manifest n_a.${label} unknown id: ${id}`);
     return out;
   };
-  const findingIds = Array.isArray(ledger.findings) ? ledger.findings : [];
+  const findingIds = Array.isArray(ledger.findings) ? ledger.findings.map(findingId) : [];
   if (!Array.isArray(actualFindings) || actualFindings.some((id) => typeof id !== 'string' || id.length === 0)) fail('actual findings invalid');
   if (findingIds.some((id) => typeof id !== 'string' || id.length === 0) || new Set(findingIds).size !== findingIds.length || stable(findingIds.slice().sort()) !== stable(actualFindings.slice().sort())) fail('ledger findings invalid');
   const findings = new Set(findingIds);
@@ -462,7 +566,7 @@ function standingPredicates(input, parts, ids, customRules, templates) {
   if (!input.files.some((file) => isTemplated(file, templates))) grant('templated', NA_PREDICATES.noTemplated);
   if (rubrics.includes(COMBINED_REVIEWER) && !(input.scopeFiles || input.files).some((file) => isDocumentation(file, templates))) grant('docs', NA_PREDICATES.noDocs);
   if (input.phase === 'design-review') {
-    if (!input.files.some((file) => /(^|\/)(ux-spec\.html|design-md-delta\.yaml)$/.test(file))) grant('ui', NA_PREDICATES.phaseGate);
+    if (!input.files.some((file) => /(^|\/)(ux-spec\.html|design-md-delta\.yaml)$|(^|\/)design\/mockups\//.test(file))) grant('ui', NA_PREDICATES.phaseGate);
     return granted;
   }
   if (!input.files.some(isUiSurface)) grant('ui', NA_PREDICATES.uiSurface);
@@ -471,7 +575,7 @@ function standingPredicates(input, parts, ids, customRules, templates) {
   return granted;
 }
 
-/** Emits one reviewer's stamped coverage manifest over its whole file list; `scopeFiles` (default `files`) is the diff scope the docs predicate judges, so appended test-plan paths never void it; `rubric` is its agent markdown, or a combined reviewer's `{reviewer: markdown}` map whose rubrics compose in order. */
+/** Emits one reviewer's stamped coverage manifest over its whole file list; `scopeFiles` (default `files`) is the diff scope the docs predicate judges, so appended test-plan paths never void it; `checklist` is the `{id, check, severity}` items whose ids join the rules; `rubric` is its agent markdown, or a combined reviewer's `{reviewer: markdown}` map whose rubrics compose in order. */
 function emitCoverageManifest(input) {
   if (!input || typeof input !== 'object') fail('emit input required');
   if (!PHASES.includes(input.phase)) fail('phase must be design-review or impl-review');
@@ -480,8 +584,9 @@ function emitCoverageManifest(input) {
   const composed = input.rubric !== null && typeof input.rubric === 'object' ? input.rubric : { [input.reviewer]: input.rubric };
   const rubrics = Object.values(composed).map(rubricIds);
   const rubric = { rules: rubrics.flatMap((part) => part.rules), sections: rubrics.flatMap((part) => part.sections) };
-  const rules = rubric.rules.concat(Object.keys(customRules));
-  if (new Set(rules).size !== rules.length) fail('rubric and custom-rule ids must be distinct');
+  const checklist = input.checklist === undefined ? [] : input.checklist;
+  const rules = rubric.rules.concat(Object.keys(customRules), checklist.map((item) => item.id));
+  if (new Set(rules).size !== rules.length) fail('rubric, custom-rule and checklist ids must be distinct');
   const templates = input.templates === undefined ? [] : stringArray(input.templates, 'templates');
   const granted = standingPredicates(input, Object.fromEntries(Object.keys(composed).map((name, i) => [name, rubrics[i].rules])), rules, customRules, templates);
   const naFor = (ids) => Object.fromEntries(ids.map((id) => [id, granted.get(id)]).filter(([, predicates]) => predicates.length > 0));
@@ -491,6 +596,7 @@ function emitCoverageManifest(input) {
     phase: input.phase,
     files,
     rules,
+    ...(checklist.length > 0 ? { checklist } : {}),
     sections: rubric.sections,
     n_a: { files: Object.fromEntries(files.filter((file) => renamed.has(file)).map((file) => [file, [NA_PREDICATES.pureRename]])), rules: naFor(rules), sections: naFor(rubric.sections) },
   });
@@ -521,10 +627,16 @@ function ledgerFromText(text) {
 
 /** Splits one markdown table row into trimmed cells, honouring `\|` escapes and dropping one enclosing backtick pair. */
 function tableCells(line) {
-  return line.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, '|').replace(/^`([^`]*)`$/, '$1'));
+  return line.trim().replace(/^\||(?<!\\)\|$/g, '').split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, '|').replace(/^`([^`]*)`$/, '$1'));
 }
 
-/** A review's findings as `{id, severity, location}`, read by column position from its first table: `t_review.md`'s Findings or the external report's Kept findings, whose header must have `FINDINGS_COLUMNS.length` columns led by `#`, so an extra column is never read as another. Headings follow the docs language, so the check is the column count and the `#` id column, not the heading text (a reordered translated header is not detectable). An empty table is header and separator only; a `—` id row is skipped as legacy tolerance. */
+/** The routing markers a finding's Description carries: `pre_existing` when it opens with `pre-existing:`, `checklist` as the distinct `CL-N` ids it cites; a marker it does not carry is absent. */
+function findingMarkers(description) {
+  const cited = [...new Set(description.match(/\bCL-\d+\b/g) || [])];
+  return { ...(description.startsWith('pre-existing:') ? { pre_existing: true } : {}), ...(cited.length > 0 ? { checklist: cited } : {}) };
+}
+
+/** A review's findings as `{id, severity, location}` plus the `findingMarkers` of their Description, read by column position from its first table: `t_review.md`'s Findings or the external report's Kept findings, whose header must have `FINDINGS_COLUMNS.length` columns led by `#`, so an extra column is never read as another. Headings follow the docs language, so the check is the column count and the `#` id column, not the heading text (a reordered translated header is not detectable). An empty table is header and separator only; a `—` id row is skipped as legacy tolerance. */
 function reviewFindings(text) {
   const lines = text.split(/\r?\n/).map((line) => line.trim());
   const start = lines.findIndex((line) => line.startsWith('|'));
@@ -535,21 +647,38 @@ function reviewFindings(text) {
   if (separator === undefined || separator.length !== header.length || !separator.every((cell) => /^:?-+:?$/.test(cell))) fail('findings table separator malformed');
   const seen = new Set();
   return rows.filter((cells) => cells[0] !== '—').map((cells) => {
-    const [id, severity, location] = cells;
+    const [id, severity, location, description] = cells;
     if (cells.length !== header.length || id === '' || seen.has(id)) fail(`findings row malformed or id repeated: ${cells.join(' | ')}`);
     if (!SEVERITIES.includes(severity)) fail(`finding ${id} severity must be one of ${SEVERITIES.join(', ')}: ${severity}`);
     seen.add(id);
-    return { id, severity, location };
+    return { id, severity, location, ...findingMarkers(description) };
   });
 }
 
-/** Validates one reviewer's returned text and persists it, from its verdict token on, as `<reviewer>.md` (`<reviewer>.late.md` for a late return) plus `<stem>.findings.json`; an internal reviewer's ledger must first validate against its manifest (default `<outDir>/<reviewer>.manifest.json`). A written review is never overwritten, so the orchestrator's later appends survive. */
-function persistReview(input) {
-  const { phase, reviewer, text, outDir } = input;
-  if (!REVIEW_NODES.includes(phase)) fail(`--phase must be ${REVIEW_NODES.join(' or ')}`);
-  const keys = reviewerKeys(phase);
-  if (!keys.includes(reviewer)) fail(`--reviewer must be one of ${keys.join(', ')}`);
-  if (typeof text !== 'string' || typeof outDir !== 'string') fail('review text and output dir required');
+/** Drops the findings-table rows below `floor` from a validated review body, appends `dropped: <n>`, and rewrites a CONCERNS or FAIL verdict to its kept count, or to APPROVE when no row is kept — a stalemate FAIL (a FAIL verdict with a `Stalemate: <N> iterations` line) excepted, its sets being floored already. */
+function applyFloor(body, floor) {
+  const rank = SEVERITIES.indexOf(floor);
+  const lines = body.split('\n');
+  const start = lines.findIndex((line) => line.trim().startsWith('|'));
+  const end = lines.findIndex((line, i) => i > start && !line.trim().startsWith('|'));
+  const tableEnd = end === -1 ? lines.length : end;
+  const isBelow = (line) => tableCells(line)[0] !== '—' && SEVERITIES.indexOf(tableCells(line)[1]) < rank;
+  const kept = lines.filter((line, i) => i < start + 2 || i >= tableEnd || !isBelow(line));
+  const dropped = lines.length - kept.length;
+  const keptRows = tableEnd - start - 2 - dropped;
+  const isStalemate = /\]: FAIL\s*$/.test(lines[0]) && /^Stalemate: \d+ iterations/m.test(body);
+  const approve = keptRows === 0 && !isStalemate;
+  const verdict = approve ? kept[0].replace(/\]: (?:CONCERNS|FAIL)(\s*)$/, ']: APPROVE$1') : kept[0];
+  const text = [verdict, ...kept.slice(1)].map((line) => {
+    const count = /^(CONCERNS|FAIL): \d+\s*$/.exec(line);
+    if (count === null) return line;
+    return approve ? 'APPROVE' : `${count[1]}: ${keptRows}`;
+  }).join('\n');
+  return { text: `${text.trimEnd()}\ndropped: ${dropped}\n`, dropped, approve };
+}
+
+/** The checks a reviewer's returned `text` passes before it is persisted, as `{body, verdict, findings}`: the verdict token for `phase` and `reviewer`, the findings table, and for an internal reviewer its coverage ledger against the manifest at `manifestPath`. Throws on the first failure. */
+function checkReview(phase, reviewer, text, manifestPath) {
   const start = /^[ \t]*\[REVIEW-/m.exec(text);
   if (start === null) fail('returned text carries no verdict token: an interrupted dispatch, not a verdict');
   const body = text.slice(start.index).trimStart();
@@ -561,26 +690,45 @@ function persistReview(input) {
   if (!verdict.startsWith('APPROVE') && findings.length === 0) fail(`${verdict} verdict lists no finding`);
   if (verdict === 'APPROVE' && findings.length > 0) fail('APPROVE verdict lists findings');
   if (INTERNAL_REVIEWERS.includes(reviewer)) {
-    const manifest = JSON.parse(fs.readFileSync(input.manifest || path.join(outDir, `${reviewer}.manifest.json`), 'utf8'));
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
     validateCoverageLedger(manifest, ledgerFromText(body), findings.map((finding) => finding.id));
   }
+  return { body, verdict, findings };
+}
+
+/** Validates one reviewer's returned text (`checkReview`) and persists it, from its verdict token on, as `<reviewer>.md` (`<reviewer>.late.md` for a late return) plus `<stem>.findings.json`; an internal reviewer's manifest defaults to `<outDir>/<reviewer>.manifest.json`. `floor` (External Review only) drops below-floor rows and records the count (`applyFloor`). A written review is never overwritten, so the orchestrator's later appends survive. */
+function persistReview(input) {
+  const { phase, reviewer, text, outDir } = input;
+  if (!REVIEW_NODES.includes(phase)) fail(`--phase must be ${REVIEW_NODES.join(' or ')}`);
+  const keys = reviewerKeys(phase);
+  if (!keys.includes(reviewer)) fail(`--reviewer must be one of ${keys.join(', ')}`);
+  if (typeof text !== 'string' || typeof outDir !== 'string') fail('review text and output dir required');
+  if (input.floor !== undefined && (reviewer !== EXTERNAL_REVIEWER || !SEVERITIES.includes(input.floor))) fail(`--floor <${SEVERITIES.join('|')}> applies to ${EXTERNAL_REVIEWER} only`);
+  const { body, verdict, findings } = checkReview(phase, reviewer, text, input.manifest || path.join(outDir, `${reviewer}.manifest.json`));
   const stem = path.join(outDir, input.late ? `${reviewer}.late` : reviewer);
   if (fs.existsSync(`${stem}.md`)) fail(`${stem}.md already persisted`);
-  fs.writeFileSync(`${stem}.findings.json`, JSON.stringify(findings) + '\n', 'utf8');
-  fs.writeFileSync(`${stem}.md`, body.endsWith('\n') ? body : `${body}\n`, 'utf8');
-  return { token: verdict, findings };
+  if (input.memoryBaseline !== undefined) checkReviewMemory(reviewer, input.memoryBaseline);
+  if (input.floor === undefined || verdict.startsWith('APPROVE (')) {
+    fs.writeFileSync(`${stem}.findings.json`, JSON.stringify(findings) + '\n', 'utf8');
+    fs.writeFileSync(`${stem}.md`, body.endsWith('\n') ? body : `${body}\n`, 'utf8');
+    return { token: verdict, findings };
+  }
+  const floored = applyFloor(body, input.floor);
+  const flooredFindings = findings.filter((finding) => SEVERITIES.indexOf(finding.severity) >= SEVERITIES.indexOf(input.floor));
+  const flooredVerdict = floored.approve ? 'APPROVE' : verdict;
+  fs.writeFileSync(`${stem}.findings.json`, JSON.stringify(flooredFindings) + '\n', 'utf8');
+  fs.writeFileSync(`${stem}.md`, floored.text, 'utf8');
+  return { token: flooredVerdict, findings: flooredFindings, dropped: floored.dropped };
 }
 
 /** Compares the code-defect identity sets (file path without line, runner failure line, failing test) of the last two impl-test entries that routed defects in a test plan's `Defects` table, a stalemate only when those entry numbers are consecutive; `D-N` ids and `impl-review` rows never take part. `digest` identifies the latest set, so a recorded answer can be keyed to it. */
 function defectStalemate(markdown) {
   if (typeof markdown !== 'string') fail('test-plan markdown required');
   const lines = markdown.replace(/\r\n/g, '\n').split('\n');
-  const headings = lines.flatMap((line, i) => (/^## Defects\b/.test(line) ? [i + 1] : []));
-  if (headings.length === 0) fail('test-plan has no ## Defects section');
-  if (headings.length > 1) fail(`test-plan has ${headings.length} ## Defects sections at lines ${headings.join(', ')}`);
-  const end = lines.findIndex((line, i) => i >= headings[0] && /^## /.test(line));
-  const [header, separator, ...rows] = lines.slice(headings[0], end === -1 ? lines.length : end).flatMap((line, i) => (line.trim().startsWith('|') ? [{ at: `line ${headings[0] + i + 1}`, cells: tableCells(line) }] : []));
-  if (header === undefined) fail(`line ${headings[0]}: Defects table missing`);
+  const section = planSection(lines, 'Defects');
+  if (section === null) fail('test-plan has no ## Defects section');
+  const [header, separator, ...rows] = lines.slice(section.start, section.end).flatMap((line, i) => (line.trim().startsWith('|') ? [{ at: `line ${section.start + i + 1}`, cells: tableCells(line) }] : []));
+  if (header === undefined) fail(`line ${section.start}: Defects table missing`);
   const [entry, location, symptom, test] = ['Entry', 'Location', 'Symptom', 'Failing test'].map((name) => (header.cells.includes(name) ? header.cells.indexOf(name) : fail(`${header.at}: Defects table has no ${name} column`)));
   if (separator === undefined || separator.cells.length !== header.cells.length || !separator.cells.every((cell) => /^:?-+:?$/.test(cell))) fail(`${(separator || header).at}: Defects table separator malformed`);
   const byEntry = new Map();
@@ -613,12 +761,13 @@ function retroRow(table, attributes, content, ordinal) {
   return { id, acts_on: actsOn, guardrail: htmlText(cells[table.guardrail].replace(/<\/?code>/g, '`')), home: htmlText(cells[table.home]) };
 }
 
-/** Parses a retrospective's Action and Systemic-proposal rows: each id is `A-N`/`P-N` from its 1-based `<tbody>` ordinal, `covered by:` rows counted, so a retro with or without `<tr id>` yields the same ids; a declared id disagreeing with its ordinal fails. */
+/** Parses a retrospective's Action and Systemic-proposal rows; a section holding no `<table>` has zero rows, a `<table>` without `<tbody>` fails. Each id is `A-N`/`P-N` from its 1-based `<tbody>` ordinal, `covered by:` rows counted, so a retro with or without `<tr id>` yields the same ids; a declared id disagreeing with its ordinal fails. */
 function retroRows(html) {
   if (typeof html !== 'string') fail('retrospective html required');
   return RETRO_TABLES.flatMap((table) => {
     const section = new RegExp(`<section id="${table.section}"[^>]*>([\\s\\S]*?)</section>`).exec(html);
     if (section === null) return table.required ? fail(`retrospective has no ${table.section} section`) : [];
+    if (!/<table\b/.test(section[1])) return [];
     const body = /<tbody\b[^>]*>([\s\S]*?)<\/tbody>/.exec(section[1]);
     if (body === null) fail(`retrospective ${table.section} table has no tbody`);
     return [...body[1].matchAll(/<tr\b([^>]*)>([\s\S]*?)<\/tr>/g)].map((row, index) => retroRow(table, row[1], row[2], index + 1));
@@ -681,8 +830,89 @@ function retroCandidates(sprintsDir, backlogPath, selfHosting) {
   return fresh.concat(deferred.filter((candidate) => isOpen(candidate) && isOwn(candidate)));
 }
 
+const CHECKLIST_COLUMNS = 6;
+const CHECKLIST_LAST_CELL = /(\|)([ \t]*)[^|]*?([ \t]*)(\|?)([ \t\r]*)$/;
+
+/** A checklist's item rows as `{index, id, trigger, check, severity, source, lastHit}`, `index` the row's line; a row is recognised by its `CL-N` id cell and column count, never by heading text, and a malformed row or repeated id fails. */
+function checklistRows(lines) {
+  const seen = new Set();
+  return lines.flatMap((line, index) => {
+    const cells = line.trim().startsWith('|') ? tableCells(line) : [];
+    if (!/^CL-\d+$/.test(cells[0])) return [];
+    if (cells.length !== CHECKLIST_COLUMNS || seen.has(cells[0])) fail(`checklist row malformed or id repeated: ${line.trim()}`);
+    seen.add(cells[0]);
+    const [id, trigger, check, severity, source, lastHit] = cells;
+    return [{ index, id, trigger, check, severity, source, lastHit }];
+  });
+}
+
+/** Regex of one path glob, anchored on the whole path: `*` stays inside a segment, `**` crosses segments, `**` followed by `/` also matches no directory. */
+function globRegex(glob) {
+  const parts = glob.split(/(\*\*\/|\*\*|\*)/).map((part) => (part === '**/' ? '(?:.*/)?' : part === '**' ? '.*' : part === '*' ? '[^/]*' : part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')));
+  return new RegExp(`^${parts.join('')}$`);
+}
+
+/** True when any file matches any glob of a comma-separated checklist trigger. */
+function triggerMatches(trigger, files) {
+  const patterns = trigger.split(',').map((glob) => glob.trim().replace(/^`|`$/g, '')).filter(Boolean).map((glob) => globRegex(glob.replace(/\\/g, '/')));
+  return files.some((file) => patterns.some((pattern) => pattern.test(file.replace(/\\/g, '/'))));
+}
+
+/** The sprint number leading a `<NNN-slug>`, or null for any other text. */
+function sprintOrdinal(text) {
+  const match = /^(\d+)-/.exec(text);
+  return match === null ? null : Number(match[1]);
+}
+
+/** Every `*.findings.json` under a directory, at any depth. */
+function findingsFiles(dir) {
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? findingsFiles(path.join(dir, entry.name)) : entry.name.endsWith('.findings.json') ? [path.join(dir, entry.name)] : []));
+}
+
+/** Stamps the sprint on each checklist item a findings JSON under `<sprint>/reviews/` cites as `Last hit`, leaving every other byte and the file's line endings alone, and lists the items cited plus the removal candidates: items untouched for three or more sprints, counted from `Last hit`, else the sprint in `Source`, `critical` items never. An absent checklist reports empty lists and writes nothing. */
+function checklistHits(flags) {
+  if (typeof flags.checklist !== 'string' || typeof flags['sprint-dir'] !== 'string') fail('--checklist <path> and --sprint-dir <sprint dir> required');
+  if (!fs.existsSync(flags.checklist)) return { hit: [], candidates: [] };
+  const sprint = path.basename(path.resolve(flags['sprint-dir']));
+  const current = sprintOrdinal(sprint);
+  if (current === null) fail(`--sprint-dir must end in <NNN-slug>: ${sprint}`);
+  const cited = new Set(findingsFiles(path.join(flags['sprint-dir'], 'reviews')).flatMap((file) => {
+    const findings = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (!Array.isArray(findings)) fail(`${file} is not a findings array`);
+    return findings.flatMap((finding) => finding.checklist || []);
+  }));
+  const lines = fs.readFileSync(flags.checklist, 'utf8').split('\n');
+  const rows = checklistRows(lines);
+  const hit = rows.filter((row) => cited.has(row.id));
+  const stale = hit.filter((row) => row.lastHit !== sprint);
+  stale.forEach((row) => {
+    lines[row.index] = lines[row.index].replace(CHECKLIST_LAST_CELL, (_, open, before, after, close, tail) => `${open}${before}${sprint}${after}${close}${tail}`);
+  });
+  if (stale.length > 0) fs.writeFileSync(flags.checklist, lines.join('\n'), 'utf8');
+  const lastHitOf = (row) => (cited.has(row.id) ? current : sprintOrdinal(row.lastHit) ?? sprintOrdinal(row.source));
+  const candidates = rows.filter((row) => row.severity !== 'critical' && lastHitOf(row) !== null && current - lastHitOf(row) >= 3);
+  return { hit: hit.map((row) => row.id), candidates: candidates.map((row) => row.id) };
+}
+
+/** A file's text at a git ref, or null when the ref holds no such path. */
+function gitShow(ref, file) {
+  const result = spawnSync('git', ['show', `${ref}:${file}`], { encoding: 'utf8', maxBuffer: Infinity, windowsHide: true });
+  return result.status === 0 ? result.stdout : null;
+}
+
+/** The commit `--base-ref` names, null when the flag is absent; an unresolvable ref fails. */
+function verifiedBaseRef(flags) {
+  if (flags['base-ref'] === undefined) return null;
+  const ref = gitRef(flags['base-ref'], '--base-ref');
+  if (spawnSync('git', ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], { windowsHide: true }).status !== 0) fail(`--base-ref ${ref} names no commit`);
+  return ref;
+}
+
 function readFileList(file) {
-  return fs.readFileSync(file, 'utf8').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const text = fs.readFileSync(file, 'utf8');
+  if (text.includes('\0')) return text.split('\0').filter(Boolean);
+  return text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
 }
 
 /** Where an iteration directory keeps its snapshot copy of a draft: the draft's path mirrored under `snapshot/`, an absolute path with its root dropped; a path climbing out with `..` fails, so a copy never lands outside the snapshot. */
@@ -693,8 +923,14 @@ function snapshotCopyPath(iterationDir, file) {
   return path.join(iterationDir, 'snapshot', relative);
 }
 
+function validateSnapshotRoot(dir, flag) {
+  if (dir !== undefined && path.basename(path.resolve(dir)).toLowerCase() === 'snapshot') fail(`${flag} must name the iteration directory containing snapshot/, not snapshot/ itself`);
+}
+
 /** Copies each draft under the `snapshot/` directory of design-review iteration dir `out`, so the next iteration can diff against it, and returns the drafts whose content differs from their copy under the `previous` iteration dir; a missing copy counts as changed, so a missing snapshot widens scope rather than dropping a draft. */
 function draftSnapshot(files, out, previous) {
+  validateSnapshotRoot(out, '--out');
+  validateSnapshotRoot(previous, '--previous');
   const changed = files.filter((file) => {
     const before = previous === undefined ? null : snapshotCopyPath(previous, file);
     return before === null || !fs.existsSync(before) || !fs.readFileSync(before).equals(fs.readFileSync(file));
@@ -730,32 +966,285 @@ function addedLines(diff) {
 /** Work-history violations among the added lines of a staged agent-memory diff and the names of its newly added files, as `{path, line, token}`; `line` is null for a file name, whose `_` separators count as word breaks so `project_<ordinal>-topic.md` is caught. */
 function memoryViolations(diff, names) {
   const scanned = names.map((name) => ({ file: name, line: null, text: name.replace(/_/g, ' ') })).concat(addedLines(diff));
-  return scanned.flatMap(({ file, line, text }) => MEMORY_HISTORY_PATTERNS.map((pattern) => pattern.exec(text)).filter(Boolean).map((match) => ({ path: file, line, token: match[0] })));
+  return scanned.flatMap(({ file, line, text }) => memoryTokens(text).map((token) => ({ path: file, line, token })));
 }
 
-/** Runs the work-history check over the staged agent-memory changes. */
-function memoryCheck(flags) {
+function memoryTokens(text) {
+  return MEMORY_HISTORY_PATTERNS.map((pattern) => pattern.exec(text)).filter(Boolean).map((match) => match[0]);
+}
+
+function reviewMemoryHits(reviewer) {
+  if (![...INTERNAL_REVIEWERS, EXTERNAL_REVIEWER].includes(reviewer)) fail('--reviewer must be a review key');
+  const root = require('./sync.js').findRepoRoot(process.cwd());
+  const owner = reviewer === EXTERNAL_REVIEWER ? 'asd-external-review' : `asd-reviewer-${reviewer}`;
+  const directory = `.claude/agent-memory/${owner}`;
+  for (const folder of ['.claude', '.claude/agent-memory', directory]) {
+    if (!fs.lstatSync(path.join(root, folder), { throwIfNoEntry: false })?.isDirectory()) return [];
+  }
+  const hits = [];
+  const scan = (file, line, text) => {
+    for (const token of memoryTokens(text)) hits.push({ path: file, line, token, id: fingerprint([file, line === null, text, token]) });
+  };
+  const visit = (folder) => {
+    for (const entry of fs.readdirSync(path.join(root, folder), { withFileTypes: true })) {
+      const file = `${folder}/${entry.name}`;
+      if (entry.isDirectory()) visit(file);
+      if (!entry.isFile()) continue;
+      scan(file, null, file.replace(/_/g, ' '));
+      fs.readFileSync(path.join(root, file), 'utf8').split(/\r?\n/).forEach((line, i) => scan(file, i + 1, line));
+    }
+  };
+  visit(directory);
+  return hits;
+}
+
+function checkReviewMemory(reviewer, baselinePath) {
+  const baseline = JSON.parse(fs.readFileSync(baselinePath, 'utf8'));
+  if (!baseline || baseline.reviewer !== reviewer || !Array.isArray(baseline.hits) || baseline.hits.some((id) => typeof id !== 'string' || !/^[0-9a-f]{64}$/.test(id))) fail('review memory baseline invalid');
+  const prior = new Map();
+  for (const id of baseline.hits) prior.set(id, (prior.get(id) || 0) + 1);
+  const added = [];
+  for (const { id, ...hit } of reviewMemoryHits(reviewer)) {
+    const count = prior.get(id) || 0;
+    if (count > 0) prior.set(id, count - 1);
+    else added.push(hit);
+  }
+  if (added.length > 0) fail(`review memory check failed: ${JSON.stringify(added)}`);
+}
+
+function pathCoversFile(target, file) {
+  return target === '' || file === target || file.startsWith(`${target}/`);
+}
+
+/** Runs the work-history check over the staged agent-memory changes, only those under `paths` (normalized repo-relative paths) when any are given. */
+function memoryCheck(flags, paths = []) {
   if (Object.keys(flags).length > 0) fail('memory-check takes no flags');
   const diff = runGit(['diff', '--cached', '-U0', '--no-color', '--no-ext-diff', '--no-prefix', '--', AGENT_MEMORY_PATHSPEC]);
   const names = runGit(['diff', '--cached', '--name-only', '-z', '--diff-filter=ACR', '--', AGENT_MEMORY_PATHSPEC]).split('\0').filter(Boolean);
-  return memoryViolations(diff, names);
+  const isNamed = (violation) => paths.length === 0 || paths.some((target) => pathCoversFile(target, violation.path));
+  return memoryViolations(diff, names).filter(isNamed);
 }
 
-/** Sums added plus deleted lines of `git diff --numstat -z -M` output over the listed paths, a rename counted at its destination; a binary file (`-`) and a pure rename (0 and 0) add nothing. */
-function numstatLines(output, files) {
-  const listed = new Set(stringArray(files, 'files'));
+/** The `ASD-Task:` lines of a commit message lying outside its last paragraph (the text after the last blank line), trailing blank lines ignored. A message with no blank line is all subject paragraph, so a trailer glued to the subject is misplaced. */
+function misplacedTrailers(message) {
+  const lines = message.replace(/\r\n?/g, '\n').replace(/\s+$/, '').split('\n');
+  let lastParagraph = lines.length;
+  while (lastParagraph > 0 && lines[lastParagraph - 1].trim() !== '') lastParagraph -= 1;
+  return lines.slice(0, lastParagraph === 0 ? lines.length : lastParagraph).filter((line) => /^ASD-Task:/.test(line));
+}
+
+/** The author name an AI `Co-authored-by:` identity starts with. */
+const AI_COAUTHOR_NAME = /^(?:openai\s+)?(?:claude|codex)\b/i;
+/** The addresses the Claude and Codex co-author trailers carry. */
+const AI_COAUTHOR_ADDRESSES = ['noreply@anthropic.com', 'noreply@openai.com'];
+
+/** The `Co-authored-by:` lines of a commit message whose parsed identity is Claude or Codex, by author name or known bot address; the key is matched case-insensitively and a human whose address merely contains the word passes. */
+function aiCoAuthorTrailers(message) {
+  return message.split(/\r?\n/).filter((line) => {
+    const identity = /^co-authored-by:\s*([^<]*?)\s*(?:<([^>]*)>)?\s*$/i.exec(line);
+    return identity !== null && (AI_COAUTHOR_NAME.test(identity[1]) || AI_COAUTHOR_ADDRESSES.includes((identity[2] || '').toLowerCase()));
+  });
+}
+
+/** Checks literal named targets without exposing file contents. Rename sides are separate records, and an ignored file can reappear at a staged deletion. */
+function commitPathErrors(paths, named) {
+  if (paths.length === 0) return [];
+  const records = runGit(['--no-optional-locks', '--literal-pathspecs', 'status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all', '--ignored=traditional', '--ignore-submodules=none', '--', ...paths]).split('\0').filter(Boolean);
+  const staged = new Set(records.filter((record) => /^[MADT]/.test(record)).map((record) => record.slice(3)));
+  const unstaged = records.filter((record) => record[1] !== ' ' && (record[0] !== '!' || staged.has(record.slice(3)))).map((record) => record.slice(3));
+  const stagedFiles = [...staged];
+  return named.flatMap((target, index) => {
+    const hasUnstaged = unstaged.some((file) => pathCoversFile(target, file));
+    const missingStaged = !stagedFiles.some((file) => pathCoversFile(target, file));
+    return hasUnstaged || missingStaged ? [{ path: paths[index], unstaged: hasUnstaged, missing_staged: missingStaged }] : [];
+  });
+}
+
+/** Reports header length, named path errors and memory hits. A message file also checks trailer placement and AI attribution. */
+function commitCheck(flags, paths) {
+  const unknown = Object.keys(flags).filter((name) => name !== 'subject' && name !== 'message-file');
+  const given = ['subject', 'message-file'].filter((name) => name in flags);
+  if (unknown.length > 0 || given.length !== 1 || flags[given[0]] === '') fail('commit-check takes --subject "<header>" or --message-file <path>, exactly one [-- <paths...>]');
+  const message = given[0] === 'subject' ? null : fs.readFileSync(flags['message-file'], 'utf8');
+  const header = message === null ? flags.subject : message.split(/\r?\n/)[0];
+  const headerLength = Array.from(header).length;
+  const named = paths.map((file) => path.relative('.', path.resolve(file)).split(path.sep).join('/'));
+  const pathErrors = commitPathErrors(paths, named);
+  const memory = memoryCheck({}, named);
+  const report = { ok: headerLength <= COMMIT_HEADER_MAX && pathErrors.length === 0 && memory.length === 0, header: { length: headerLength, max: COMMIT_HEADER_MAX }, memory };
+  if (pathErrors.length > 0) report.path_errors = pathErrors;
+  if (message === null) return report;
+  const misplaced = misplacedTrailers(message);
+  const withMisplaced = { ...report, ok: report.ok && misplaced.length === 0, misplaced };
+  if (aiAttribution(process.cwd()) !== 'disabled') return withMisplaced;
+  const aiTrailers = aiCoAuthorTrailers(message);
+  return { ...withMisplaced, ok: withMisplaced.ok && aiTrailers.length === 0, ai_attribution: aiTrailers };
+}
+
+/** `git.ai_attribution` of the repo containing `startDir`. */
+function aiAttribution(startDir) {
+  const sync = require('./sync.js');
+  return sync.readAiAttribution(sync.findRepoRoot(startDir));
+}
+
+/** Claude Code project settings files the attribution check cleans, never the user-level file. */
+const ATTRIBUTION_SETTINGS_FILES = ['.claude/settings.json', '.claude/settings.local.json'];
+/** The one settings file whose `attribution` value sync owns, so the only one the check inserts it into and records. */
+const OWNED_ATTRIBUTION_FILE = ATTRIBUTION_SETTINGS_FILES[0];
+/** The top-level keys the attribution check may change. */
+const ATTRIBUTION_KEYS = ['attribution', 'includeCoAuthoredBy'];
+/** The attribution check's one line for a Codex view, whose attribution has no local key. */
+const CODEX_ATTRIBUTION_HINT = 'codex: attribution is the ChatGPT workspace setting commit_attribution_enabled, switch it off there';
+
+/** Turns every re-enabling entry of parsed Claude Code settings off in place, returning one report fragment per entry: a non-empty `attribution.commit`/`attribution.pr` becomes `""`, `includeCoAuthoredBy: true` becomes `false`. Reset rather than deleted, because an absent key leaves Claude Code's default attribution on. */
+function disableAttribution(settings) {
+  const attribution = settings.attribution;
+  const hasParts = attribution !== null && typeof attribution === 'object' && !Array.isArray(attribution);
+  const fixes = (hasParts ? ['commit', 'pr'] : []).filter((part) => Object.hasOwn(attribution, part) && attribution[part] !== '').map((part) => {
+    attribution[part] = '';
+    return `attribution.${part} reset to ""`;
+  });
+  if (settings.includeCoAuthoredBy === true) {
+    settings.includeCoAuthoredBy = false;
+    fixes.push('includeCoAuthoredBy set to false');
+  }
+  return fixes;
+}
+
+/** Sets `settings.attribution` to the value sync owns when it holds anything else - missing, not an object, or other members - returning its one report fragment, none when it already is that value. */
+function ownAttribution(settings) {
+  const sync = require('./sync.js');
+  if (sync.stableStringify(settings.attribution) === sync.stableStringify(sync.ATTRIBUTION_OFF)) return [];
+  const verb = Object.hasOwn(settings, 'attribution') ? 'replaced by' : 'set to';
+  settings.attribution = { ...sync.ATTRIBUTION_OFF };
+  return [`attribution ${verb} ${JSON.stringify(sync.ATTRIBUTION_OFF)}`];
+}
+
+/** Writes `content` at offset 0 of `fd` and cuts the file to `length`; a short write throws. */
+function writeFromStart(fd, content, length) {
+  if (fs.writeSync(fd, content, 0, content.length, 0) !== content.length) throw new Error('short write');
+  fs.ftruncateSync(fd, length);
+}
+
+/** Writes `text` over `file` through one descriptor without truncating first, shorter text padded with spaces to the old length until the final cut, and returns null, or the warning of a failed write: the original `bytes` are then written back through the same descriptor, and the file is reported untouched only when that restore succeeded. The descriptor is always closed; a close error after the write changes nothing. ponytail: one in-place write keeps the file's mode, ACL and owner and is never empty; only an OS crash or power loss during that write can still leave it damaged. */
+function rewriteInPlace(file, relative, text, bytes) {
+  const next = Buffer.from(text, 'utf8');
+  const padded = Buffer.concat([next, Buffer.alloc(Math.max(0, bytes.length - next.length), 0x20)]);
+  let fd = null;
+  try {
+    fd = fs.openSync(file, 'r+');
+    writeFromStart(fd, padded, next.length);
+    return null;
+  } catch (error) {
+    try {
+      if (fd !== null) writeFromStart(fd, bytes, bytes.length);
+    } catch (_) {
+      return `runtime: ${relative} could not be rewritten (${error.message}) and may be damaged; restore it from git`;
+    }
+    return `runtime: ${relative} could not be rewritten (${error.message}), left untouched`;
+  } finally {
+    if (fd !== null) closeQuietly(fd);
+  }
+}
+
+/** Closes `fd`, a close error never thrown: the data it carried is already written or restored. */
+function closeQuietly(fd) {
+  try {
+    fs.closeSync(fd);
+  } catch (_) {
+    return;
+  }
+}
+
+/** Cleans one settings file and returns `{lines, warning}`: a report line per fix, or a warning when the file or its `.claude` directory is a symlink or junction, the file cannot be read, is not a JSON object, or cannot be rewritten, which is then left untouched. `OWNED_ATTRIBUTION_FILE` also gets the owned `attribution` value inserted or put in place of another, recorded in the sync state through `recordOwnedKeys` so a later `enabled` releases it, the ledger then named by a line of its own; a record that cannot be saved, a symlinked ledger included, is a warning beside the lines. Only the keys a fix changes are spliced into the file, every other byte staying. A file needing no fix, or absent, is not rewritten. */
+function cleanSettingsFile(repoRoot, relative) {
+  const sync = require('./sync.js');
+  const file = path.join(repoRoot, relative);
+  if (!fs.existsSync(file)) return { lines: [], warning: null };
+  if (sync.isSymlink(file) || sync.isSymlink(path.dirname(file))) return { lines: [], warning: `runtime: ${relative} or its directory is a symlink or junction, left untouched` };
+  let bytes;
+  try {
+    bytes = fs.readFileSync(file);
+  } catch (error) {
+    return { lines: [], warning: `runtime: ${relative} could not be read (${error.message}), left untouched` };
+  }
+  const raw = bytes.toString('utf8');
+  const bom = raw.startsWith('﻿') ? '﻿' : '';
+  let settings;
+  try {
+    settings = JSON.parse(raw.slice(bom.length));
+  } catch (error) {
+    return { lines: [], warning: `runtime: ${relative} is not valid JSON, left untouched (${error.message})` };
+  }
+  if (settings === null || typeof settings !== 'object' || Array.isArray(settings)) return { lines: [], warning: `runtime: ${relative} is not a JSON object, left untouched` };
+  const original = JSON.parse(raw.slice(bom.length));
+  const fixes = disableAttribution(settings).concat(relative === OWNED_ATTRIBUTION_FILE ? ownAttribution(settings) : []);
+  if (fixes.length === 0) return { lines: [], warning: null };
+  const changed = ATTRIBUTION_KEYS.filter((key) => sync.stableStringify(settings[key]) !== sync.stableStringify(original[key]));
+  const eol = raw.includes('\r\n') ? '\r\n' : '\n';
+  const spliced = changed.reduce((text, key) => sync.spliceTopLevelKey(text, key, settings[key]), raw).replace(/\r?\n/g, eol);
+  const failure = rewriteInPlace(file, relative, spliced, bytes);
+  if (failure !== null) return { lines: [], warning: failure };
+  const lines = fixes.map((fix) => `attribution: ${relative}: ${fix}`);
+  if (relative !== OWNED_ATTRIBUTION_FILE || !changed.includes('attribution')) return { lines, warning: null };
+  try {
+    const isSaved = sync.recordOwnedKeys(repoRoot, relative, original, { attribution: sync.ATTRIBUTION_OFF });
+    return { lines: isSaved ? lines.concat(`attribution: .asd/sync-state.json: recorded the owned attribution of ${relative}`) : lines, warning: null };
+  } catch (error) {
+    return { lines, warning: `runtime: ${relative} was fixed but its record in .asd/sync-state.json could not be saved (${error.message}), run /asd-sync` };
+  }
+}
+
+/** The sprint-start attribution check for the repo at `repoRoot`: nothing unless `git.ai_attribution` is `disabled`, else the Claude Code settings fixes (only when `.claude/` exists, files in `ATTRIBUTION_SETTINGS_FILES` order) and the Codex hint (only when `.codex/` exists), as `{lines, warnings}`. A file in `skipped` (one the user has uncommitted changes in) is left untouched with a warning, the others still processed. */
+function attributionCheck(repoRoot, skipped = []) {
+  const sync = require('./sync.js');
+  if (sync.readAiAttribution(repoRoot) !== 'disabled') return { lines: [], warnings: [] };
+  const clean = (relative) => (skipped.includes(relative)
+    ? { lines: [], warning: `runtime: ${relative} has uncommitted changes, left untouched: commit or revert it` }
+    : cleanSettingsFile(repoRoot, relative));
+  const cleaned = fs.existsSync(path.join(repoRoot, '.claude')) ? ATTRIBUTION_SETTINGS_FILES.map(clean) : [];
+  const hint = fs.existsSync(path.join(repoRoot, '.codex')) ? [CODEX_ATTRIBUTION_HINT] : [];
+  return { lines: cleaned.flatMap((entry) => entry.lines).concat(hint), warnings: cleaned.map((entry) => entry.warning).filter(Boolean) };
+}
+
+/** Runs `attribution-check [-- <settings file>...]` from the repo root containing the working directory: the files after `--` are skipped; one stdout line per fix or hint, warnings on stderr, exit 0. */
+function attributionCheckCommand(args) {
+  const skipped = args.slice(1);
+  if ((args.length > 0 && args[0] !== '--') || skipped.some((file) => !ATTRIBUTION_SETTINGS_FILES.includes(file))) fail(`attribution-check takes no flags, only -- followed by ${ATTRIBUTION_SETTINGS_FILES.join(' ')}`);
+  const { lines, warnings } = attributionCheck(require('./sync.js').findRepoRoot(process.cwd()), skipped);
+  warnings.forEach((warning) => process.stderr.write(`${warning}\n`));
+  lines.forEach((line) => process.stdout.write(`${line}\n`));
+  return 0;
+}
+
+/** Runs `commit-check`: one of `--subject`/`--message-file`, then the named paths after `--`; prints the report as JSON and exits 1 when it is not ok. */
+function commitCheckCommand(args) {
+  const split = args.indexOf('--');
+  const report = commitCheck(parseFlagArgs(split === -1 ? args : args.slice(0, split)), split === -1 ? [] : args.slice(split + 1));
+  process.stdout.write(JSON.stringify(report) + '\n');
+  return report.ok ? 0 : 1;
+}
+
+/** The entries `{file, added, deleted}` of `git diff --numstat -z -M` output, a rename keyed by its destination path and a binary file's counts both null. */
+function numstatEntries(output) {
   const tokens = output.split('\0');
-  let lines = 0;
+  const entries = [];
   let at = 0;
   while (at < tokens.length - 1) {
     const entry = /^(-|\d+)\t(-|\d+)\t([\s\S]*)$/.exec(tokens[at]);
     if (!entry) fail(`numstat entry malformed: ${tokens[at]}`);
     const [, added, deleted, file] = entry;
     const isRename = file === '';
-    if (added !== '-' && listed.has(isRename ? tokens[at + 2] : file)) lines += Number(added) + Number(deleted);
+    entries.push({ file: isRename ? tokens[at + 2] : file, added: added === '-' ? null : Number(added), deleted: deleted === '-' ? null : Number(deleted) });
     at += isRename ? 3 : 1;
   }
-  return lines;
+  return entries;
+}
+
+/** Sums added plus deleted lines of `git diff --numstat -z -M` output over the listed paths, a rename counted at its destination; a binary file and a pure rename (0 and 0) add nothing, and a path in `discounts` (path to lines) counts only what its collapse leaves. */
+function numstatLines(output, files, discounts = new Map()) {
+  const listed = new Set(stringArray(files, 'files'));
+  return numstatEntries(output).filter((entry) => entry.added !== null && listed.has(entry.file)).reduce((lines, entry) => lines + entry.added + entry.deleted - (discounts.get(entry.file) || 0), 0);
 }
 
 /** Review waves a scope of `files` files, `lines` changed lines and `bytes` of diff needs: the most of one per WAVE_THRESHOLD_LINES, WAVE_THRESHOLD_FILES and WAVE_THRESHOLD_BYTES begun, at least one, at most MAX_REVIEW_WAVES and never more than `files`, so every wave can hold a file. */
@@ -877,11 +1366,12 @@ function rangePatchInvocations(ranges, files) {
   });
 }
 
-/** Git invocations diffing each draft against its copy in the previous iteration's snapshot; a draft that snapshot lacks gets none. */
+/** Diffs each draft against its previous snapshot copy, using an addition patch when the copy is absent. */
 function snapshotPatchInvocations(previousDir, files) {
-  return files.flatMap((file) => {
+  return files.map((file) => {
     const copy = snapshotCopyPath(previousDir, file);
-    return fs.existsSync(copy) ? [{ args: ['diff', '--no-index', '--no-color', '--no-ext-diff', '--no-textconv', '--', copy, file], okStatuses: [0, 1] }] : [];
+    const before = fs.existsSync(copy) ? copy : '/dev/null';
+    return { args: ['diff', '--no-index', '--no-color', '--no-ext-diff', '--no-textconv', '--', before, file], okStatuses: [0, 1] };
   });
 }
 
@@ -896,44 +1386,173 @@ function writeGitOutput(file, invocations) {
 }
 
 /** Writes the diff of a manifest's file list into `dir` and returns its path: over the commit ranges in impl-review, against the previous snapshot in design-review, minus the drafts it leaves whole; null when there is nothing to diff against, as in design-review iteration 1. Named by the fingerprint of the git invocations producing it, so manifests sharing a list and range share one file; rewritten on every call, since those invocations name refs and paths rather than content and a reused directory may hold an older file under the same name, and renamed into place so it is never seen half-written. */
-function writeManifestDiff(dir, files, ranges, snapshot) {
+function writeManifestDiff(dir, files, ranges, snapshot, renameMap = null) {
   if (ranges === null && snapshot === null) return null;
   const invocations = ranges !== null ? rangePatchInvocations(ranges, files) : snapshotPatchInvocations(snapshot.dir, files.filter((file) => !snapshot.whole.has(file)));
-  const diff = path.join(dir, `${fingerprint(invocations).slice(0, 16)}.diff`);
+  const diff = path.join(dir, `${fingerprint(renameMap === null ? invocations : { invocations, renameMap }).slice(0, 16)}.diff`);
   const partial = `${diff}.${process.pid}.tmp`;
-  writeGitOutput(partial, invocations);
-  fs.renameSync(partial, diff);
+  try {
+    if (ranges === null) {
+      writeGitOutput(partial, invocations);
+      if (invocations.length > 0 && fs.statSync(partial).size === 0) fail('snapshot diff is empty for the requested drafts');
+    } else fs.writeFileSync(partial, collapsedPatch(invocations, renameMap).text);
+    fs.renameSync(partial, diff);
+  } finally {
+    fs.rmSync(partial, { force: true });
+  }
   return diff;
 }
 
+/** Reads a rename map: a JSON object of old text to new text, each key a non-empty literal substring a plan's rename replaced everywhere; null when no file is given. */
+function readRenameMap(file) {
+  if (file === undefined) return null;
+  const map = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const isMap = map !== null && typeof map === 'object' && !Array.isArray(map) && Object.keys(map).length > 0;
+  if (!isMap || !Object.entries(map).every(([old, now]) => old !== '' && typeof now === 'string')) fail('--rename-map must be a JSON object of non-empty old text to new text strings');
+  return map;
+}
+
+/** A function applying every rename-map substitution to a line at once, longest key first, so one entry's output is never rewritten by another. */
+function substituter(map) {
+  const pattern = new RegExp(Object.keys(map).sort((a, b) => b.length - a.length).map((key) => key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
+  return (line) => line.replace(pattern, (match) => map[match]);
+}
+
+/** Substituted line count of a hunk that only applies the substitutions, else 0: each run of changed lines between context lines must be its removed lines mapped equal to its added lines, with equal end-of-file markers, so a moved or edited line never qualifies. */
+function substitutedLines(hunk, substitute) {
+  let removed = [];
+  let added = [];
+  let markers = [0, 0];
+  let side = null;
+  let count = 0;
+  let isPure = true;
+  const flush = () => {
+    isPure = isPure && removed.length === added.length && markers[0] === markers[1] && removed.every((line, i) => substitute(line) === added[i]);
+    count += removed.filter((line) => substitute(line) !== line).length;
+    [removed, added, markers] = [[], [], [0, 0]];
+  };
+  hunk.split('\n').slice(1).forEach((line) => {
+    if (line.startsWith('-')) [side, removed] = [0, [...removed, line.slice(1)]];
+    else if (line.startsWith('+')) [side, added] = [1, [...added, line.slice(1)]];
+    else if (line.startsWith('\\')) markers[side === null ? 0 : side] += 1;
+    else flush();
+  });
+  flush();
+  return isPure ? count : 0;
+}
+
+const GIT_PATH_ESCAPES = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13, '"': 34, '\\': 92 };
+
+/** A patch-header path decoded to the literal repo path numstat `-z` prints: a C-quoted one (`"b/\303\251.js"`) unescaped, octal escapes as UTF-8 bytes; a bare one as is. */
+function gitPath(text) {
+  if (!text.startsWith('"')) return text;
+  const bytes = [];
+  for (const [, escape, plain] of text.slice(1, -1).matchAll(/\\([0-7]{3}|.)|([^\\]+)/g)) {
+    if (plain !== undefined) bytes.push(...Buffer.from(plain, 'utf8'));
+    else bytes.push(escape.length === 3 ? parseInt(escape, 8) : GIT_PATH_ESCAPES[escape]);
+  }
+  return Buffer.from(bytes).toString('utf8');
+}
+
+/** The literal repo path a patch section names: its rename target or `+++` path, else for a deletion the `b/` half of its `diff --git` line. */
+function sectionPath(head) {
+  const renamed = /^rename to (.*)$/m.exec(head);
+  if (renamed !== null) return gitPath(renamed[1]);
+  const plus = /^\+\+\+ (.*?)\t?$/m.exec(head);
+  if (plus !== null && plus[1] !== '/dev/null') return gitPath(plus[1]).slice(2);
+  const pair = head.split('\n', 1)[0].slice('diff --git '.length);
+  return gitPath(pair.slice((pair.length + 1) / 2)).slice(2);
+}
+
+/** Replaces each whole-file deletion in a git patch with `# collapsed: <path>: deleted, <N> lines`, and with a `substitute` each hunk only applying the rename map with one `# collapsed: <path>: <K> rename-map substitutions` line per file (a fully collapsed file keeping its mode and rename header lines); `discounts` maps each such file to the numstat lines (added plus deleted) it no longer contributes. */
+function collapsePatch(patch, substitute) {
+  const discounts = [];
+  const text = patch.split(/^(?=diff --git )/m).map((section) => {
+    if (!section.startsWith('diff --git ')) return section;
+    const [head, ...hunks] = section.split(/^(?=@@ )/m);
+    const removedLines = (parts) => parts.join('').split('\n').filter((line) => line.startsWith('-')).length;
+    if (/^deleted file mode /m.test(head)) {
+      discounts.push([sectionPath(head), removedLines(hunks)]);
+      return `# collapsed: ${sectionPath(head)}: deleted, ${removedLines(hunks)} lines\n`;
+    }
+    const counts = substitute === null ? hunks.map(() => 0) : hunks.map((hunk) => substitutedLines(hunk, substitute));
+    const total = counts.reduce((sum, count) => sum + count, 0);
+    if (total === 0) return section;
+    discounts.push([sectionPath(head), 2 * total]);
+    const kept = hunks.filter((hunk, i) => counts[i] === 0);
+    const semantic = head.split('\n').filter((line) => /^(?:old mode|new mode|similarity index|rename from|rename to|copy from|copy to) /.test(line));
+    const header = kept.length > 0 ? head + kept.join('') : semantic.length > 0 ? `${[head.split('\n', 1)[0], ...semantic].join('\n')}\n` : '';
+    return `${header}# collapsed: ${sectionPath(head)}: ${total} rename-map substitutions\n`;
+  }).join('');
+  return { text, discounts };
+}
+
+/** Runs each patch invocation and collapses its output (`collapsePatch`) under `renameMap`; `discounts` is a Map of collapsed file to the numstat lines it no longer contributes. */
+function collapsedPatch(invocations, renameMap) {
+  const substitute = renameMap === null ? null : substituter(renameMap);
+  const results = invocations.map((invocation) => collapsePatch(runGit(invocation.args), substitute));
+  return { text: results.map((result) => result.text).join(''), discounts: new Map(results.flatMap((result) => result.discounts)) };
+}
+
 function positiveInteger(value, name) {
-  if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value)) fail(`${name} <n> must be a positive integer`);
+  if (typeof value !== 'string' || !/^0*[1-9]\d*$/.test(value)) fail(`${name} <n> must be a positive integer`);
   return Number(value);
 }
 
+function externalScopeFiles(flags, files) {
+  const impl = flags.phase === 'impl-review';
+  const windows = process.platform === 'win32';
+  const asdExclusion = flags['self-hosting'] === true ? /^\.asd\/(?:project|sprints)(?:\/|$)/ : /^(?:\.asd|docs)(?:\/|$)/;
+  return [...new Set(files.flatMap((file) => {
+    const normalized = path.posix.normalize(windows ? file.replace(/\\/g, '/') : file);
+    const absolute = windows ? path.win32.isAbsolute(file) : path.posix.isAbsolute(file);
+    const ambiguous = windows && normalized.split('/').some((segment) => /[. ]$|:/.test(segment));
+    if (impl && (normalized === '.' || normalized === '..' || normalized.startsWith('../') || absolute || normalized.includes('\0') || ambiguous)) fail(`invalid external scope path: ${file}`);
+    const checked = windows ? normalized.toLowerCase() : normalized;
+    if (/(?:^|\/)dist(?:\/|$)|(?:^|\/)design-system\.html$/.test(checked)) return [];
+    if (impl && (asdExclusion.test(checked) || /^(?:\.claude\/(?:agents|skills|hooks)|\.codex\/(?:agents|hooks)|\.agents\/skills)(?:\/|$)/.test(checked))) return [];
+    return [impl ? normalized : file];
+  }))];
+}
+
 /** Writes External Review's scope manifest and its diff: the same explicit list and precomputed change content an internal reviewer gets, with no rubric and no ledger. */
-function emitExternalScope(flags, files, ranges, snapshot) {
+function emitExternalScope(flags, files, ranges, snapshot, renameMap) {
   const isImplReview = flags.phase === 'impl-review';
   if (isImplReview && ranges === null) fail('--base/--head required for impl-review External Review');
   if (isImplReview !== (flags.wave !== undefined)) fail('--wave <k> is required for impl-review and applies to it only');
+  if (ranges !== null) {
+    ranges.fullFiles = new Set(externalScopeFiles(flags, [...ranges.fullFiles]));
+    for (const range of [ranges.scope, ranges.full].filter(Boolean)) {
+      range.renames = new Map([...range.renames].filter(([, { source }]) => externalScopeFiles(flags, [source]).includes(source)));
+    }
+  }
   const stem = path.join(flags.out, EXTERNAL_REVIEWER);
+  const scoped = externalScopeFiles(flags, files);
   const scope = Object.assign(
     { phase: flags.phase, iteration: positiveInteger(flags.iteration, '--iteration') },
     isImplReview ? { wave: positiveInteger(flags.wave, '--wave') } : {},
-    { files, diff: writeManifestDiff(flags.out, files, ranges, snapshot) },
+    { files: scoped, diff: writeManifestDiff(flags.out, scoped, ranges, snapshot, renameMap) },
   );
   fs.writeFileSync(`${stem}.scope.json`, JSON.stringify(scope) + '\n', 'utf8');
   return scope.diff === null ? { scope: `${stem}.scope.json` } : { scope: `${stem}.scope.json`, diff: scope.diff };
 }
 
 /** Writes one internal reviewer's coverage manifest and its diff. */
-function emitInternalManifest(flags, files, ranges, snapshot) {
+function emitInternalManifest(flags, files, ranges, snapshot, renameMap) {
   if (flags.iteration !== undefined || flags.wave !== undefined) fail(`--iteration/--wave apply to --reviewer ${EXTERNAL_REVIEWER} only`);
   const customPaths = typeof flags['custom-rules'] === 'string' ? flags['custom-rules'].split(',') : [];
   const testPlan = typeof flags['test-plan'] === 'string' ? flags['test-plan'].split(',') : [];
   const reviewed = reviewerFiles(flags.phase, flags.reviewer, files, testPlan);
-  const rubricOf = (reviewer) => fs.readFileSync(path.join(__dirname, 'agents', `asd-reviewer-${reviewer}.md`), 'utf8');
+  const baseRef = verifiedBaseRef(flags);
+  const rubricOf = (reviewer) => {
+    if (baseRef === null) return fs.readFileSync(path.join(__dirname, 'agents', `asd-reviewer-${reviewer}.md`), 'utf8');
+    const file = `.asd/agents/asd-reviewer-${reviewer}.md`;
+    const text = gitShow(baseRef, file);
+    return text === null ? fail(`${file} not found at ${baseRef}`) : text;
+  };
+  const checklist = typeof flags.checklist === 'string' && fs.existsSync(flags.checklist) ? checklistRows(fs.readFileSync(flags.checklist, 'utf8').split('\n')).filter((row) => triggerMatches(row.trigger, reviewed)) : [];
   const manifest = emitCoverageManifest({
+    checklist: checklist.map(({ id, check, severity }) => ({ id, check, severity })),
     reviewer: flags.reviewer,
     phase: flags.phase,
     rubric: flags.reviewer === COMBINED_REVIEWER ? Object.fromEntries(COMBINED_RUBRICS.concat(COMBINED_REVIEWER).map((reviewer) => [reviewer, rubricOf(reviewer)])) : rubricOf(flags.reviewer),
@@ -945,27 +1564,36 @@ function emitInternalManifest(flags, files, ranges, snapshot) {
     pureRenames: pureRenames(ranges, reviewed),
   });
   const stem = path.join(flags.out, flags.reviewer);
+  const diff = writeManifestDiff(flags.out, manifest.files, ranges, snapshot, renameMap);
   fs.writeFileSync(`${stem}.manifest.json`, JSON.stringify(manifest) + '\n', 'utf8');
-  const diff = writeManifestDiff(flags.out, manifest.files, ranges, snapshot);
   return diff === null ? { manifest: `${stem}.manifest.json`, digest: manifest.digest } : { manifest: `${stem}.manifest.json`, digest: manifest.digest, diff };
 }
 
 function emitManifestCommand(flags) {
-  if (typeof flags.files !== 'string' || typeof flags.out !== 'string') fail('--files <path> and --out <dir> required');
+  if (typeof flags.files !== 'string') fail('--files <path> required');
   if (!PHASES.includes(flags.phase)) fail('phase must be design-review or impl-review');
   const keys = reviewerKeys(flags.phase.replace(/-review$/, ''));
   if (!keys.includes(flags.reviewer)) fail(`--reviewer <name> required, one of ${keys.join(', ')}`);
+  validateSnapshotRoot(flags.snapshot, '--snapshot');
+  if (flags['scope-only'] === true) {
+    if (flags.reviewer !== EXTERNAL_REVIEWER) fail(`--scope-only applies to --reviewer ${EXTERNAL_REVIEWER} only`);
+    return { files: externalScopeFiles(flags, readFileList(flags.files).concat(flags['full-files'] === undefined ? [] : readFileList(flags['full-files']))) };
+  }
+  if (typeof flags.out !== 'string') fail('--out <dir> required');
   const snapshot = snapshotSource(flags);
   const ranges = manifestRanges(flags);
   const whole = ranges !== null ? ranges.fullFiles : snapshot !== null ? snapshot.whole : new Set();
   const files = [...new Set(readFileList(flags.files).concat([...whole]))];
-  return flags.reviewer === EXTERNAL_REVIEWER ? emitExternalScope(flags, files, ranges, snapshot) : emitInternalManifest(flags, files, ranges, snapshot);
+  const renameMap = readRenameMap(flags['rename-map']);
+  if (renameMap !== null && ranges === null) fail('--rename-map applies to impl-review with --base/--head only');
+  return flags.reviewer === EXTERNAL_REVIEWER ? emitExternalScope(flags, files, ranges, snapshot, renameMap) : emitInternalManifest(flags, files, ranges, snapshot, renameMap);
 }
 
-/** Bytes of the patch a reviewer reads for `files` over `base...head`, a rename paired with its source so a move is not counted as an add; zero for no files. */
-function patchBytes(base, head, files) {
+/** Bytes of the collapsed patch a reviewer reads for `files` over `base...head`, a rename paired with its source so a move is not counted as an add, and the numstat lines each collapsed file no longer contributes; zero bytes for no files. */
+function measurePatch(base, head, files, renameMap) {
   const ranges = { scope: { base, head, renames: rangeRenames(base, head) }, full: null, fullFiles: new Set() };
-  return rangePatchInvocations(ranges, files).reduce((total, invocation) => total + Buffer.byteLength(runGit(invocation.args)), 0);
+  const { text, discounts } = collapsedPatch(rangePatchInvocations(ranges, files), renameMap);
+  return { bytes: Buffer.byteLength(text), discounts };
 }
 
 /** Measures the scope and, with `--division`, records it; `--single` fixes the wave count at 1 whatever the measure says, so a one-wave division over a scope above a threshold is accepted and the reported and recorded `waves` is 1. Without it the measured count rules. */
@@ -976,8 +1604,8 @@ function reviewWavesCommand(flags) {
   const head = gitRef(flags.head, '--head');
   const scope = readFileList(flags.files);
   const files = new Set(scope).size;
-  const lines = numstatLines(runGit(['diff', '--numstat', '-z', '-M', `${base}...${head}`]), scope);
-  const bytes = patchBytes(base, head, scope);
+  const { bytes, discounts } = measurePatch(base, head, scope, readRenameMap(flags['rename-map']));
+  const lines = numstatLines(runGit(['diff', '--numstat', '-z', '-M', `${base}...${head}`]), scope, discounts);
   const thresholds = { lines: WAVE_THRESHOLD_LINES, files: WAVE_THRESHOLD_FILES, bytes: WAVE_THRESHOLD_BYTES };
   const measured = { lines, files, bytes, thresholds, waves: flags.single === true ? 1 : reviewWaveCount(lines, files, bytes) };
   if (flags.division === undefined) return measured;
@@ -995,12 +1623,13 @@ function waveFiles(division, k, head) {
   return stringArray(division.waves[k - 1], `wave ${k}`).map((file) => moved.get(file) || file);
 }
 
-/** Writes a review wave's iteration-1 list: its current-path `waves.json` list unioned with the `--files` list, one path per line. */
+/** Writes the wave's current paths and `--files` union, with `--nul` preserving paths for literal Git pathspecs. */
 function waveFilesCommand(flags) {
   if (typeof flags.waves !== 'string' || typeof flags.out !== 'string') fail('--waves <path> and --out <path> required');
   const listed = waveFiles(JSON.parse(fs.readFileSync(flags.waves, 'utf8')), positiveInteger(flags.wave, '--wave'), gitRef(flags.head, '--head'));
   const files = [...new Set(listed.concat(typeof flags.files === 'string' ? readFileList(flags.files) : []))];
-  fs.writeFileSync(flags.out, files.map((file) => `${file}\n`).join(''), 'utf8');
+  const delimiter = flags.nul === true ? '\0' : '\n';
+  fs.writeFileSync(flags.out, files.map((file) => file + delimiter).join(''), 'utf8');
   return { out: flags.out, files: files.length };
 }
 
@@ -1026,6 +1655,143 @@ function rotateDecisions(flags) {
   fs.renameSync(live, segment);
   fs.copyFileSync(path.join(__dirname, 'templates', 't_decisions-log.md'), live);
   return { ...unchanged, rotated: true, segment };
+}
+
+const VERDICT_VALUE = /^(?:APPROVE|CONCERNS|FAIL|APPROVE \(skipped: .+\))$/;
+
+/** Parses `<key>=<value>[;<key>=<value>…]` into `[key, value]` pairs of the review node's reviewer keys; a value may itself hold `;`, a pair starts only at `;<key>=`. */
+function parseVerdictPairs(text, keys) {
+  const pairs = text.split(/;(?=[a-z]+=)/).map((part) => {
+    const split = part.indexOf('=');
+    if (split < 0) fail(`--verdict part has no key=value form: ${part}`);
+    return [part.slice(0, split), part.slice(split + 1)];
+  });
+  pairs.forEach(([key, value]) => {
+    if (!keys.includes(key)) fail(`--verdict key ${key} is not a reviewer key (${keys.join(', ')})`);
+    if (!VERDICT_VALUE.test(value)) fail(`--verdict value for ${key} must be APPROVE, CONCERNS, FAIL or APPROVE (skipped: <reason>)`);
+  });
+  if (new Set(pairs.map(([key]) => key)).size !== pairs.length) fail('--verdict repeats a key');
+  return pairs;
+}
+
+/** Renders a JSON value on one line in the `{ "k": v }` / `[ v ]` style the sprint state file uses for review nodes. */
+function inlineJson(value) {
+  if (Array.isArray(value)) return value.length === 0 ? '[]' : `[ ${value.map(inlineJson).join(', ')} ]`;
+  if (value && typeof value === 'object') {
+    const keys = Object.keys(value);
+    return keys.length === 0 ? '{}' : `{ ${keys.map((key) => `${JSON.stringify(key)}: ${inlineJson(value[key])}`).join(', ')} }`;
+  }
+  return JSON.stringify(value);
+}
+
+/** Checks a sprint state's `reviews` block is in the layout this file renders, then returns the writer persisting the caller-mutated `reviews` over that block alone. */
+function reviewsWriter(file, text, reviews) {
+  const span = /\r?\n  "reviews": (\{[\s\S]*?\r?\n  \})/.exec(text);
+  const layoutError = `${file} reviews block is not in the expected layout`;
+  if (!span) fail(layoutError);
+  let block;
+  try {
+    block = JSON.parse(span[1]);
+  } catch (error) {
+    fail(`${layoutError}: ${error.message}`);
+  }
+  if (stable(block) !== stable(reviews)) fail(layoutError);
+  return () => {
+    const eol = text.includes('\r\n') ? '\r\n' : '\n';
+    const rendered = ['{', ...Object.keys(reviews).map((name, index, names) => `    ${JSON.stringify(name)}: ${inlineJson(reviews[name])}${index < names.length - 1 ? ',' : ''}`), '  }'].join(eol);
+    const start = span.index + span[0].length - span[1].length;
+    fs.writeFileSync(file, text.slice(0, start) + rendered + text.slice(start + span[1].length), 'utf8');
+  };
+}
+
+function readVerdictState(file) {
+  const text = fs.readFileSync(file, 'utf8');
+  let state;
+  try {
+    state = JSON.parse(text);
+  } catch (error) {
+    fail(`${file}: ${error.message}`);
+  }
+  return { state, writeReviews: reviewsWriter(file, text, state?.reviews) };
+}
+
+function verdictNode(file, reviews, phase) {
+  const impl = reviews?.impl;
+  const node = phase === 'design' ? reviews?.design : impl?.waves?.[impl.wave - 1];
+  if (!node || typeof node !== 'object' || Array.isArray(node)) fail(`${file} has no ${phase} review node${phase === 'impl' ? ' with waves (a legacy flat reviews.impl needs the wave-aware entry write first)' : ''}`);
+  return node;
+}
+
+function reviewStateCheck(flags) {
+  if (typeof flags.state !== 'string') fail('--state <path> required');
+  const { state } = readVerdictState(flags.state);
+  const { reviewers } = loadWorkflow(state.workflow ?? 'standard');
+  const phases = REVIEW_NODES.filter((phase) => reviewers[phase].length > 0);
+  phases.forEach((phase) => verdictNode(flags.state, state.reviews, phase));
+  return { phases };
+}
+
+/** Merges one iteration's reviewer verdicts into the design node or the current impl wave node of a sprint `state.json` and keeps `latched` in step: a bare `APPROVE` latches the iteration unless the key is already latched, any other value clears the key's latch. Only the `reviews` block is rewritten; bad input or an unexpected layout writes nothing. */
+function recordVerdicts(flags) {
+  if (typeof flags.state !== 'string' || typeof flags.verdict !== 'string') fail('--state <path> and --verdict <key=value[;key=value…]> required');
+  if (!REVIEW_NODES.includes(flags.phase)) fail(`--phase must be ${REVIEW_NODES.join(' or ')}`);
+  if (!/^[1-9]\d*$/.test(flags.iteration)) fail('--iteration <positive integer> required');
+  const iteration = Number(flags.iteration);
+  const pairs = parseVerdictPairs(flags.verdict, reviewerKeys(flags.phase));
+  const { state, writeReviews } = readVerdictState(flags.state);
+  const node = verdictNode(flags.state, state.reviews, flags.phase);
+  const key = `iter-${String(iteration).padStart(2, '0')}`;
+  node.verdicts = { ...node.verdicts };
+  node.verdicts[key] = { ...node.verdicts[key] };
+  node.latched = { ...node.latched };
+  pairs.forEach(([reviewer, value]) => {
+    node.verdicts[key][reviewer] = value;
+    if (value !== 'APPROVE') delete node.latched[reviewer];
+    else if (!(reviewer in node.latched)) node.latched[reviewer] = iteration;
+  });
+  writeReviews();
+  return { phase: flags.phase, iteration: key, verdicts: node.verdicts[key], latched: node.latched };
+}
+
+/** Production executable files changed between `sha` and HEAD; sprint artefacts never count. */
+function changedProductionFiles(sha) {
+  const files = runGit(['diff', '--name-only', '--no-renames', '-z', sha, 'HEAD']).split('\0');
+  return files.filter((file) => file !== '' && isExecutable(file) && !isTest(file) && !file.startsWith('.asd/sprints/'));
+}
+
+/** Each reviewer's files across every iteration manifest of a wave's review directory, as reviewer to path set; External Review reads its scope file. */
+function waveReviewScopes(waveDir) {
+  const iterations = fs.existsSync(waveDir) ? fs.readdirSync(waveDir).filter((name) => /^iter-\d+$/.test(name)) : [];
+  const scopes = new Map(INTERNAL_REVIEWERS.concat(EXTERNAL_REVIEWER).map((reviewer) => [reviewer, new Set()]));
+  iterations.forEach((iteration) => scopes.forEach((files, reviewer) => {
+    const file = path.join(waveDir, iteration, reviewer === EXTERNAL_REVIEWER ? `${reviewer}.scope.json` : `${reviewer}.manifest.json`);
+    if (fs.existsSync(file)) JSON.parse(fs.readFileSync(file, 'utf8')).files.forEach((entry) => files.add(entry));
+  }));
+  return scopes;
+}
+
+/** Clears the current impl wave's APPROVE latches the code changed since the wave's last `iteration_heads` sha invalidates: a changed production file clears each latched reviewer whose manifests listed it, every latched reviewer when no manifest of the wave did. Writes `state.json` only when a latch clears; a legacy flat `reviews.impl` is wave 1. */
+function latchRefresh(flags) {
+  if (typeof flags.state !== 'string' || typeof flags['sprint-dir'] !== 'string') fail('--state <path> and --sprint-dir <sprint dir> required');
+  const text = fs.readFileSync(flags.state, 'utf8');
+  const { reviews } = JSON.parse(text);
+  const impl = reviews && reviews.impl;
+  const node = impl && (impl.waves ? impl.waves[impl.wave - 1] : impl);
+  if (!node || typeof node !== 'object') fail(`${flags.state} has no impl review node`);
+  const heads = Object.entries(node.iteration_heads || {}).filter(([key, sha]) => /^iter-\d+$/.test(key) && typeof sha === 'string' && sha !== '').sort(([a], [b]) => Number(a.slice(5)) - Number(b.slice(5)));
+  const latched = Object.keys(node.latched || {});
+  const unchanged = { cleared: [], files: [] };
+  if (latched.length === 0 || heads.length === 0) return unchanged;
+  const files = changedProductionFiles(gitRef(heads[heads.length - 1][1], 'iteration_heads sha'));
+  if (files.length === 0) return unchanged;
+  const scopes = waveReviewScopes(impl.waves ? path.join(flags['sprint-dir'], 'reviews', 'impl', `wave-${impl.wave}`) : path.join(flags['sprint-dir'], 'reviews', 'impl'));
+  const isListed = (file) => [...scopes.values()].some((listed) => listed.has(file));
+  const cleared = latched.filter((reviewer) => files.some((file) => !isListed(file) || (scopes.has(reviewer) && scopes.get(reviewer).has(file))));
+  if (cleared.length === 0) return { cleared, files };
+  const writeReviews = reviewsWriter(flags.state, text, reviews);
+  cleared.forEach((reviewer) => delete node.latched[reviewer]);
+  writeReviews();
+  return { cleared, files };
 }
 
 /** What a liveness decision reads off a Claude subagent transcript (JSONL): when the agent started, when its newest still-unanswered tool call began (null when none is open), and whether its last message is a final assistant answer. An unparseable line, such as a half-written tail, is skipped. */
@@ -1069,7 +1835,31 @@ function transcriptSnapshot(file) {
   return { size: stat.size, mtimeMs: stat.mtimeMs, text: fs.readFileSync(file, 'utf8') };
 }
 
-/** Checks each `--agents` Claude subagent's transcript, under `$CLAUDE_CONFIG_DIR/projects` when that is set and `~/.claude/projects` otherwise, every `--interval` seconds and prints one `STALL <id> <reason>` line per stalled agent, which it then stops watching; silent while agents progress, it returns once every agent is done or stalled. A transcript missing on two consecutive checks fails the command with a non-zero exit instead of a stall line, so a host whose transcripts it cannot find never gets a healthy agent stopped. */
+/** Whether a reviewer's `{return, manifest}` entry names a return file that exists and passes `checkReview` for the phase and reviewer the dispatch's own manifest names, so a verdict line of another reviewer or phase is no return; a manifest without a `reviewer` (an External Review scope file) means External Review. A missing or invalid file is false. */
+function isReviewReturned(entry) {
+  try {
+    const manifest = JSON.parse(fs.readFileSync(entry.manifest, 'utf8'));
+    const phase = manifest.phase.replace(/-review$/, '');
+    const reviewer = manifest.reviewer === undefined ? EXTERNAL_REVIEWER : manifest.reviewer;
+    if (!REVIEW_NODES.includes(phase) || !reviewerKeys(phase).includes(reviewer)) return false;
+    checkReview(phase, reviewer, fs.readFileSync(entry.return, 'utf8'), entry.manifest);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/** The `--returns` file's agent id to `{return, manifest}` map, `{}` while the file is missing or unparseable. */
+function readReturns(file) {
+  try {
+    const returns = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return returns !== null && typeof returns === 'object' ? returns : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+/** Checks each `--agents` Claude subagent's transcript, under `$CLAUDE_CONFIG_DIR/projects` when that is set and `~/.claude/projects` otherwise, every `--interval` seconds and prints one `STALL <id> <reason>` line per stalled agent, which it then stops watching; silent while agents progress, it returns once every agent is done or stalled. An agent whose `--returns` entry names a return file passing `checkReview` is done, whatever its transcript shows. A transcript missing on two consecutive checks fails the command with a non-zero exit instead of a stall line, so a host whose transcripts it cannot find never gets a healthy agent stopped. */
 async function agentLivenessCommand(flags) {
   if (typeof flags.agents !== 'string') fail('--agents <id,...> required');
   const ids = [...new Set(flags.agents.split(','))];
@@ -1080,7 +1870,12 @@ async function agentLivenessCommand(flags) {
   const projectsDir = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects');
   const watched = new Map(ids.map((id) => [id, { file: null, previous: undefined }]));
   for (;;) {
+    const returns = flags.returns === undefined ? {} : readReturns(flags.returns);
     for (const [id, agent] of watched) {
+      if (returns[id] && isReviewReturned(returns[id])) {
+        watched.delete(id);
+        continue;
+      }
       agent.file = agent.file || findTranscript(projectsDir, id);
       const current = transcriptSnapshot(agent.file);
       const verdict = agentLiveness(agent.previous, current, Date.now(), budgetMs);
@@ -1102,7 +1897,7 @@ function timingEntries(text) {
   return text.split('\n').map(parse).filter((entry) => entry && (entry.op === 'open' || entry.op === 'close') && typeof entry.id === 'string');
 }
 
-/** Replays ledger entries: the ops still open keyed by id, the close entries, and the ids of closes no open preceded. */
+/** Replays ledger entries: the ops still open keyed by id, the close entries, and the ids of closes no open preceded; a `continued` close needs none, it continues an op an earlier close ended. */
 function ledgerState(entries) {
   const open = new Map();
   const closed = [];
@@ -1112,10 +1907,20 @@ function ledgerState(entries) {
       open.set(entry.id, entry);
       continue;
     }
-    if (!open.delete(entry.id)) unpaired.push(entry.id);
+    if (!open.delete(entry.id) && entry.outcome !== 'continued') unpaired.push(entry.id);
     closed.push(entry);
   }
   return { open, closed, unpaired };
+}
+
+/** Each id's latest close entry, dropped when the id was opened again after it. */
+function latestCloses(entries) {
+  const closes = new Map();
+  for (const entry of entries) {
+    closes.delete(entry.id);
+    if (entry.op === 'close') closes.set(entry.id, entry);
+  }
+  return closes;
 }
 
 function phaseName(id) {
@@ -1127,10 +1932,10 @@ function phaseOrdinal(id) {
   return match === null ? 1 : Number(match[1]);
 }
 
-/** The open op an id names: its exact id, else the latest open phase op its bare phase name names. */
-function resolveOpen(open, id) {
-  if (open.has(id)) return open.get(id);
-  return [...open.values()].reverse().find((entry) => entry.kind === 'phase' && phaseName(entry.id) === id);
+/** The op an id names in `ops` (open ops by id, or latest closes): its exact id, else the latest phase op its bare phase name names. */
+function resolveOp(ops, id) {
+  if (ops.has(id)) return ops.get(id);
+  return [...ops.values()].reverse().find((entry) => entry.kind === 'phase' && phaseName(entry.id) === id);
 }
 
 function closeEntry(entry, end, outcome) {
@@ -1153,7 +1958,7 @@ function timingIds(value, name) {
 
 function timingAttrs(value) {
   if (value === undefined) return {};
-  return Object.fromEntries(value.split(';').map((pair) => {
+  return Object.fromEntries(value.split(/;|,(?=\s*[^=;,\s]+\s*=)/).map((pair) => {
     const at = pair.indexOf('=');
     if (at < 1) fail(`--attrs entry must be k=v: ${pair}`);
     return [pair.slice(0, at).trim(), pair.slice(at + 1).trim()];
@@ -1170,32 +1975,101 @@ function timingRequest(flags) {
   if (!TIMING_OUTCOMES.includes(outcome)) fail(`--outcome must be ${TIMING_OUTCOMES.join(' or ')}`);
   if (open.length === 0 && [flags.kind, flags.parent, flags.attrs].some((value) => value !== undefined)) fail('--kind/--parent/--attrs apply to --open only');
   if (open.length > 0 && !TIMING_KINDS.includes(flags.kind)) fail(`--kind must be one of ${TIMING_KINDS.join(', ')}`);
+  if (flags.context !== undefined && (flags.kind !== 'dispatch' || typeof flags.context !== 'string' || !flags.context.trim())) fail('--context <path> applies to dispatch opens');
   const badPhase = flags.kind === 'phase' ? open.find((name) => !/^[a-z]+(-[a-z]+)*$/.test(name)) : undefined;
   if (badPhase !== undefined) fail(`--open of a phase takes its bare phase name: ${badPhase}`);
-  return { close, outcome, open, kind: flags.kind, parent: flags.parent, attrs: timingAttrs(flags.attrs) };
+  return { close, outcome, open, kind: flags.kind, parent: flags.parent, context: flags.context, attrs: timingAttrs(flags.attrs) };
 }
 
-/** One `timing` call against a ledger holding `text`, as `{text, warnings}`: the text to append, closes before opens, each stamped `now` (ISO 8601 UTC). A close naming no open op is still recorded, unpaired, so the summary reports it; an open of an id already open, or of a phase whose bare name is already open, is skipped. Both warn. A phase opens as `<name>#<n>`, n its entry ordinal; an open without `parent` takes the open phase. */
-function timingAppend(text, flags, now) {
+/** The close entries for one `--close` id, given the `entries` so far and the `open` ops (updated). An open op closes after its still-open children, which take its outcome (warns); an id closed as `interrupted` by a recovery closes again as `continued`, running from that close's end; any other already-closed id is skipped (warns); an id never opened writes nothing (warns). */
+function timingCloses(entries, open, id, outcome, now, warnings) {
+  const entry = resolveOp(open, id);
+  if (entry !== undefined) return closeWithChildren(open, entry, now, outcome, warnings);
+  const previous = resolveOp(latestCloses(entries), id);
+  if (previous === undefined) {
+    warnings.push(`close of ${id} matches no open op`);
+    return [];
+  }
+  if (previous.outcome === 'interrupted' && outcome !== 'interrupted') return [closeEntry({ ...previous, start: previous.end }, now, 'continued')];
+  warnings.push(`close of ${previous.id} skipped: already closed`);
+  return [];
+}
+
+/** Closes `entry` and, before it, every op still open under it, deepest first, all at `end` with `outcome`; each child warns. */
+function closeWithChildren(open, entry, end, outcome, warnings) {
+  const children = [...open.values()].filter((child) => child.parent === entry.id);
+  const closes = children.flatMap((child) => {
+    warnings.push(`close of ${entry.id} closed open child ${child.id}`);
+    const childOutcome = child.kind === 'dispatch' && child.attrs?.impl_wave ? 'interrupted' : outcome;
+    return closeWithChildren(open, child, end, childOutcome, warnings);
+  });
+  open.delete(entry.id);
+  return closes.concat(closeEntry(entry, end, outcome));
+}
+
+/** Fill missing routing and bundle attrs. Warn on unresolved routing or a failed lookup. */
+function fillDispatchAttrs(id, request, lookups, warnings) {
+  const filled = { ...request.attrs };
+  if (request.context !== undefined) {
+    delete filled.context_bytes;
+    delete filled.context_digest;
+  }
+  const missing = () => ['agent', 'tier', 'model'].filter((key) => filled[key] === undefined);
+  const fillFrom = (found) => missing().forEach((key) => { if (found && found[key] !== undefined) filled[key] = found[key]; });
+  try {
+    if (missing().length > 0 && lookups.routed) {
+      const routed = lookups.routed(id);
+      if (!routed?.agent || filled.agent === undefined || routed.agent === filled.agent) fillFrom(routed);
+    }
+    if (missing().length > 0 && lookups.agentAttrs && filled.agent !== undefined) fillFrom(lookups.agentAttrs(filled.agent));
+    const context = lookups.context?.(id, filled.impl_wave, request.context);
+    if (filled.context_bytes === undefined) {
+      const bytes = context?.bytes ?? (request.context === undefined ? lookups.contextBytes?.(id) : undefined);
+      if (bytes !== undefined) filled.context_bytes = bytes;
+    }
+    if (context?.digest && Number(filled.context_bytes) === context.bytes) filled.context_digest = context.digest;
+  } catch (error) {
+    warnings.push(`open of ${id}: dispatch attrs lookup failed: ${error.message}`);
+  }
+  if (missing().length > 0) warnings.push(`open of ${id}: ${missing().join(', ')} unresolved`);
+  return filled;
+}
+
+/** The first `<base>#<n>` (n from 2) not in `held`, `base` being `id` without its trailing `#<n>`. */
+function nextFreeId(held, id) {
+  let ordinal = 2;
+  while (held.has(`${phaseName(id)}#${ordinal}`)) ordinal += 1;
+  return `${phaseName(id)}#${ordinal}`;
+}
+
+/** Process closes before opens and return ledger text to append plus warnings. Reject duplicate opens and dispatches outside an open phase. */
+function timingAppend(text, flags, now, lookups = {}) {
   const request = timingRequest(flags);
   const entries = timingEntries(text);
   const { open } = ledgerState(entries);
   const warnings = [];
   const written = [];
-  for (const id of request.close) {
-    const entry = resolveOpen(open, id);
-    if (entry === undefined) warnings.push(`close of ${id} matches no open op`);
-    else open.delete(entry.id);
-    written.push(closeEntry(entry || { id, kind: null, parent: null, start: null, attrs: {} }, now, request.outcome));
-  }
+  for (const id of request.close) written.push(...timingCloses(entries.concat(written), open, id, request.outcome, now, warnings));
   const phaseOpens = entries.filter((entry) => entry.op === 'open' && entry.kind === 'phase').map((entry) => phaseName(entry.id));
+  const held = new Set(entries.map((entry) => entry.id));
   for (const name of request.open) {
     const id = request.kind === 'phase' ? `${name}#${phaseOpens.filter((opened) => opened === name).length + 1}` : name;
-    if (open.has(id) || (request.kind === 'phase' && [...open.values()].some((entry) => entry.kind === 'phase' && phaseName(entry.id) === name))) {
-      warnings.push(`open of ${request.kind === 'phase' ? name : id} skipped: already open`);
+    if (request.kind === 'phase' && [...open.values()].some((entry) => entry.kind === 'phase' && phaseName(entry.id) === name)) {
+      warnings.push(`open of ${name} skipped: already open`);
       continue;
     }
-    const entry = { op: 'open', id, kind: request.kind, parent: openParent(open, request), start: now, attrs: request.attrs };
+    if (held.has(id)) {
+      warnings.push(`open of ${id} skipped: id already in the ledger, next free id ${nextFreeId(held, id)}`);
+      continue;
+    }
+    const parent = openParent(open, request);
+    if (['dispatch', 'external-review'].includes(request.kind) && !hasOpenPhase(open, parent)) {
+      warnings.push(`open of ${id} skipped: ${parent === null ? 'no parent' : `parent ${parent}`} has no open phase`);
+      continue;
+    }
+    held.add(id);
+    const attrs = request.kind === 'dispatch' ? fillDispatchAttrs(id, request, lookups, warnings) : request.attrs;
+    const entry = { op: 'open', id, kind: request.kind, parent, start: now, attrs };
     open.set(id, entry);
     if (request.kind === 'phase') phaseOpens.push(name);
     written.push(entry);
@@ -1206,11 +2080,23 @@ function timingAppend(text, flags, now) {
 /** A new op's parent: the open op `--parent` names, kept verbatim when none is open; without `--parent`, the open phase op for any op but a phase. */
 function openParent(open, request) {
   if (request.parent !== undefined) {
-    const named = resolveOpen(open, request.parent);
+    const named = resolveOp(open, request.parent);
     return named === undefined ? request.parent : named.id;
   }
   const phase = request.kind === 'phase' ? undefined : [...open.values()].reverse().find((entry) => entry.kind === 'phase');
   return phase === undefined ? null : phase.id;
+}
+
+/** Validate dispatch ancestry, including nested ops and legacy open records with invalid links. */
+function hasOpenPhase(open, parent) {
+  const seen = new Set();
+  while (open.has(parent) && !seen.has(parent)) {
+    const entry = open.get(parent);
+    if (entry.kind === 'phase') return true;
+    seen.add(parent);
+    parent = entry.parent;
+  }
+  return false;
 }
 
 /** The `{text, warnings}` closing every op a ledger holding `text` leaves open as `interrupted`, at the latest of its start, the ledger's last timestamp and `headDate` (the HEAD commit's ISO 8601 date). */
@@ -1223,15 +2109,65 @@ function timingRecover(text, headDate) {
   return { text: ledgerAppendText(text, closes), warnings: [] };
 }
 
+/** Read dispatch bundle size and, for an implementation wave, its content identity. */
+function timingContext(ledger, id, implWave, contextPath) {
+  const slug = path.basename(path.dirname(path.resolve(ledger)));
+  const ids = implWave === undefined ? [id, phaseName(id)] : [id];
+  const candidates = contextPath === undefined
+    ? ids.map((name) => path.join(scratchDir(), `${slug}-${name.replace(/[/ ]/g, '-')}.context.md`))
+    : [contextPath];
+  for (const file of candidates) {
+    const stat = fs.statSync(file, { throwIfNoEntry: false });
+    if (!stat?.isFile()) continue;
+    if (implWave === undefined) return { bytes: stat.size };
+    const bundle = fs.readFileSync(file);
+    return { bytes: bundle.length, digest: crypto.createHash('sha256').update(bundle).digest('hex') };
+  }
+  return undefined;
+}
+
+/** Read bundle measurement, sprint task routing or the relevant host's canonical agent metadata on demand. */
+function timingLookups(ledger) {
+  const statePath = path.join(path.dirname(ledger), 'state.json');
+  return {
+    context: (id, implWave, contextPath) => timingContext(ledger, id, implWave, contextPath),
+    routed: (id) => {
+      if (!fs.existsSync(statePath)) return undefined;
+      const routed = (JSON.parse(fs.readFileSync(statePath, 'utf8')).task_routing || {})[phaseName(id)];
+      const agent = routed && routed.execution === 'agent' && routed.tier !== undefined ? (routed.tier === 'standard' ? 'asd-dev' : `asd-dev-${routed.tier}`) : undefined;
+      return routed && { agent, tier: routed.tier, model: routed.resolved_model };
+    },
+    agentAttrs: (agent) => {
+      const { VARIANT_SUFFIXES, CODEX_QUOTA_SUFFIX, codexQuotaFallback, loadReleaseManifest, resolveModelFamily, parseCanonicalFrontmatter, normalizeText } = require('./sync.js');
+      const host = process.env.CLAUDECODE === '1' ? 'claude' : 'codex';
+      const quota = host === 'codex' && agent.endsWith(CODEX_QUOTA_SUFFIX);
+      const role = quota ? agent.slice(0, -CODEX_QUOTA_SUFFIX.length) : agent;
+      const suffix = VARIANT_SUFFIXES.find((candidate) => role.endsWith(`-${candidate}`));
+      const base = suffix === undefined ? role : role.slice(0, -(suffix.length + 1));
+      const file = path.join(__dirname, 'agents', `${base}.md`);
+      if (!/^[a-z0-9-]+$/.test(base) || !fs.existsSync(file)) return undefined;
+      const { meta } = parseCanonicalFrontmatter(normalizeText(fs.readFileSync(file, 'utf8')));
+      const variant = suffix === undefined ? undefined : (meta.variants || {})[suffix];
+      const model = [variant, meta].map((source) => source && source[host] && source[host].model).find((value) => value !== undefined);
+      const tier = suffix === undefined ? 'standard' : suffix;
+      if (!quota) return { tier, model };
+      const manifest = loadReleaseManifest(path.dirname(__dirname));
+      const fallback = codexQuotaFallback({ model }, manifest);
+      return { tier, model: fallback ? resolveModelFamily(manifest, host, fallback.model) : undefined };
+    },
+  };
+}
+
 /** Runs `timing` or `timing-recover` as one append to `--ledger`, a missing ledger a no-op unless `timing --create`. Any failure, a malformed command line included, prints one stderr warning and still exits 0, so recording never stops the workflow. */
 function timingCommand(command, args) {
   try {
-    const flags = parseFlagArgs(args, ['create']);
+    const flags = parseFlagArgs(args, ['create'], command === 'timing');
+    warnIgnoredFlags(command, flags);
     if (typeof flags.ledger !== 'string') fail('--ledger <path> required');
     const exists = fs.existsSync(flags.ledger);
     if (!exists && !(command === 'timing' && flags.create === true)) return 0;
     const text = exists ? fs.readFileSync(flags.ledger, 'utf8') : '';
-    const result = command === 'timing' ? timingAppend(text, flags, new Date().toISOString()) : timingRecover(text, runGit(['log', '-1', '--format=%cI']).trim());
+    const result = command === 'timing' ? timingAppend(text, flags, new Date().toISOString(), timingLookups(flags.ledger)) : timingRecover(text, runGit(['log', '-1', '--format=%cI']).trim());
     if (result.text !== '') fs.appendFileSync(flags.ledger, result.text, 'utf8');
     if (result.warnings.length > 0) process.stderr.write(`${command}: ${result.warnings.join('; ')}\n`);
   } catch (error) {
@@ -1318,6 +2254,55 @@ function reworkTotals(ops) {
   };
 }
 
+/** Context bundle bytes of the closed dispatch `ops`: the total, per agent `{count, bytes}`, and the ids of the dispatches whose bundle size was not recorded. */
+function contextByteTotals(ops) {
+  const dispatches = ops.filter((op) => op.kind === 'dispatch');
+  const sized = dispatches.filter((op) => Number.isFinite(Number(op.attrs.context_bytes)) && op.attrs.context_bytes !== '');
+  const byAgent = {};
+  sized.forEach((op) => {
+    const group = byAgent[op.attrs.agent || 'unknown'] || { count: 0, bytes: 0 };
+    byAgent[op.attrs.agent || 'unknown'] = { count: group.count + 1, bytes: group.bytes + Number(op.attrs.context_bytes) };
+  });
+  return { total: sized.reduce((sum, op) => sum + Number(op.attrs.context_bytes), 0), by_agent: byAgent, dispatches_without: dispatches.filter((op) => !sized.includes(op)).map((op) => op.id) };
+}
+
+/** Implementation wave context counts each measured bundle once. Continued closes supersede an interrupted close for the same dispatch. */
+function implWaveSummaries(open, closed) {
+  const latest = new Map([...closed, ...open.values()].map((entry) => [entry.id, entry]));
+  const waves = new Map();
+  for (const entry of latest.values()) {
+    const wave = String(entry.attrs?.impl_wave ?? '');
+    if (entry.kind !== 'dispatch' || !/^[1-9]\d*$/.test(wave)) continue;
+    if (!waves.has(wave)) waves.set(wave, { context_bytes: 0, context_missing: [], dispatches: [], seen: new Set() });
+    const summary = waves.get(wave);
+    const bytes = Number(entry.attrs.context_bytes);
+    const digest = entry.attrs.context_digest;
+    if (entry.attrs.context_bytes === '' || !Number.isSafeInteger(bytes) || bytes < 0 || !/^[a-f0-9]{64}$/.test(digest)) {
+      summary.context_missing.push(entry.id);
+    } else if (!summary.seen.has(digest)) {
+      summary.seen.add(digest);
+      summary.context_bytes += bytes;
+    }
+    const completed = entry.outcome === 'done' || entry.outcome === 'continued';
+    summary.dispatches.push({ id: entry.id, completed_at: completed ? entry.end : null, outcome: entry.outcome ?? null });
+  }
+  return Object.fromEntries([...waves].map(([wave, { seen, ...summary }]) => [wave, summary]));
+}
+
+/** Milliseconds of the longest closed full-suite `suite` op of `ops`, null when it ran none. */
+function fullSuiteMs(ops) {
+  const full = ops.filter((op) => op.kind === 'suite' && op.attrs.scope === 'full');
+  return full.length === 0 ? null : Math.max(...full.map((op) => op.ms));
+}
+
+/** The sprint's full-suite seconds against the median of archived ledgers' (null under `SUITE_BASELINE_MIN_SAMPLES`); `over` when the sprint's exceeds `SUITE_OVER_FACTOR` times it, compared in milliseconds and rounded only in the reported seconds. */
+function suiteFullTotals(ops, archivedTexts) {
+  const samples = archivedTexts.map((text) => fullSuiteMs(closedOps(ledgerState(timingEntries(text)).closed))).filter((value) => value !== null);
+  const sprintMs = fullSuiteMs(ops);
+  const baselineMs = samples.length < SUITE_BASELINE_MIN_SAMPLES ? null : median(samples);
+  return { sprint_seconds: sprintMs === null ? null : seconds(sprintMs), baseline_median: baselineMs === null ? null : seconds(baselineMs), over: sprintMs !== null && baselineMs !== null && sprintMs > SUITE_OVER_FACTOR * baselineMs };
+}
+
 /** Per phase and kind, the median of archived sprints' totals and how many sprints recorded it; null with no archived ledger. */
 function timingBaseline(archivedTexts) {
   if (archivedTexts.length === 0) return null;
@@ -1330,6 +2315,22 @@ function timingBaseline(archivedTexts) {
   return { ledgers: archivedTexts.length, by_phase: medians('by_phase'), by_kind: medians('by_kind') };
 }
 
+/** Stretches over SLOW_MINUTES inside a closed phase op that no other op overlaps, as `{phase, start, seconds}` by start; an op still open covers to the phase's end. */
+function idleStretches(all) {
+  const limitMs = SLOW_MINUTES * 60000;
+  return all.filter((phase) => phase.kind === 'phase' && Number.isFinite(phase.end)).flatMap((phase) => {
+    const covers = all.filter((op) => op.kind !== 'phase').map((op) => ({ start: Math.max(op.start, phase.start), end: Math.min(op.end, phase.end) }))
+      .filter((cover) => cover.end > cover.start).sort((a, b) => a.start - b.start);
+    const stretches = [];
+    let reach = phase.start;
+    for (const cover of covers.concat({ start: phase.end, end: phase.end })) {
+      if (cover.start - reach > limitMs) stretches.push({ phase: phase.id, start: new Date(reach).toISOString(), seconds: seconds(cover.start - reach) });
+      reach = Math.max(reach, cover.end);
+    }
+    return stretches;
+  }).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+}
+
 function timingGaps(ops, open, unpaired) {
   const openOps = [...open.values()].map((entry) => ({ id: entry.id, kind: entry.kind, start: Date.parse(entry.start), end: Infinity }));
   const all = ops.concat(openOps);
@@ -1340,10 +2341,11 @@ function timingGaps(ops, open, unpaired) {
     outside_phase: all.filter((op) => op.kind !== 'phase' && !inPhase(op)).map((op) => op.id),
     open: [...open.values()].map((entry) => ({ id: entry.id, kind: entry.kind, start: entry.start })),
     negative: ops.filter((op) => op.negative).map((op) => op.id),
+    idle: idleStretches(all),
   };
 }
 
-/** The deterministic timing summary of a ledger holding `text` (null when it is missing) against archived sprints' ledger texts; it reads no clock, so an op still open is reported open, never measured. Machine time is the phase union minus the user-wait union; unaccounted time is wall time outside every phase. */
+/** The deterministic timing summary of a ledger holding `text` (null when it is missing) against archived sprints' ledger texts; it reads no clock, so an op still open is reported open, never measured. Machine time is the phase union minus the user-wait union; unaccounted time is wall time outside every phase; `gaps.idle` lists phase stretches no op covers. */
 function timingSummary(text, archivedTexts) {
   if (text === null) return { timing: null };
   const entries = timingEntries(text);
@@ -1354,6 +2356,7 @@ function timingSummary(text, archivedTexts) {
   const wallMs = stamps.length === 0 ? 0 : Math.max(...stamps) - Math.min(...stamps);
   const waitMs = unionMs(ofKind('user-wait'));
   const totals = phaseAndKindTotals(ops);
+  const implWaves = implWaveSummaries(open, closed);
   return {
     timing: {
       wall_seconds: seconds(wallMs),
@@ -1367,6 +2370,9 @@ function timingSummary(text, archivedTexts) {
       user_waits: ofKind('user-wait').sort((a, b) => a.start - b.start).map((op) => ({ id: op.id, gate: op.attrs.gate || null, parent: op.parent, start: new Date(op.start).toISOString(), seconds: seconds(op.ms), outcome: op.outcome })),
       rework: reworkTotals(ops),
       baseline: timingBaseline(archivedTexts),
+      context_bytes: contextByteTotals(ops),
+      ...(Object.keys(implWaves).length > 0 && { impl_waves: implWaves }),
+      suite_full: suiteFullTotals(ops, archivedTexts),
       gaps: timingGaps(ops, open, unpaired),
     },
   };
@@ -1415,14 +2421,21 @@ function refFile(ref) {
   return cut === -1 ? ref : ref.slice(0, cut);
 }
 
-/** The refs the grant table in `tableText` (providers.md) gives `role` in `phase`: every row of the role — a tier variant reads as its base agent — whose phase is `phase` or `*`, in table order, a repeated ref keeping its first occurrence. Tier-variant suffixes are owned by sync.js, required lazily so role-free commands never load it. */
-function contextRefs(tableText, role, phase) {
+/** The grant rows of the table in `tableText` (providers.md), each `{role, phase, refs}`. */
+function grantRows(tableText) {
   const blocks = [...markdownSection(tableText, CONTEXT_SECTION).matchAll(/^```json\n([\s\S]*?)\n```$/gm)];
   if (blocks.length !== 1) fail(`"${CONTEXT_SECTION}" must hold one json block, found ${blocks.length}`);
   const rows = JSON.parse(blocks[0][1]);
   if (!Array.isArray(rows) || rows.some((row) => !row || typeof row.role !== 'string' || typeof row.phase !== 'string')) fail('grant rows must be {role, phase, refs}');
-  const { VARIANT_SUFFIXES } = require('./sync.js');
-  const base = role.replace(new RegExp(`-(${VARIANT_SUFFIXES.join('|')})$`), '');
+  return rows;
+}
+
+/** The refs the grant table in `tableText` (providers.md) gives `role` in `phase`: every row of the role — a tier variant reads as its base agent — whose phase is `phase` or `*`, in table order, a repeated ref keeping its first occurrence. Tier-variant suffixes are owned by sync.js, required lazily so role-free commands never load it. */
+function contextRefs(tableText, role, phase) {
+  const rows = grantRows(tableText);
+  const { CODEX_QUOTA_SUFFIX, VARIANT_SUFFIXES } = require('./sync.js');
+  const primary = role.endsWith(CODEX_QUOTA_SUFFIX) ? role.slice(0, -CODEX_QUOTA_SUFFIX.length) : role;
+  const base = primary.replace(new RegExp(`-(${VARIANT_SUFFIXES.join('|')})$`), '');
   const matched = rows.filter((row) => row.role === base && (row.phase === '*' || row.phase === phase));
   if (matched.length === 0) fail(`no grant row for role "${role}" in phase "${phase}"`);
   return [...new Set(matched.flatMap((row) => stringArray(row.refs, `refs of ${row.role} ${row.phase}`)))];
@@ -1447,26 +2460,535 @@ function sectionCommand(flags) {
   return markdownSection(fs.readFileSync(flags.file, 'utf8'), flags.heading);
 }
 
+/** The bundle text and ref count for `flags.role` in `flags.phase`. With `flags['base-ref']`, the review-policy, external-review and reliability-checklist template refs read from that git ref instead of the working tree, and one absent there, or lacking a granted section, is omitted with a stderr note. */
+function buildContext(flags) {
+  const root = path.join(__dirname, '..');
+  const baseRef = verifiedBaseRef(flags);
+  const readText = (file) => (baseRef !== null && BASE_REF_FILES.includes(file) ? gitShow(baseRef, file) : fs.existsSync(path.join(root, file)) ? fs.readFileSync(path.join(root, file), 'utf8') : null);
+  const allRefs = contextRefs(fs.readFileSync(path.join(__dirname, 'rules', 'providers.md'), 'utf8'), flags.role, flags.phase);
+  const read = Object.fromEntries([...new Set(allRefs.map(refFile))].map((file) => [file, readText(file)]));
+  const sectionAbsent = (ref) => ref !== refFile(ref) && !markdownHeadings(read[refFile(ref)].replace(/\r\n/g, '\n').split('\n')).some((entry) => entry.text === ref.slice(ref.indexOf('#') + 1));
+  const omitted = allRefs.filter((ref) => baseRef !== null && BASE_REF_FILES.includes(refFile(ref)) && (read[refFile(ref)] === null || sectionAbsent(ref)));
+  new Set(omitted.map((ref) => (read[refFile(ref)] === null ? refFile(ref) : ref))).forEach((name) => process.stderr.write(`runtime: ${name} absent at ${baseRef}, omitted from the bundle\n`));
+  const refs = allRefs.filter((ref) => !omitted.includes(ref));
+  return { bundle: contextBundle(refs, read), refs: refs.length };
+}
+
 /** Builds the bundle for `--role` in `--phase` and writes it to `--out` only once every ref resolved. */
 function contextCommand(flags) {
   if (typeof flags.role !== 'string' || typeof flags.phase !== 'string' || typeof flags.out !== 'string') fail('--role <agent|orchestrator>, --phase <phase> and --out <file> required');
-  const root = path.join(__dirname, '..');
-  const refs = contextRefs(fs.readFileSync(path.join(__dirname, 'rules', 'providers.md'), 'utf8'), flags.role, flags.phase);
-  const files = Object.fromEntries([...new Set(refs.map(refFile))].map((file) => [file, fs.existsSync(path.join(root, file)) ? fs.readFileSync(path.join(root, file), 'utf8') : null]));
-  const bundle = contextBundle(refs, files);
+  const { bundle, refs } = buildContext(flags);
   fs.writeFileSync(flags.out, bundle, 'utf8');
-  return { out: flags.out, refs: refs.length, bytes: Buffer.byteLength(bundle) };
+  return { out: flags.out, refs, bytes: Buffer.byteLength(bundle) };
 }
 
-function parseFlagArgs(argv, booleanFlags) {
+/** The default ceilings file of `context-check`. */
+const CONTEXT_CEILINGS_FILE = '.asd/project/context-ceilings.json';
+/** Percent above the measured size a seeded ceiling sits. */
+const CONTEXT_HEADROOM_PERCENT = 10;
+/** A ceiling key naming a context bundle, `<role>@<phase>`; any other key is a repo-relative file. */
+const CONTEXT_BUNDLE_KEY = /^([a-z0-9-]+)@([a-z]+(?:-[a-z]+)*)$/;
+/** Maximum aggregate size of the canonical standalone skills in LF-normalized UTF-8 bytes. */
+const CAP_STANDALONE_SKILLS_BYTES = 62351;
+
+/** Repo-relative canonical standalone skill files, excluding phase shims. */
+function standaloneSkillFiles(repoRoot = path.join(__dirname, '..')) {
+  return fs.readdirSync(path.join(repoRoot, '.asd', 'skills'))
+    .filter((name) => !name.startsWith('asd-phase-')).sort()
+    .map((name) => `.asd/skills/${name}/SKILL.md`);
+}
+
+/** Aggregate LF-normalized UTF-8 bytes of the standalone skills. */
+function standaloneSkillBytes(repoRoot = path.join(__dirname, '..')) {
+  return standaloneSkillFiles(repoRoot).reduce((sum, file) => {
+    const text = fs.readFileSync(path.join(repoRoot, file), 'utf8');
+    return sum + Buffer.byteLength(text.replace(/\r\n/g, '\n'));
+  }, 0);
+}
+
+/** Every `<role>@<phase>` the grant table gives a bundle: each role it names in each phase of every workflow definition, the `*` rows being role defaults, not a phase. */
+function contextBundleKeys() {
+  const rows = grantRows(fs.readFileSync(path.join(__dirname, 'rules', 'providers.md'), 'utf8'));
+  const phases = [...new Set(workflowNames().flatMap((name) => loadWorkflow(name).phases))];
+  return [...new Set(rows.map((row) => row.role))].flatMap((role) => phases.filter((phase) => rows.some((row) => row.role === role && (row.phase === '*' || row.phase === phase))).map((phase) => `${role}@${phase}`));
+}
+
+/** The bytes a ceiling `key` measures: a bundle's size, or a repo file's, 0 when absent. */
+function contextSize(key) {
+  const bundle = CONTEXT_BUNDLE_KEY.exec(key);
+  if (bundle !== null) return Buffer.byteLength(buildContext({ role: bundle[1], phase: bundle[2] }).bundle);
+  const file = path.join(__dirname, '..', key);
+  return fs.existsSync(file) ? fs.statSync(file).size : 0;
+}
+
+/** The ceilings object in `file`: key to positive integer bytes; an absent or malformed file fails. */
+function readCeilings(file) {
+  if (!fs.existsSync(file)) fail(`ceilings file not found: ${file}`);
+  let ceilings;
+  try {
+    ceilings = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (error) {
+    fail(`${file} unreadable: ${error.message}`);
+  }
+  if (!ceilings || typeof ceilings !== 'object' || Array.isArray(ceilings) || Object.values(ceilings).some((bytes) => !Number.isInteger(bytes) || bytes < 1)) fail(`${file} must be an object of key to positive integer bytes`);
+  return ceilings;
+}
+
+/** The project rules files and reliability checklist present, repo-relative: each needs a ceiling key. */
+function contextProjectFiles() {
+  const dir = path.join(__dirname, 'project');
+  const names = fs.existsSync(dir) ? fs.readdirSync(dir).filter((name) => /^custom-.+-rules\.md$/.test(name) || name === 'reliability-checklist.md') : [];
+  return names.map((name) => `.asd/project/${name}`);
+}
+
+/** Writes `file` with a ceiling per project rules file and reliability checklist present, plus per bundle key with `flags.bundles`, each the current size plus `CONTEXT_HEADROOM_PERCENT` rounded up; an existing `file` keeps every key and value and gains only the missing keys, so a seed never raises or lowers a ceiling. */
+function seedCeilings(flags, file) {
+  const existing = fs.existsSync(file) ? readCeilings(file) : {};
+  const keys = contextProjectFiles().concat(flags.bundles === true ? contextBundleKeys() : []).filter((key) => !(key in existing)).sort();
+  const added = Object.fromEntries(keys.map((key) => [key, Math.max(1, Math.ceil(contextSize(key) * (100 + CONTEXT_HEADROOM_PERCENT) / 100))]));
+  fs.writeFileSync(file, `${JSON.stringify({ ...existing, ...added }, null, 2)}\n`, 'utf8');
+  return { out: file, keys: keys.length };
+}
+
+/** `context-check`: reports exceeded ceilings and project files with no ceiling, or seeds the file with `--seed`. */
+function contextCheckCommand(flags) {
+  const file = typeof flags.ceilings === 'string' ? flags.ceilings : path.join(__dirname, '..', CONTEXT_CEILINGS_FILE);
+  if (flags.seed === true) return seedCeilings(flags, file);
+  if (flags.bundles !== undefined) fail('--bundles applies to --seed only');
+  const ceilings = readCeilings(file);
+  const over = Object.entries(ceilings).map(([key, ceiling]) => ({ key, bytes: contextSize(key), ceiling })).filter((entry) => entry.bytes > entry.ceiling);
+  const bytes = standaloneSkillBytes();
+  if (bytes > CAP_STANDALONE_SKILLS_BYTES) over.push({ key: 'standalone-skills', bytes, ceiling: CAP_STANDALONE_SKILLS_BYTES });
+  const unbounded = contextProjectFiles().filter((key) => !(key in ceilings)).map((key) => ({ key, bytes: contextSize(key), ceiling: null }));
+  return { over: over.concat(unbounded) };
+}
+
+/** Reads one PR's check state as `pass`, `pending`, `fail` or `none`, in `repo` (`[<host>/]<owner>/<repo>`) when given, else the `gh` default; any other `gh` failure, unparseable or non-array output included, throws. */
+function readChecks(pr, repo) {
+  const result = spawnSync('gh', ['pr', 'checks', String(pr), ...(repo === undefined ? [] : ['-R', repo]), '--json', 'bucket'], { encoding: 'utf8', timeout: CHECKS_READ_TIMEOUT_MS, windowsHide: true });
+  if (result.error) fail(`gh pr checks ${pr} failed: ${result.error.message}`);
+  if (/no checks reported/.test(result.stderr || '')) return 'none';
+  let rows = null;
+  try {
+    rows = JSON.parse(result.stdout);
+  } catch (error) {
+    fail(`gh pr checks ${pr} failed: ${error.message}; ${(result.stderr || '').trim()}`);
+  }
+  if (!Array.isArray(rows)) fail(`gh pr checks ${pr} failed: output is not a check array`);
+  if (rows.length === 0) return 'none';
+  const buckets = rows.map((row) => row.bucket);
+  if (buckets.some((bucket) => CHECK_FAIL_BUCKETS.includes(bucket))) return 'fail';
+  return buckets.includes('pending') ? 'pending' : 'pass';
+}
+
+/** Polls `read` until checks settle: `fail` and `pass` return at once, `none` past the grace and `pending` past the limit give up. `read`, `sleep` and `now` are injected so the bounds stay deterministic. */
+async function waitForChecks({ read, sleep, now }) {
+  const start = now();
+  for (;;) {
+    const state = read();
+    const elapsed = now() - start;
+    if (state === 'fail' || state === 'pass') return state;
+    if (state === 'none' && elapsed >= CHECKS_GRACE_MS) return 'none';
+    if (state === 'pending' && elapsed >= CHECKS_LIMIT_MS) return 'timeout';
+    await sleep(CHECKS_POLL_MS);
+  }
+}
+
+/** Test globs used when `commands.yaml` sets no `test_paths`. */
+const DEFAULT_TEST_PATHS = '**/test/**, **/tests/**, **/__tests__/**, **/spec/**, **/*.test.*, **/*.spec.*, **/*_test.*, **/test_*.*';
+/** Paths no line delta counts: sprint files and the generated provider views. */
+const DELTA_EXCLUDED_GLOBS = ['.asd/sprints/**', '.claude/agents/**', '.claude/skills/**', '.claude/hooks/**', '.codex/agents/**', '.codex/hooks/**', '.agents/skills/**'];
+/** Net test lines above which, when they also exceed the other net lines, the close needs a written allowance. */
+const TEST_ALLOWANCE_LINES = 200;
+
+/** The scalar value of one top-level `key:` line of a `commands.yaml`, or null when the key is absent; an empty or nested value fails. */
+function commandsScalar(text, key) {
+  const line = text.split(/\r?\n/).find((candidate) => candidate.startsWith(`${key}:`));
+  if (line === undefined) return null;
+  const value = yamlScalar(line.slice(key.length + 1).trim(), `commands.yaml ${key}`);
+  if (value === '') fail(`commands.yaml ${key} must be a non-empty scalar`);
+  return value;
+}
+
+/** `{test, other, allowance_required}` line counts of `git diff --numstat -z -M <base>...HEAD`: a path matching a `test_paths` glob of `commandsFile` (else `DEFAULT_TEST_PATHS`) counts as test, any other as other, excluded paths not at all; net is added minus removed, and an allowance is required when test net exceeds `TEST_ALLOWANCE_LINES` and the other net. */
+function testDelta(base, commandsFile) {
+  const explicit = typeof commandsFile === 'string';
+  const file = explicit ? commandsFile : path.join(__dirname, 'project', 'commands.yaml');
+  if (explicit && !fs.existsSync(file)) fail(`--commands ${file} not found`);
+  const configured = fs.existsSync(file) ? commandsScalar(fs.readFileSync(file, 'utf8'), 'test_paths') : null;
+  const tests = (configured || DEFAULT_TEST_PATHS).split(',').map((glob) => globRegex(glob.trim()));
+  const excluded = DELTA_EXCLUDED_GLOBS.map(globRegex);
+  const delta = { test: { added: 0, removed: 0 }, other: { added: 0, removed: 0 } };
+  numstatEntries(runGit(['diff', '--numstat', '-z', '-M', `${gitRef(base, '--base')}...HEAD`])).filter((entry) => !excluded.some((pattern) => pattern.test(entry.file))).forEach((entry) => {
+    const side = delta[tests.some((pattern) => pattern.test(entry.file)) ? 'test' : 'other'];
+    side.added += entry.added || 0;
+    side.removed += entry.deleted || 0;
+  });
+  const [test, other] = [delta.test, delta.other].map((side) => ({ ...side, net: side.added - side.removed }));
+  return { test, other, allowance_required: test.net > TEST_ALLOWANCE_LINES && test.net > other.net };
+}
+
+/** `{start, end}` line range of the one `## <name>` section of a test plan's `lines`, its body after the heading up to the next `## ` heading; null when absent, several fail. */
+function planSection(lines, name, refuse = fail) {
+  const starts = lines.flatMap((line, index) => (new RegExp(`^## ${name}\\b`).test(line) ? [index + 1] : []));
+  if (starts.length > 1) refuse(`test-plan has ${starts.length} ## ${name} sections at lines ${starts.join(', ')}`);
+  if (starts.length === 0) return null;
+  const next = lines.findIndex((line, index) => index >= starts[0] && /^## /.test(line));
+  return { start: starts[0], end: next === -1 ? lines.length : next };
+}
+
+/** Fails unless the test plan's `lines` (named `source` in messages) hold an `Added tests` section whose every table, a run of lines from a line opening with a pipe to the next blank line, has a header and a well-formed separator, no line without a leading pipe, no row whose cell count differs from the header's, and, when it has a data row, a `Gap proof` column that is non-empty and opens with no `{{` template placeholder in every row; text outside a table is free. */
+function checkGapProof(lines, source, refuse) {
+  const section = planSection(lines, 'Added tests', refuse);
+  if (section === null) refuse(`${source} has no ## Added tests section`);
+  lines.slice(section.start, section.end).join('\n').split(/\n[ \t]*\n/).forEach((paragraph) => {
+    const paragraphLines = paragraph.trim().split('\n');
+    const start = paragraphLines.findIndex((line) => line.trim().startsWith('|'));
+    if (start === -1) return;
+    const run = paragraphLines.slice(start);
+    if (run.some((line) => !line.trim().startsWith('|'))) refuse(`${source} Added tests table row lacks a leading pipe`);
+    const [header, separator, ...rows] = run.map(tableCells);
+    if (separator === undefined || separator.length !== header.length || !separator.every((cell) => /^:?-+:?$/.test(cell))) refuse(`${source} Added tests table separator malformed`);
+    if (rows.some((cells) => cells.length !== header.length)) refuse(`${source} Added tests row cell count differs from the header's ${header.length}`);
+    if (rows.length === 0) return;
+    const column = header.indexOf('Gap proof');
+    if (column === -1) refuse(`${source} Added tests table has rows and no Gap proof column`);
+    if (rows.some((cells) => !cells[column])) refuse(`${source} Added tests row has an empty Gap proof cell`);
+    if (rows.some((cells) => cells[column].startsWith('{{'))) refuse(`${source} Added tests row has an unresolved {{…}} Gap proof placeholder`);
+  });
+}
+
+/** Test-plan `lines` with the `Suite run` `- Line delta:` line set to `delta`'s counts, replacing an existing one else appended after the section's last non-empty line; fails when an allowance is required and `Suite run` has no non-empty `- Allowance:` line. */
+function setLineDelta(lines, delta, refuse) {
+  const section = planSection(lines, 'Suite run', refuse);
+  if (section === null) refuse('test-plan has no ## Suite run section');
+  const body = lines.slice(section.start, section.end);
+  if (delta.allowance_required && !body.some((line) => /^[ \t]*-[ \t]+Allowance:[ \t]*(?!\{\{)\S/.test(line))) refuse(`test lines net ${delta.test.net} exceeds ${TEST_ALLOWANCE_LINES} and the other lines' net ${delta.other.net}: Suite run needs a non-empty "- Allowance:" line`);
+  const side = (counts) => `+${counts.added}/\u2212${counts.removed} (net ${counts.net})`;
+  const line = `- Line delta: tests ${side(delta.test)}; other ${side(delta.other)}`;
+  const existing = body.findIndex((candidate) => /^[ \t]*-[ \t]+Line delta:/.test(candidate));
+  if (existing !== -1) return lines.map((candidate, index) => (index === section.start + existing ? line : candidate));
+  const last = body.reduce((found, candidate, index) => (candidate.trim() === '' ? found : index), -1);
+  return [...lines.slice(0, section.start + last + 1), line, ...lines.slice(section.start + last + 1)];
+}
+
+/** Due accepted-debt rows `{file, state, date}` of a stubs table: a Reason opening `(accepted-debt)` that has no `review <date>:`, a date not a real calendar date, or a date before `today` (`YYYY-MM-DD`). */
+function stubsDue(markdown, today) {
+  const due = [];
+  markdown.split(/\r?\n/).filter((line) => line.trim().startsWith('|')).forEach((line) => {
+    const [, file, reason] = tableCells(line);
+    if (reason === undefined || !reason.startsWith('(accepted-debt)')) return;
+    const stated = /^\(accepted-debt\)\s+review\s+([^\s:]+):/.exec(reason);
+    if (stated === null) return due.push({ file, state: 'missing', date: null });
+    const [, date] = stated;
+    const [year, month, day] = date.split('-').map(Number);
+    const calendar = new Date(Date.UTC(year, month - 1, day));
+    const isReal = /^\d{4}-\d{2}-\d{2}$/.test(date) && calendar.getUTCFullYear() === year && calendar.getUTCMonth() === month - 1 && calendar.getUTCDate() === day;
+    if (!isReal) due.push({ file, state: 'invalid', date });
+    else if (date < today) due.push({ file, state: 'expired', date });
+  });
+  return due;
+}
+
+/** `stubs-due`: `{due}` of the stubs table at `--stubs`, judged against `--today` (default the local date). */
+function stubsDueCommand(flags) {
+  if (typeof flags.stubs !== 'string') fail('--stubs <path> required');
+  const now = new Date();
+  const today = flags.today === undefined ? `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}` : flags.today;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) fail('--today must be YYYY-MM-DD');
+  return { due: stubsDue(fs.readFileSync(flags.stubs, 'utf8'), today) };
+}
+
+/** Fills the second cell of the requested row in the one Entry log section. */
+function fillHeadAnalysed(lines, entry, head, refuse) {
+  const section = planSection(lines, 'Entry log', refuse);
+  if (section === null) refuse('test-plan has no ## Entry log section');
+  const body = lines.slice(section.start, section.end);
+  const [header, separator] = body.filter((line) => line.trim().startsWith('|')).slice(0, 2).map(tableCells);
+  if (header?.[0] !== 'Entry' || header[1] !== 'HEAD analysed' || !header.includes('Scope') || !separator ||
+      separator.length !== header.length || !separator.every((cell) => /^:?-+:?$/.test(cell))) {
+    refuse('Entry log table header or separator malformed');
+  }
+  const row = new RegExp(`^(\\s*\\|[ \\t]*${entry}[ \\t]*\\|)[^|]*(\\|.*)$`);
+  const rows = body.flatMap((line, index) => (row.test(line) ? [index] : []));
+  if (rows.length !== 1) refuse(`test plan holds ${rows.length} Entry log rows for entry ${entry}, expected 1`);
+  const index = section.start + rows[0];
+  if (tableCells(lines[index]).length !== header.length) refuse(`Entry log row for entry ${entry} has the wrong cell count`);
+  return lines.map((line, at) => (at === index ? line.replace(row, `$1 ${head} $2`) : line));
+}
+
+/** Tags only record-validation failures with the repair target, leaving CLI and I/O failures on the normal error path. */
+function closeRefusal(file, check) {
+  return (cause) => {
+    throw Object.assign(new Error(cause), { refusal: { file, check, cause } });
+  };
+}
+
+/** Closes an impl-test entry: fills its `Entry log` `HEAD analysed` with the current short HEAD and appends `--line`, dated `now`, to the decisions log; every close checks the `Added tests` gap proofs of the live plan and of the `test-plan.entry-NN.md` segment its re-entry rotated (NN the prior entry), and `--green --base <ref>` also records the `Suite run` line delta. All inputs are validated before either file is written. */
+function implTestClose(flags, now = new Date()) {
+  const missing = ['test-plan', 'entry', 'decisions', 'line'].filter((name) => typeof flags[name] !== 'string');
+  if (missing.length > 0) fail(`impl-test-close requires ${missing.map((name) => `--${name}`).join(', ')}`);
+  if (!/^[1-9]\d*$/.test(flags.entry)) fail('--entry <positive integer> required');
+  if (flags.line.trim() === '' || /[\r\n]/.test(flags.line)) fail('--line must be one non-empty line');
+  if (flags.green === true && typeof flags.base !== 'string') fail('--green requires --base <ref>');
+  if (flags.green !== true && (flags.base !== undefined || flags.commands !== undefined)) fail('--base and --commands apply with --green only');
+  const head = runGit(['rev-parse', '--short=8', 'HEAD']).trim();
+  const file = flags['test-plan'];
+  const text = fs.readFileSync(file, 'utf8');
+  const lines = fillHeadAnalysed(text.split(/\r?\n/), flags.entry, head, closeRefusal(file, 'Entry log'));
+  checkGapProof(lines, path.basename(file), closeRefusal(file, 'Added tests'));
+  if (Number(flags.entry) > 1) {
+    const segment = `${file.replace(/\.md$/, '')}.entry-${String(Number(flags.entry) - 1).padStart(2, '0')}.md`;
+    let previous;
+    try {
+      previous = fs.readFileSync(segment, 'utf8');
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+    if (previous !== undefined) checkGapProof(previous.split(/\r?\n/), path.basename(segment), closeRefusal(segment, 'Added tests'));
+  }
+  const updated = flags.green === true ? setLineDelta(lines, testDelta(flags.base, flags.commands), closeRefusal(file, 'Suite run')) : lines;
+  const plan = updated.join(text.includes('\r\n') ? '\r\n' : '\n');
+  const log = fs.readFileSync(flags.decisions, 'utf8');
+  fs.writeFileSync(file, plan, 'utf8');
+  fs.appendFileSync(flags.decisions, `${log === '' || log.endsWith('\n') ? '' : '\n'}- ${now.toISOString().slice(0, 10)} — ${flags.line}\n`, 'utf8');
+  return { entry: Number(flags.entry), head };
+}
+
+const DESIGN_KEY_LINE = /^([A-Za-z0-9_.-]+):(?: +(.*))?$/;
+const CONFIG_KEY_LINE = /^([A-Za-z0-9_.-]+|"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'):(?: +(.*))?$/;
+const CONFIG_VALUES = / +# *([a-z][\w-]*(?: +\| +[a-z][\w-]*)+)(?: *;| *$)/;
+const YAML_PLAIN_FORBIDDEN_START = /^[[{&*!|>%@`]/;
+/** Reads one quoted or plain YAML scalar and rejects unsupported constructs. */
+function yamlScalar(rest, where) {
+  if (/^["']/.test(rest)) {
+    const quoted = rest[0] === '"' ? /^"((?:[^"\\]|\\.)*)"\s*(?:#.*)?$/.exec(rest) : /^'((?:[^']|'')*)'\s*(?:#.*)?$/.exec(rest);
+    if (!quoted) fail(`${where}: unterminated or trailing-text quoted scalar`);
+    if (rest[0] === "'") return quoted[1].replace(/''/g, "'");
+    try {
+      return JSON.parse(`"${quoted[1]}"`);
+    } catch (error) {
+      return fail(`${where}: unsupported escape in quoted scalar`);
+    }
+  }
+  if (YAML_PLAIN_FORBIDDEN_START.test(rest)) fail(`${where}: unsupported YAML (flow collection, anchor, tag or block scalar); only nested maps of scalars are supported`);
+  return rest.replace(/\s+#.*$/, '').trim();
+}
+
+function scalarMapSyntaxIssue(rawLine, match, indent, expectedIndent) {
+  if (/^ *\t/.test(rawLine)) return 'tab indentation is not valid YAML';
+  if (!match) return 'unsupported YAML; expected "key: value" or "key:" (nested maps of scalars only)';
+  if (indent > expectedIndent) return 'unexpected indentation (multi-line scalar or unsupported construct)';
+  if (indent !== expectedIndent) return 'inconsistent indentation';
+  return null;
+}
+
+/** Scans the block mappings and single-line scalars shared by project config and design tokens. */
+function scalarMap(lines, file, firstLine, keyLine, onIssue) {
+  const entries = [];
+  const stack = [{ indent: 0, path: [], keys: new Set() }];
+  let pending = null;
+  let skippedIndent = Infinity;
+  for (const [index, rawLine] of lines.entries()) {
+    const line = index + firstLine;
+    const where = `${file}:${line}`;
+    const trimmed = rawLine.trim();
+    if (trimmed === '' || trimmed.startsWith('#')) continue;
+    const indent = rawLine.length - rawLine.trimStart().length;
+    if (indent > skippedIndent) continue;
+    skippedIndent = Infinity;
+    if (pending && indent > pending.indent) {
+      pending.entry.kind = 'map';
+      stack.push({ indent, path: pending.entry.path, keys: new Set() });
+    }
+    pending = null;
+    while (indent < stack[stack.length - 1].indent) stack.pop();
+    const frame = stack[stack.length - 1];
+    const match = keyLine.exec(trimmed);
+    const issue = (parts, reason, duplicate = false) => onIssue({ path: parts.join('.') || '<root>', line, reason, duplicate });
+    const structuralError = scalarMapSyntaxIssue(rawLine, match, indent, frame.indent);
+    if (structuralError !== null) {
+      const key = /^([A-Za-z0-9_.-]+)(?=[:\s]|$)/.exec(trimmed);
+      issue(key ? [...frame.path, key[1]] : frame.path, structuralError);
+      skippedIndent = indent;
+      continue;
+    }
+    let key;
+    try {
+      key = yamlScalar(match[1], where);
+    } catch (error) {
+      issue(frame.path, error.message.slice(where.length + 2));
+      skippedIndent = indent;
+      continue;
+    }
+    const keyPath = [...frame.path, key];
+    if (frame.keys.has(key)) issue(keyPath, `duplicate key "${key}"`, true);
+    frame.keys.add(key);
+    const rest = (match[2] || '').trim();
+    const entry = { path: keyPath, line, raw: rest, kind: 'invalid' };
+    entries.push(entry);
+    if (rest === '' || rest.startsWith('#')) {
+      entry.kind = 'empty';
+      pending = { indent, entry };
+      continue;
+    }
+    try {
+      entry.value = yamlScalar(rest, where);
+      entry.kind = 'scalar';
+    } catch (error) {
+      issue(keyPath, error.message.slice(where.length + 2));
+    }
+  }
+  return entries;
+}
+
+/** Extracts design token values without relaxing the front-matter checks. */
+function designLeaves(text, file) {
+  const lines = text.replace(/^﻿/, '').split(/\r?\n/);
+  if (lines[0].trimEnd() !== '---') fail(`${file}:1: front matter must open with ---`);
+  const close = lines.findIndex((line, index) => index > 0 && line.trimEnd() === '---');
+  if (close === -1) fail(`${file}: front matter is not closed with ---`);
+  return scalarMap(lines.slice(1, close), file, 2, DESIGN_KEY_LINE, ({ line, reason }) => fail(`${file}:${line}: ${reason}`))
+    .filter((entry) => entry.kind === 'scalar')
+    .map((entry) => ({ path: entry.path.join('.'), value: entry.value, line: entry.line }));
+}
+
+function configEntries(text, file, onIssue) {
+  const lines = text.replace(/^﻿/, '').split(/\r?\n/);
+  const first = lines.findIndex((line) => !/^\s*(?:#.*)?$/.test(line));
+  let last = lines.length - 1;
+  while (last > first && /^\s*(?:#.*)?$/.test(lines[last])) last -= 1;
+  if (lines[first]?.trimEnd() === '---') lines[first] = '';
+  if (lines[last]?.trimEnd() === '...') lines[last] = '';
+  return scalarMap(lines, file, 1, CONFIG_KEY_LINE, onIssue);
+}
+
+function configValueIssue(field, entry) {
+  if (entry.kind === 'invalid') return null;
+  if (field.kind === 'map') return entry.kind === 'map' ? null : 'expected a mapping';
+  if (entry.kind !== 'scalar') return 'expected an explicit scalar value';
+  const options = CONFIG_VALUES.exec(field.raw);
+  if (options) {
+    const values = options[1].split(/ +\| +/);
+    return values.includes(entry.value) ? null : `expected one of: ${values.join(', ')}`;
+  }
+  const quoted = /^["']/.test(entry.raw);
+  if (!/^["']/.test(field.raw) && /^\d+$/.test(field.value)) return !quoted && /^\+?\d+$/.test(entry.value) && Number.isSafeInteger(Number(entry.value)) ? null : 'expected a non-negative integer';
+  const plainNonString = /^(?:~|null|true|false|[+-]?(?:0x[\da-f]+|0o[0-7]+|(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?|\.inf)|\.nan)$/i;
+  if (!quoted && (plainNonString.test(entry.value) || /:(?:\s|$)|^[-?:](?:\s|$)/.test(entry.value))) return 'expected a string scalar';
+  return entry.value === '' && field.value !== '' ? 'expected a non-empty string' : null;
+}
+
+/** Returns installed config metadata if present, rejecting links and other unexpected path types below the repo root. */
+function projectConfigStat(repoRoot) {
+  for (const relative of ['.asd', '.asd/project']) {
+    const entry = fs.lstatSync(path.join(repoRoot, relative), { throwIfNoEntry: false });
+    if (!entry) return undefined;
+    if (!entry.isDirectory()) throw new Error(`${relative} must be a real directory (symlinks and junctions are rejected)`);
+  }
+  const relative = '.asd/project/config.yaml';
+  const entry = fs.lstatSync(path.join(repoRoot, relative), { throwIfNoEntry: false });
+  if (entry && !entry.isFile()) throw new Error(`${relative} must be a regular file (symlinks are rejected)`);
+  return entry;
+}
+
+/** Reports config errors without setting values. The invoked repo path keeps links visible to the installed-config guard. */
+function configCheckCommand(flags, repoRoot) {
+  const template = path.join(__dirname, 'templates', 't_config.yaml');
+  const config = flags.config ?? path.join(repoRoot, '.asd', 'project', 'config.yaml');
+  const hasInput = flags.config !== undefined || projectConfigStat(repoRoot) !== undefined;
+  const schema = configEntries(fs.readFileSync(template, 'utf8'), template, ({ path, line, reason }) => fail(`${template}:${line}: ${path}: ${reason}`));
+  const required = new Map(schema.map((field) => [JSON.stringify(field.path), field]));
+  const mockupFormatKey = JSON.stringify(['project', 'mockup_format']);
+  const legacyMockupKey = JSON.stringify(['project', 'claude_design']);
+  const legacyMockupField = { kind: 'scalar', raw: 'disabled # enabled | disabled' };
+  const seen = new Set();
+  const duplicates = new Set();
+  const invalid = [];
+  let source = '';
+  try {
+    if (hasInput) source = fs.readFileSync(config === '-' ? 0 : config, 'utf8');
+  } catch (error) {
+    if (config === '-' || error.code !== 'ENOENT') throw error;
+  }
+  for (const entry of configEntries(source, config, ({ path, line, reason, duplicate }) => {
+    if (duplicate) duplicates.add(path);
+    else invalid.push({ path, line, reason });
+  })) {
+    const identity = JSON.stringify(entry.path);
+    const field = identity === legacyMockupKey ? legacyMockupField : required.get(identity);
+    if (!field) continue;
+    const key = entry.path.join('.');
+    if (seen.has(identity)) duplicates.add(key);
+    seen.add(identity);
+    const reason = configValueIssue(field, entry);
+    if (reason !== null) invalid.push({ path: key, line: entry.line, reason });
+    else if (key === 'git.ai_attribution' && entry.value === 'disabled' && require('./sync.js').aiAttributionFromConfig(source) !== 'disabled') {
+      invalid.push({ path: key, line: entry.line, reason: 'use unquoted ai_attribution: disabled under the plain git: mapping' });
+    }
+  }
+  const missing = [...required]
+    .filter(([identity, field]) => field.kind !== 'map' && !seen.has(identity)
+      && !(identity === mockupFormatKey && seen.has(legacyMockupKey)))
+    .map(([, field]) => field.path.join('.'));
+  return { ok: missing.length === 0 && duplicates.size === 0 && invalid.length === 0, missing, duplicates: [...duplicates], invalid };
+}
+
+/** The flags each command reads; `commit-check`, `attribution-check` and `memory-check` reject their own extras instead. */
+const COMMAND_FLAGS = {
+  'manifest-digest': ['manifest'],
+  'emit-manifest': ['files', 'out', 'phase', 'reviewer', 'base', 'head', 'full-files', 'full-base', 'snapshot', 'rename-map', 'custom-rules', 'test-plan', 'iteration', 'wave', 'self-hosting', 'checklist', 'base-ref', 'scope-only'],
+  'validate-ledger': ['manifest', 'ledger', 'findings'],
+  'persist-review': ['in', 'out-dir', 'phase', 'reviewer', 'late', 'manifest', 'floor', 'memory-baseline'],
+  'review-memory-baseline': ['reviewer'],
+  'external-preflight': ['input'],
+  'external-record-failure': ['input'],
+  'route-task': ['input'],
+  'defect-stalemate': ['plan'],
+  'impl-test-close': ['test-plan', 'entry', 'decisions', 'line', 'green', 'base', 'commands'],
+  'test-delta': ['base', 'commands'],
+  'stubs-due': ['stubs', 'today'],
+  'config-check': ['config'],
+  'design-tokens': ['design', 'html', 'shared'],
+  'html-assets': ['mode', 'sprint', 'html', 'design'],
+  'draft-snapshot': ['files', 'out', 'previous'],
+  'review-waves': ['files', 'division', 'out', 'base', 'head', 'rename-map', 'single'],
+  'wave-files': ['waves', 'wave', 'head', 'files', 'out', 'nul'],
+  'retro-candidates': ['sprints', 'backlog', 'self-hosting'],
+  'scratch-dir': [],
+  'rotate-decisions': ['sprint', 'to'],
+  'review-state-check': ['state'],
+  'record-verdicts': ['state', 'phase', 'iteration', 'verdict'],
+  'latch-refresh': ['state', 'sprint-dir'],
+  'checklist-hits': ['checklist', 'sprint-dir'],
+  section: ['file', 'heading'],
+  context: ['role', 'phase', 'out', 'base-ref'],
+  'context-check': ['ceilings', 'seed', 'bundles'],
+  'agent-liveness': ['agents', 'interval', 'budget-min', 'returns'],
+  'timing-summary': ['ledger', 'archive'],
+  'suite-git-check': [],
+  'checks-wait': ['pr', 'repo'],
+  timing: ['ledger', 'create', 'close', 'open', 'outcome', 'kind', 'parent', 'context', 'attrs'],
+  'timing-recover': ['ledger'],
+};
+
+/** Warns on stderr for each parsed flag the command does not read; the command still runs. */
+function warnIgnoredFlags(command, flags) {
+  Object.keys(flags).filter((name) => !COMMAND_FLAGS[command].includes(name)).forEach((name) => process.stderr.write(`runtime: ignored flag --${name}\n`));
+}
+
+function parseFlagArgs(argv, booleanFlags, mergeAttrs = false) {
   const bools = booleanFlags || [];
   const out = {};
   for (let i = 0; i < argv.length; i += 1) {
     if (!argv[i].startsWith('--')) fail('flags require values');
     const name = argv[i].slice(2);
+    const repeated = Object.prototype.hasOwnProperty.call(out, name);
+    const merge = repeated && mergeAttrs && name === 'attrs';
+    if (repeated && !merge) process.stderr.write(`runtime: flag --${name} given more than once, the last value wins\n`);
     if (bools.includes(name)) { out[name] = true; continue; }
     if (argv[i + 1] === undefined) fail('flags require values');
-    out[name] = argv[i + 1];
+    out[name] = merge ? `${out[name]};${argv[i + 1]}` : argv[i + 1];
     i += 1;
   }
   return out;
@@ -1480,7 +3002,16 @@ function inputJson(flags) {
 async function main(argv) {
   const command = argv[2];
   if (command === 'timing' || command === 'timing-recover') return timingCommand(command, argv.slice(3));
-  const flags = parseFlagArgs(argv.slice(3), ['self-hosting', 'late', 'single']);
+  if (command === 'commit-check') return commitCheckCommand(argv.slice(3));
+  if (command === 'attribution-check') return attributionCheckCommand(argv.slice(3));
+  const flags = parseFlagArgs(argv.slice(3), ['self-hosting', 'late', 'single', 'seed', 'bundles', 'green', 'scope-only', 'nul', 'shared']);
+  if (Object.prototype.hasOwnProperty.call(COMMAND_FLAGS, command)) warnIgnoredFlags(command, flags);
+  if (command === 'config-check') {
+    const repoRoot = path.resolve(path.dirname(argv[1]), '..');
+    const result = configCheckCommand(flags, repoRoot);
+    process.stdout.write(JSON.stringify(result) + '\n');
+    return result.ok ? 0 : 1;
+  }
   if (command === 'manifest-digest') {
     process.stdout.write(coverageManifestDigest(JSON.parse(fs.readFileSync(flags.manifest, 'utf8'))) + '\n');
     return 0;
@@ -1494,9 +3025,13 @@ async function main(argv) {
     process.stdout.write(JSON.stringify(result) + '\n');
     return 0;
   }
+  if (command === 'review-memory-baseline') {
+    process.stdout.write(JSON.stringify({ reviewer: flags.reviewer, hits: reviewMemoryHits(flags.reviewer).map(({ id }) => id) }) + '\n');
+    return 0;
+  }
   if (command === 'persist-review') {
     if (typeof flags.in !== 'string' || typeof flags['out-dir'] !== 'string') fail('--in <path> and --out-dir <iteration dir> required');
-    const result = persistReview({ phase: flags.phase, reviewer: flags.reviewer, text: fs.readFileSync(flags.in, 'utf8'), outDir: flags['out-dir'], late: flags.late === true, manifest: flags.manifest });
+    const result = persistReview({ phase: flags.phase, reviewer: flags.reviewer, text: fs.readFileSync(flags.in, 'utf8'), outDir: flags['out-dir'], late: flags.late === true, manifest: flags.manifest, floor: flags.floor, memoryBaseline: flags['memory-baseline'] });
     process.stdout.write(JSON.stringify(result) + '\n');
     return 0;
   }
@@ -1522,6 +3057,33 @@ async function main(argv) {
     const violations = memoryCheck(flags);
     process.stdout.write(JSON.stringify(violations) + '\n');
     return violations.length === 0 ? 0 : 1;
+  }
+  if (command === 'impl-test-close') {
+    try {
+      process.stdout.write(JSON.stringify(implTestClose(flags)) + '\n');
+    } catch (error) {
+      if (error.refusal) process.stdout.write(JSON.stringify({ refusal: error.refusal }) + '\n');
+      throw error;
+    }
+    return 0;
+  }
+  if (command === 'test-delta') {
+    process.stdout.write(JSON.stringify(testDelta(flags.base, flags.commands)) + '\n');
+    return 0;
+  }
+  if (command === 'stubs-due') {
+    process.stdout.write(JSON.stringify(stubsDueCommand(flags)) + '\n');
+    return 0;
+  }
+  if (command === 'design-tokens') {
+    const { designTokensCommand } = require('./skills/asd-design-system/html-assets.js');
+    process.stdout.write(JSON.stringify(designTokensCommand(flags, designLeaves)) + '\n');
+    return 0;
+  }
+  if (command === 'html-assets') {
+    const { htmlAssetsCommand } = require('./skills/asd-design-system/html-assets.js');
+    process.stdout.write(JSON.stringify(htmlAssetsCommand(flags, path.resolve(path.dirname(argv[1]), '..'), designLeaves)) + '\n');
+    return 0;
   }
   if (command === 'draft-snapshot') {
     if (typeof flags.files !== 'string' || typeof flags.out !== 'string') fail('--files <path> and --out <iteration dir> required');
@@ -1549,6 +3111,22 @@ async function main(argv) {
     process.stdout.write(JSON.stringify(rotateDecisions(flags)) + '\n');
     return 0;
   }
+  if (command === 'review-state-check') {
+    process.stdout.write(JSON.stringify(reviewStateCheck(flags)) + '\n');
+    return 0;
+  }
+  if (command === 'record-verdicts') {
+    process.stdout.write(JSON.stringify(recordVerdicts(flags)) + '\n');
+    return 0;
+  }
+  if (command === 'latch-refresh') {
+    process.stdout.write(JSON.stringify(latchRefresh(flags)) + '\n');
+    return 0;
+  }
+  if (command === 'checklist-hits') {
+    process.stdout.write(JSON.stringify(checklistHits(flags)) + '\n');
+    return 0;
+  }
   if (command === 'section' || command === 'context') {
     try {
       process.stdout.write(command === 'section' ? sectionCommand(flags) : JSON.stringify(contextCommand(flags)) + '\n');
@@ -1558,16 +3136,35 @@ async function main(argv) {
       return 1;
     }
   }
+  if (command === 'context-check') {
+    const result = contextCheckCommand(flags);
+    process.stdout.write(JSON.stringify(result) + '\n');
+    return result.over !== undefined && result.over.length > 0 ? 1 : 0;
+  }
   if (command === 'agent-liveness') return agentLivenessCommand(flags);
   if (command === 'timing-summary') {
     process.stdout.write(JSON.stringify(timingSummaryCommand(flags)) + '\n');
     return 0;
   }
-  fail('usage: emit-manifest, manifest-digest, validate-ledger, persist-review, external-preflight, external-record-failure, route-task, defect-stalemate, memory-check, draft-snapshot, review-waves, wave-files, retro-candidates, scratch-dir, rotate-decisions, section, context, agent-liveness, timing, timing-recover, or timing-summary');
+  if (command === 'suite-git-check') {
+    const discovered = runGit(['rev-parse', '--show-toplevel']).replace(/\r?\n$/, '');
+    const checkout = fs.realpathSync(process.cwd());
+    if (path.relative(checkout, fs.realpathSync(discovered)) !== '') fail(`git resolved worktree ${discovered}, expected ${checkout}`);
+    process.stdout.write(runGit(['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']));
+    return 0;
+  }
+  if (command === 'checks-wait') {
+    if (!/^[1-9]\d*$/.test(flags.pr)) fail('--pr <positive integer> required');
+    if (flags.repo !== undefined && !/^[\w.-]+(\/[\w.-]+){1,2}$/.test(flags.repo)) fail('--repo must be [<host>/]<owner>/<repo>');
+    const checks = await waitForChecks({ read: () => readChecks(flags.pr, flags.repo), sleep: delay, now: Date.now });
+    process.stdout.write(JSON.stringify({ checks }) + '\n');
+    return checks === 'pass' || checks === 'none' ? 0 : 1;
+  }
+  fail('usage: emit-manifest, manifest-digest, validate-ledger, persist-review, external-preflight, external-record-failure, route-task, defect-stalemate, memory-check, commit-check, attribution-check, impl-test-close, test-delta, stubs-due, config-check, design-tokens, html-assets, draft-snapshot, review-waves, wave-files, retro-candidates, scratch-dir, rotate-decisions, review-state-check, record-verdicts, latch-refresh, checklist-hits, section, context, context-check, agent-liveness, timing, timing-recover, timing-summary, suite-git-check, or checks-wait');
 }
 
 if (require.main === module) {
   main(process.argv).then((code) => { process.exitCode = code; }, (error) => { process.stderr.write(`${error.message}\n`); process.exitCode = 2; });
 }
 
-module.exports = { AUDIT_BATCH_THRESHOLD_FILES, COMBINED_REVIEWER, EXTERNAL_REVIEWER, INTERNAL_REVIEWERS, LARGE_WAVE_FILES, LEDGER_NA_SHAPE, LEDGER_ROW_EXAMPLE, LEDGER_VOCABULARY, MAX_REVIEW_WAVES, NA_PREDICATES, SLOW_MINUTES, SLOW_TOP_N, WAVE_THRESHOLD_BYTES, WAVE_THRESHOLD_FILES, WAVE_THRESHOLD_LINES, agentLiveness, backlogRows, buildInvocation, contextBundle, contextRefs, coverageManifestDigest, defectStalemate, draftSnapshot, emitCoverageManifest, externalPreflight, isDocumentation, isTest, loadWorkflow, markdownSection, numstatLines, persistReview, recordExternalFailure, retroCandidates, retroRows, reviewFindings, reviewWaveCount, reviewerFiles, reviewerKeys, routeTask, timingAppend, timingRecover, timingSummary, validateCoverageLedger, validateWaveDivision, waveFiles, fingerprint };
+module.exports = { AUDIT_BATCH_THRESHOLD_FILES, CAP_STANDALONE_SKILLS_BYTES, CHECKS_GRACE_MS, CHECKS_LIMIT_MS, CHECKS_POLL_MS, COMBINED_REVIEWER, EXTERNAL_REVIEWER, INTERNAL_REVIEWERS, LARGE_WAVE_FILES, LEDGER_NA_SHAPE, LEDGER_ROW_EXAMPLE, LEDGER_VOCABULARY, MAX_REVIEW_WAVES, NA_PREDICATES, SLOW_MINUTES, SLOW_TOP_N, WAVE_THRESHOLD_BYTES, WAVE_THRESHOLD_FILES, WAVE_THRESHOLD_LINES, agentLiveness, backlogRows, buildInvocation, configEntries, contextBundle, contextRefs, coverageManifestDigest, defectStalemate, draftSnapshot, emitCoverageManifest, externalPreflight, checklistHits, isDocumentation, isTest, latchRefresh, loadWorkflow, markdownSection, numstatLines, persistReview, projectConfigStat, recordExternalFailure, retroCandidates, readChecks, retroRows, reviewFindings, reviewWaveCount, reviewerFiles, reviewerKeys, routeTask, standaloneSkillBytes, standaloneSkillFiles, timingAppend, timingRecover, timingSummary, triggerMatches, validateCoverageLedger, validateWaveDivision, waitForChecks, waveFiles, fingerprint };

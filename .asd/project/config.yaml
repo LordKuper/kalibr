@@ -10,6 +10,8 @@ self_hosting: disabled
 # Cleanup phase after impl-review (dead-code removal checkpoint). Absent field = enabled.
 # Values: enabled | disabled
 cleanup: enabled
+upstream_issues: enabled # enabled | disabled
+safety_valve: enabled # enabled | disabled
 
 # Optional sprint documents and their persistent docs counterpart.
 # Defaults: see .asd/rules/sprint-lifecycle.md "Optional documents".
@@ -41,6 +43,7 @@ review:
   # session, Claude CLI wrapped in a Codex session), performed in parallel with
   # internal reviewers. Values: enabled | disabled
   external_review: enabled
+  codex_profile: ""
 
   # Maximum number of review iterations per severity level.
   # On iteration N, only issues of severity X or higher are considered.
@@ -51,6 +54,7 @@ review:
   iterations_critical: 10
 
 project:
+  mockup_format: html # none | html | claude_design | figma
   # Subsystem decomposition. When enabled, persistent docs are organized per subsystem,
   # registered in docs/architecture/subsystems.md. When disabled, single project-wide docs.
   # Values: enabled | disabled
@@ -81,3 +85,4 @@ git:
   # {n}    — sprint number, zero-padded to 3 digits (e.g. 001).
   # {slug} — kebab-case slug derived from sprint scope.
   branch_pattern: "sprint/{n}-{slug}"
+  ai_attribution: disabled # enabled | disabled

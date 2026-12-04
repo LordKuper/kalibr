@@ -1,7 +1,7 @@
 ---
-# ASD generated. Edit .asd/skills/asd-phase-pr/SKILL.md. source_digest=sha256:e82f127971031309e4d5d59621222a8c759e7b22b96b3231e57fe8acb32a1d2e content_digest=sha256:dfd4f5e67440dee67195ffc5f490e718608f4fd3642e247a10ea0a95e960a508 asd_version=13.4.0 schema=1
+# ASD generated. Edit .asd/skills/asd-phase-pr/SKILL.md. source_digest=sha256:de222f6e60d592cee840eb334dfdcd3d4d14e56d389aeb283c2af52587250fff content_digest=sha256:7e47edbe201c56d9d3b30ccc76862bdcb38f1efe8e9f8a1b8d63a99b4525c912 asd_version=14.14.0 schema=1
 name: asd-phase-pr
-description: "Runs the final ASD pr phase: the phase orchestrator verifies DoD, opens the sprint PR and later merges it, publishing the self-hosting release after the merge; it never archives or marks the sprint done, which the next sprint's scope does. Use when asd-sprint dispatches the pr phase, or when the user explicitly asks to run or re-run the pr phase for the active sprint."
+description: "Open and merge the active ASD sprint PR. Use on asd-sprint pr dispatch or an explicit request to run or rerun the PR phase."
 ---
 
 Operation mapping: see `.asd/rules/providers.md`.
