@@ -47,15 +47,22 @@ Material risk: change: public contract
 - [x] Для перечитывания после 412 добавить read-only GET той же сводки в `src/Kalibr.Promotion` без выпуска токенов, с проверкой прав и этапа; обновление состояния не отзывает другие ссылки и не теряет уже полученные тексты текущего экрана.
 - [x] AC-1–AC-5, AC-7–AC-10: обновить сгенерированный `web/src/api/schema.d.ts` через `npm --prefix web run gen:api`; проверить `npm --prefix web run check:api`, `npm --prefix web run lint` и `npm --prefix web run build`.
 
-### Task 6: Документация и развёртывание
+### Task 6: Настройки развёртывания
 Material risk: change: broad-reasoning
-- [ ] AC-1–AC-5, AC-7–AC-10: обновить затронутые `docs/architecture/{user-management,promotion,career-framework,desk,audit,subsystems}.md`, `docs/architecture/stack.html`, требования `docs/product/requirements/{user-management,promotion,career-framework,desk,audit}.html`, UX-документы `docs/ux/{user-management,desk,app-shell}.html` и `docs/architecture/tech-reference/{aspnetcore-10.0.12,microsoft-aspnetcore-identity-entityframeworkcore-10.0.12,mailkit-4.18.1,mailpit-1.31.4}.md` по фактическому поведению; сохранить владельцев требований и не дублировать их.
-- [ ] Обновить `docs/product/requirements/promotion.html` AC-62 и `docs/architecture/user-management.md`: для новой учётной записи оценивающего SMTP использует одно письмо о регистрации и оценке, а ранее приглашённому не перевыпускает ссылку молча.
-- [ ] AC-1, AC-2, AC-7: обновить `deploy/README.md`, `deploy/dev/README.md`, `deploy/k8s/configmap.yaml`, `deploy/secret.template.yaml` и при необходимости manifest приложения; зафиксировать режим по умолчанию, безопасное восстановление единственного администратора, ключи защиты и резервное копирование. Не менять закреплённые версии образов.
+- [x] AC-1, AC-2, AC-7: обновить при необходимости production-конфигурацию `deploy/k8s/configmap.yaml`, `deploy/secret.template.yaml` и manifest приложения под фактическую настройку режима; не менять закреплённые версии образов. Передать оркестратору перечень необходимых правок документации.
+
+Действие оркестратора на design-promote: по фактической реализации обновить затронутые `docs/architecture/{user-management,promotion,career-framework,desk,audit,subsystems}.md`, `docs/architecture/stack.html`, требования `docs/product/requirements/{user-management,promotion,career-framework,desk,audit}.html`, UX-документы `docs/ux/{user-management,desk,app-shell}.html`, затронутые tech-reference и эксплуатационные `deploy/README.md`, `deploy/dev/README.md`, сохраняя владельцев требований. В частности обновить promotion AC-62 для объединённого письма и документацию безопасного восстановления единственного администратора. Эти файлы не входят в write allowlist asd-dev.
 
 ### Task 7: Проверка уже зафиксированного обновления ASD
 Material risk: change: broad-reasoning
 - [ ] Проверить обновление в `dec4db59` против использованных миграций, настроек и удалённых 93 файлов памяти; зафиксировать результаты `node .asd/sync.js --check` с учётом `stale` у `.claude/settings.json`, не менять инфраструктуру вне разрешённых workflow исключений. Не устранять расхождения силой и не перезаписывать пользовательские настройки.
+
+### Task 8: Операторское восстановление администратора
+Material risk: change: authentication
+Material risk: change: security
+- [ ] AC-7: реализовать локальную команду для доверенного оператора развёртывания, не HTTP-метод. Когда единственный действующий глобальный администратор утратил пароль, команда после явной идентификации учётной записи использует существующий одноразовый сброс, выдаёт ссылку оператору для доверенной передачи и фиксирует выпуск в аудите без ссылки, токена или пароля. Не менять пароль и не блокировать администратора напрямую, не обходить проверку состояния и срока токена; не запускать обычный веб-хост при выполнении команды.
+- [ ] Защитить команду доступом оператора к локальному процессу и штатной конфигурации БД, обеспечить корректную обработку отсутствия/нескольких действующих администраторов, ошибок и гонок с изменением прав; не писать секреты в аргументы, журналы или системные временные файлы. Существующую блокировку оргструктуры брать до блокировок учётных записей по ID; детерминированную проверку гонки выполняет impl-test.
+- [ ] Передать оркестратору команду и реальные условия для runbook в design-promote; существующая авторизация bootstrap не позволяет восстановить пароль действующего администратора простой сменой Bootstrap__*.
 
 ## Dependencies
 
@@ -68,9 +75,11 @@ Material risk: change: broad-reasoning
 | 5 | Task 5 |
 | 6 | Task 6 |
 | 7 | Task 7 |
+| 8 | Task 8 |
 
 - API-дополнения не удаляют действующие сигнатуры и вызывающие тесты до перехода SPA; тестовые вызовы и утверждения адаптируются в impl-test после изменения кода. Каждая волна собирается до следующей; Task 5 генерирует текущий контракт API.
 - Task 2 зависит от режима Task 1; Task 3 — от безопасной выдачи Task 2; Task 4 и Task 5 используют соответствующие API. Task 6 документирует итог.
+- Task 8 добавляет ограниченный локальный путь AC-7 после выявления в аудите, что существующий bootstrap не меняет действующего администратора; команду и проверку операторского сценария документировать до завершения спринта.
 
 ## Decision coverage
 
@@ -81,3 +90,4 @@ Material risk: change: broad-reasoning
 | Подготовленный `mailto:` и копирование | AC-4; Tasks 2, 4, 5 |
 | Три назначения письма, имена оцениваемых, добровольный тон | AC-4, AC-9, AC-10; Tasks 3–5 |
 | Согласованные макеты и HTML-формат | AC-3–AC-5, AC-10; Tasks 4, 5; design-promote |
+| Восстановление единственного администратора без почты | AC-7; Task 8; design-promote |
