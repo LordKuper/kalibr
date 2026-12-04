@@ -71,4 +71,5 @@ A decision whose value must survive this sprint's archival is ALSO written into 
 - 2026-12-04 — route impl-test entry 2: standard, dispatch HEAD 10e21ad4.
 - 2026-12-04 — unresolved AC-10 scope question: для незарегистрированного оценивающего с привилегированной ролью выдача ссылки руководителю позволяет установить первый пароль к привилегированной записи. Advisor рекомендует сохранить выдачу через администратора до регистрации; это исключение из обещания готовой ссылки требует решения пользователя.
 - 2026-12-05 — scope amendment AC-11, Task 9, wave 9: пользователь выбрал вариант 2 — руководитель получает ссылку для назначенного незарегистрированного HR, глобального администратора или руководителя; последствие установки первого пароля к привилегированной записи принято. Остальные ограничения доступа и перевыпуска сохранены. floor_base=wave-1/1.
+- 2026-12-05 — route Task 9: standard, dispatch HEAD 33704a0f; risk change: security, change: authentication.
 - 2026-12-04 — impl-test entry 2: impacted set green (584 backend, 339 web), 1/0 tests
