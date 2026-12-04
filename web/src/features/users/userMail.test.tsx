@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 import { queryClient } from "../../api/queryClient";
@@ -222,10 +222,9 @@ describe("row menu (AC-6, AC-9, AC-11)", () => {
       await user.click(pending);
       expect(fakeApi.calls(route)).toHaveLength(0);
 
-      settings.resolve(Response.json({ smtpEnabled: false }));
-      await user.click(screen.getByRole("heading", { name: "Пользователи" }));
-      await openMenuOf(user, row);
-      await user.click(await screen.findByRole("menuitem", { name: label }));
+      await act(async () => settings.resolve(Response.json({ smtpEnabled: false })));
+      const manualAction = await screen.findByText(label, { exact: true });
+      await user.click(manualAction);
       const confirm = within(await screen.findByRole("dialog"));
       expect(
         confirm.getByText(/прежняя ссылка.*перестанет работать/),
