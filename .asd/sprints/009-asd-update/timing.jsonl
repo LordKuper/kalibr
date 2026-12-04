@@ -129,3 +129,5 @@
 {"op":"close","id":"suite impl-test#3-fail-first","kind":"suite","parent":"asd-tester impl-test#3","start":"2026-12-04T22:58:27.962Z","end":"2026-12-04T22:58:52.450Z","outcome":"done","attrs":{"scope":"named"}}
 {"op":"close","id":"suite impl-test#3-gate","kind":"suite","parent":"asd-tester impl-test#3","start":"2026-12-04T22:58:35.043Z","end":"2026-12-04T23:00:22.401Z","outcome":"done","attrs":{"scope":"impacted"}}
 {"op":"close","id":"asd-tester impl-test#3","kind":"dispatch","parent":"impl-test#3","start":"2026-12-04T22:49:51.306Z","end":"2026-12-04T23:01:14.384Z","outcome":"done","attrs":{"agent":"asd-tester","tier":"standard","model":"gpt-6.2-sol","context_bytes":70778}}
+{"op":"close","id":"impl-test#3","kind":"phase","parent":null,"start":"2026-12-04T22:49:41.531Z","end":"2026-12-04T23:01:20.703Z","outcome":"done","attrs":{}}
+{"op":"open","id":"impl-review#2","kind":"phase","parent":null,"start":"2026-12-04T23:01:20.703Z","attrs":{}}
