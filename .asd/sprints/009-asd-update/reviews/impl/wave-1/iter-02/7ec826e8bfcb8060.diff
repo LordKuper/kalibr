@@ -1,0 +1,1078 @@
+diff --git a/.asd/sprints/009-asd-update/test-plan.md b/.asd/sprints/009-asd-update/test-plan.md
+index 00bbb30e..9341dd5c 100644
+--- a/.asd/sprints/009-asd-update/test-plan.md
++++ b/.asd/sprints/009-asd-update/test-plan.md
+@@ -11,9 +11,15 @@ responsibility:
+ | Entry | HEAD analysed | Scope |
+ |---|---|---|
+ | 1 | e918f936 | full change surface |
++| 2 | e240c3f3 | delta since entry 1 |
++| 3 | faed1825 | delta since entry 2 |
+ 
+ До выбора новых проверок запущены существующие серверный и веб-наборы на `d782a17ef3ca1715731264330386229686e35bfa`. Платформа, управление пользователями, продвижение, рабочий стол, OpenAPI и общие компоненты SPA затронуты одновременно. После применения исключений consumer-review в diff 158 файлов, среди которых есть изменения от обновления ASD. Прогоны использовали рабочие команды проекта, веб-набор запускался под Node 24.15.0 и npm 11.12.1. Для следующего полного прогона запускать сервер и веб по очереди.
+ 
++До выбора новой проверки в записи 2 на чистых путях к коду, тестам и заглушкам на `10e21ad4928a03077df8c907f28a63301ef35d6c` серверный impacted-набор прошёл 326 из 326, веб-набор — 338 из 338 в 32 файлах. Оба раннера завершились с кодом 0. Первая попытка запуска сервера завершилась до исполнения тестов с кодом 5 из-за недопустимых внутренних подстановок в фильтре класса xUnit. Повтор с фильтрами по префиксам классов прошёл.
++
++В записи 3 предварительный прогон на `d9ce9aeb84c7cd3ac39ad220387797a99dc432c3` выявил устаревшее ожидание `RequiresAdministrator` для HR в `PromotionRatingMessageTests.Ac5_Ac8_ReplacementRequiresTheCurrentVersionAndAnExpiredLinkCannotBeSpent`. Получен `PreviouslyIssued`. Сервер: 154 прошло, 1 сбой, 0 пропусков, exit 2. Веб: 19 из 19 в 6 файлах, exit 0.
++
+ ## Area runs
+ 
+ | Stage | Area | Command | Relevant paths | State | HEAD | Result |
+@@ -26,40 +32,20 @@ responsibility:
+ 
+ | Change | Material risk | Chosen check | Decision | Reason |
+ |---|---|---|---|---|
+-| AC-1, AC-2, AC-8. Настройка отправки | Запуск без настроек SMTP может падать или попытаться подключиться к реле. Ошибка SMTP может выдать результат ручного режима | интеграционный | add | Хост с `App__SmtpEnabled=false` и явно непригодной или пустой SMTP-конфигурацией должен запускаться, отдавать только признак режима и выполнять локальные операции. Где доступно, наблюдать отсутствие вызова SMTP через изолированный тестовый транспорт. Обязательность публичного адреса сохраняется. Сохранить проверки `PlatformTests`, `MailTransportTests`, `MailFailureTests`, `CareerMailFailureTests` для режима по умолчанию и отказа реле. |
+-| AC-2, AC-3, AC-5, AC-8. Приглашение и сброс | Ошибка в правах, продлении, отзыве или журналировании действующей ссылки | интеграционный, PostgreSQL | add | Два режима используют одни учётные записи и идентификаторы. Проверить создание, вход и восстановление без SMTP, анонимный сброс без выдачи, `no-store` при выдаче, одноразовое погашение, срок, явный перевыпуск, отзыв предыдущей ссылки и сессий при сбросе, отсутствие исходного токена и ссылки в хранимых данных и журнале. Повторно использовать `AccountLinkTests`, `AccountLinkRaceTests`, `AccountLinkLimitTests` и `SessionTests` там, где они уже проверяют общий механизм. |
+-| AC-4, AC-9. Назначение текста | Новый оценивающий получает отдельные письма или приглашение без назначенных кандидатур. Зарегистрированному предлагается зарегистрироваться повторно | интеграционный, Mailpit | add | Расширить тесты продвижения, чтобы проверить одно совмещённое сообщение для новой записи с обеими ссылками и несколькими назначенными людьми. Для зарегистрированной записи проверить письмо об оценке без регистрации. Прежняя ссылка ожидающей регистрации остаётся действующей. Использовать нейтральные смысловые признаки и адресность без фиксации полного текста. Обычная регистрация остаётся за тестами `AccountLinkTests`. |
+-| AC-5, AC-8, AC-10. Сводка руководителя | Чужие кандидатуры или секрет видны из другого подразделения. GET создаёт ссылку. Повторный вход отзывает ещё действующую ссылку | интеграционный, PostgreSQL | add | Проверить переход и создание допустимых записей, дедупликацию по оценивающему и все относящиеся к его оценке кандидатуры, прохождение оценки после регистрации, отказ другой роли и подразделения, статус неготовой и привилегированной записи без токена, POST первого выпуска, GET без побочного эффекта, сохранение действующей ссылки при повторном входе, 412 и явный перевыпуск. Для гонки использовать детерминированную синхронизацию, проверять что действующей остаётся только принятая версия. Таблицы `AuthorizationTests` и `OptimisticConcurrencyTests` дополнить новыми маршрутами без ослабления общего покрытия. |
+-| AC-4, AC-5, AC-8, AC-10. Подготовка сообщения в SPA | Дублирующий POST при монтировании, потеря сообщений других строк при 412, повторная выдача без согласия, недоступное копирование или неправильный `mailto:` | компонентный, Vitest с моками HTTP | add | Проверить готовое сообщение при первом показе, один POST в StrictMode, явное подтверждение замены, read-only GET после 412 и сохранение действующих остальных строк, очистку текста при уходе с экрана. Проверить совпадение копии и декодированного текста `mailto:`, UTF-8/CRLF, ручное выделение без Clipboard и отсутствие признака отправки. Отдельно проверить режимы входа и штатные фикстуры `mail-settings` и `commission-sessions/mine`. |
+-| AC-7, AC-8. Восстановление единственного администратора | Команда затрагивает другую запись, разрешает восстановление при нескольких администраторах или выводит секрет при перенаправлении | интеграционный, PostgreSQL и проверка процесса | add | Использовать `PrepareAdministratorRecoveryAsync` из DI тестового приложения, затем подтвердить однократное погашение ссылкой через HTTP. Проверить ошибочный ID, несколько действующих администраторов, отказ при изменении прав или активации приглашённого администратора в гонке и аудит без секрета. Запустить команду с фиктивным UUID и перенаправленным stdout без рабочей БД, ожидать код 2 и пустой stdout. Эксплуатационную инструкцию сверить с фактическим контрактом в design-promote. |
+-| AC-10. Информация после отключения SMTP | Член комиссии или руководитель не находит работу и статус обратной связи, видит сведения чужого подразделения или чужой роли | интеграционный и компонентный | add | Проверить новые commission-sessions и feedbackReceived по ролям и переход по ссылкам со страницы продвижения. Сверить остальные события с уже проверяемыми рабочим столом, статусами заявки и задачами оценивающего (`Desk*Tests`, `PromotionCycleTests`, `PromotionResultsTests`). Не дублировать проверку событий, для которых маршруты и права сохранились. |
+-| Фикстуры и существующие проверки текста | Новые запросы не обслуживаются моками, тесты привязаны к старой фразе | компонентный и контрактный | keep | Исправить пять известных падений в `linkScreens.test.tsx` и `ConnectUnitPage.test.tsx`, сохранив смысл: отсутствие формы без токена, нейтральный ответ при SMTP, корректный сотрудник и его роль. В контрактных таблицах добавить новые строки, отдельно проверить анонимный доступ к настройке и обязательный `If-Match` на перевыпуске. |
+-| Обновление ASD и удаление памяти | Удаление чужой памяти или расширение проверок на уже проверенное сгенерированное изменение | статический | none | Task 7 сверил миграции, 93 файла памяти и 80 целей sync. По 54 снятым строкам текста из продуктового diff выполнен поиск по репозиторию и оставшимся файлам памяти. Старые формулировки в исторических артефактах сохраняют контекст, активные почтовые ветки продолжают использовать относящиеся к ним сообщения. Устаревшие утверждения действующих тестов перечислены выше, память агентов о снятых формулировках не обнаружена. |
++| AC-11 · Ручная выдача и перевыпуск ссылок | Прежний запрет может лишить назначенных HR, глобального администратора или руководителя регистрации; перевыпуск может раскрыть доступ вне назначения, оставить действующим старый токен или изменить права при погашении | Интеграционный, PostgreSQL | add | Один сценарий проверяет переход через HTTP от назначения до выдачи, подтверждённого перевыпуска и входа всех трёх получателей с прежними правами. Он проверяет этап, блокировку, область руководителя, отказы для других ролей и обязательную актуальную версию. |
++| AC-5, AC-8 · Истечение и конкурентный перевыпуск | Изменение теста может потерять проверку истечения или принять два перевыпуска по одной версии | Интеграционный, PostgreSQL | keep | `Ac5_Ac8_ReplacementRequiresTheCurrentVersionAndAnExpiredLinkCannotBeSpent` сохраняет отказ по истёкшей ссылке, детерминированную гонку и одноразовость. Удалено устаревшее ожидание о роли HR, которое заменяет сценарий AC-11. |
++| AC-11 · Отображение подготовленных ссылок | Удаление прежнего статуса может повлиять на обработку готового черновика и явное подтверждение замены | Компонентный и контрактный | none | `RatingMessagesPage.test.tsx` проверяет те же состояния выдачи и подтверждения для любого получателя. Готовые строки не зависят от роли получателя. Схема сверяется при сборке и проверке API. |
+ 
+ ## Removed tests
+ 
+ | Test | Reason | In change scope |
+ |---|---|---|
+ 
+-Удаление не предлагается. Поиск меток `temporary(<номер>)` в серверных и веб-тестах не нашёл кандидатов.
+-
+ ## Added tests
+ 
+ | Test | Gap proof | Regression proof |
+ |---|---|---|
+-| `NoSmtpTests.Ac1_Ac2_Ac3_Ac5_ManualRegistrationAndPasswordRecoveryWorkWithoutAnSmtpServer` | Поиск `mail-settings`, `preparedMail` в `tests/Kalibr.Tests`: прежние тесты получали ссылку из Mailpit, выдача и одноразовое погашение подготовленных ссылок без SMTP не проверялись. | n/a, новая возможность. |
+-| `NoSmtpTests.Ac7_OperatorRecoveryOnlyForTheSoleActiveAdministrator_AndTheLinkIsSpentThroughHttp` | Поиск `PrepareAdministratorRecoveryAsync` в `tests/Kalibr.Tests`: теста локального восстановления и его гонки с активацией приглашённого администратора не было. | В изолированной копии заблокированы только строки уже активных администраторов. `dotnet test --project tests/Kalibr.Tests/Kalibr.Tests.csproj --filter-method '*TheHeadReceivesDraftsOnTheFirstDisplay_AndRefreshPreservesTheCurrentLink' --filter-method '*OperatorRecoveryOnlyForTheSoleActiveAdministrator_AndTheLinkIsSpentThroughHttp'` → exit 2, `Kalibr.Tests.NoSmtpTests.Ac7_OperatorRecoveryOnlyForTheSoleActiveAdministrator_AndTheLinkIsSpentThroughHttp`. Восстановление завершилось до активации приглашённого администратора. |
+-| `NoSmtpTests.Ac7_RecoveryCommandRefusesRedirectedOutput` | Поиск `recover-admin` в `tests/Kalibr.Tests`: теста запуска процесса и проверки stdout не было. | n/a, новая команда. |
+-| `PromotionRatingMessageTests.Ac5_Ac10_TheHeadReceivesDraftsOnTheFirstDisplay_AndRefreshPreservesTheCurrentLink` | Поиск `rater-messages` в `tests/Kalibr.Tests`: первый выпуск, отказ GET от выпуска, сводка подразделения и сохранение действующей ссылки не проверялись. | В изолированной копии повторный POST перевыпускал выданную ссылку. `dotnet test --project tests/Kalibr.Tests/Kalibr.Tests.csproj --filter-method '*TheHeadReceivesDraftsOnTheFirstDisplay_AndRefreshPreservesTheCurrentLink' --filter-method '*OperatorRecoveryOnlyForTheSoleActiveAdministrator_AndTheLinkIsSpentThroughHttp'` → exit 2, `Kalibr.Tests.PromotionRatingMessageTests.Ac5_Ac10_TheHeadReceivesDraftsOnTheFirstDisplay_AndRefreshPreservesTheCurrentLink`. Повторный ответ выдал `Ready` вместо `PreviouslyIssued`. |
+-| `PromotionRatingMessageTests.Ac5_Ac8_ReplacementRequiresTheCurrentVersionAndAnExpiredLinkCannotBeSpent` | Поиск `rater-messages` и `RequiresAdministrator` в `tests/Kalibr.Tests`: прежние тесты ссылки администратора не проверяли перевыпуск руководителем, защиту приглашённого HR и две конкурирующие операции с одним If-Match. | n/a, новый маршрут. |
+-| `PromotionRatingMessageTests.Ac1_Ac9_SmtpSendsOneCombinedMessageToTheNewRater_AndAnEvaluationOnlyMessageToExistingRaters` | `PromotionCycleTests` проверял приход сообщения об оценке зарегистрированному сотруднику. Проверки сведений нескольких кандидатур и одного совмещённого сообщения новому сотруднику не было. | n/a, новый вариант сообщения. |
+-| `PromotionRatingMessageTests.Ac10_TheCommissionFindsReviewAndFeedbackInTheSystem_WithFeedbackRestrictedToResponsibleRoles` | Поиск `commission-sessions/mine`, `feedbackReceived` в серверных тестах: прежний жизненный цикл проверял подтверждение кандидатом, но не поиск работы комиссией и видимость нового поля в рейтинге. | n/a, новая проекция. |
+-| `linkScreens.test.tsx > directs the user to the administrator when SMTP is disabled (sprint 009 AC-4)` | Прежний `linkScreens.test.tsx` проверял отправку запроса сброса. Указаний об администраторе и отсутствия запроса без SMTP в нём не было. | n/a, новый режим формы. |
+-| `RatingMessagesPage.test.tsx > prepares the message once on first display, supports delivery, and drops the draft after leaving` | Поиск `rater-messages`, `mailto` в веб-тестах: выдача при первом показе, кодирование черновика, копирование и очистка текста не проверялись. | В изолированной копии каждый повтор эффекта делал новый POST. `npm --prefix web test -- src/features/promotion/RatingMessagesPage.test.tsx -t 'prepares the message once on first display'` → exit 1, `prepares the message once on first display, supports delivery, and drops the draft after leaving`. При первом показе черновик исчез. |
+-| `RatingMessagesPage.test.tsx > asks before replacing a live link and refreshes only by GET after a 412` | Поиск `rater-messages`, `PreviouslyIssued` в веб-тестах: диалог отзыва и обновление текущего списка после 412 не проверялись. | n/a, новый сценарий. |
+-| `RatingMessagesPage.test.tsx > exposes draft, review and missing-feedback actions through commission discovery` | Поиск `commission-sessions/mine` в веб-тестах: новая навигация комиссии и руководителя не проверялась. | n/a, новый сценарий. |
+-
+-Таблицы маршрутов `AuthorizationTests` и `OptimisticConcurrencyTests` дополнены без исключений. В фикстурах `linkScreens` и `ConnectUnitPage` обновлены ответы API и ожидаемые формулировки.
++| `PromotionRatingMessageTests.cs:Ac11_TheHeadCanIssueAndReplaceRegistrationLinksForAssignedPrivilegedRaters` | В изолированной копии `8dab3dd9^` без нового сценария пять прежних проверок после удаления устаревшего ожидания зелёные. `dotnet .asd/tmp/009-entry3-rater-proof/before/tests/Kalibr.Tests/bin/Debug/net10.0/Kalibr.Tests.dll -class Kalibr.Tests.PromotionRatingMessageTests -method- Kalibr.Tests.PromotionRatingMessageTests.Ac11_TheHeadCanIssueAndReplaceRegistrationLinksForAssignedPrivilegedRaters` → exit 0. | Fail-first на `8dab3dd9^`: `dotnet .asd/tmp/009-entry3-rater-proof/before/tests/Kalibr.Tests/bin/Debug/net10.0/Kalibr.Tests.dll -method Kalibr.Tests.PromotionRatingMessageTests.Ac11_TheHeadCanIssueAndReplaceRegistrationLinksForAssignedPrivilegedRaters` → exit 1, `Kalibr.Tests.PromotionRatingMessageTests.Ac11_TheHeadCanIssueAndReplaceRegistrationLinksForAssignedPrivilegedRaters`: глобальный администратор получил `RequiresAdministrator` вместо `Ready`. Проверен один тест, runs: 1. |
+ 
+ ## Suite run
+ 
+@@ -72,7 +58,37 @@ responsibility:
+ - Lint / build: pass — `npm --prefix web run lint`, `dotnet build Kalibr.slnx --tl:off` и `npm --prefix web run build` завершились с кодом 0. Сборка .NET без предупреждений.
+ - Allowance: проверки охватывают выдачу доступа и безопасное локальное восстановление с PostgreSQL, полный переход к круговой оценке без SMTP, адресность сообщений при SMTP, обнаружение действий комиссии и временное хранение черновика в веб-интерфейсе. Две детерминированные гонки и общие фикстуры обслуживают разные серверные контракты.
+ - HEAD: b9ed4f4cc8078096a191549e1843842d8a95e6c2
+-- Line delta: tests +651/−6 (net 645); other +7319/−3926 (net 3393)
++- Line delta: tests +892/−12 (net 880); other +7365/−3929 (net 3436)
++
++Адресная перепроверка после ревью wave-1/iter-01. Идентификаторы версий совпали до и после прогонов. Пути к рабочему коду, тестам и заглушкам были чисты.
++
++- Command: `dotnet test --project tests/Kalibr.Tests/Kalibr.Tests.csproj --filter-class '*PromotionRatingMessageTests' --filter-class '*PromotionDeskActionTests' --filter-class '*PromotionResultsTests'`
++- Scope: named
++- Result: pass — 7 из 7, exit 0.
++- HEAD: 9c343500cdadf95cec657643546875f3600b428f
++
++- Command: `npm --prefix web test -- src/features/users/userMail.test.tsx src/features/desk/ConnectUnitPage.test.tsx src/features/desk/DeskPage.test.tsx src/features/promotion/RatingMessagesPage.test.tsx src/features/desk/deskTexts.test.ts`
++- Scope: named
++- Result: pass — 193 из 193 в 5 файлах, exit 0. Промежуточные сбои двух сценариев меню устранены синхронизацией с ответом фикстуры и выбором действия по видимому тексту. В финальном прогоне сохранились сообщения jsdom о `getComputedStyle` с псевдоэлементами.
++- HEAD: 192c24f32356172b7f8fc66ccef86cfc750afb0e
++
++Контрольный прогон записи 2 после исправления форматирования в `userMail.test.tsx`. Идентификатор HEAD совпал до и после прогона. Пути к рабочему коду, тестам, OpenAPI и заглушкам были чисты.
++
++- Command: `dotnet test --project tests/Kalibr.Tests/Kalibr.Tests.csproj --filter-class 'Kalibr.Tests.Promotion*' --filter-class 'Kalibr.Tests.AccountLink*' --filter-class 'Kalibr.Tests.NoSmtpTests' --filter-class 'Kalibr.Tests.Mail*' --filter-class 'Kalibr.Tests.CareerMail*' --filter-class 'Kalibr.Tests.Desk*' --filter-class 'Kalibr.Tests.AuthorizationTests' --filter-class 'Kalibr.Tests.OptimisticConcurrencyTests' --filter-class 'Kalibr.Tests.LastAdministratorTests' --filter-class 'Kalibr.Tests.UserBindingTests' --filter-class 'Kalibr.Tests.UnitSetup*' --filter-class 'Kalibr.Tests.SessionTests' --filter-class 'Kalibr.Tests.HrRoleTests' --filter-class 'Kalibr.Tests.SignInRaceTests' --filter-class 'Kalibr.Tests.ContractTests' --filter-class 'Kalibr.Tests.AuditTests' --filter-class 'Kalibr.Tests.CareerLockTests' --filter-class 'Kalibr.Tests.DismissalRaceTests' --filter-class 'Kalibr.Tests.OrgImportRaceTests' --filter-class 'Kalibr.Tests.OrgUnitHrTests' --filter-class 'Kalibr.Tests.HrOrgStructureTests' --filter-class 'Kalibr.Tests.Matrix*' --filter-class 'Kalibr.Tests.EmployeeDepartureTests' --filter-class 'Kalibr.Tests.PlatformTests' --filter-class 'Kalibr.Tests.PublicationCascadeTests'` и затем `npm --prefix web test -- src/features/users src/features/desk src/features/promotion src/features/auth/linkScreens.test.tsx src/app/AppShell.test.tsx`.
++- Scope: impacted
++- Scope evidence: вызовы изменённых методов `IUserDirectory` и `NewAccount` ограничены приглашениями управления пользователями и круговой оценки. Набор включает серверных потребителей этих операций, проверки доступа, аудита, контрактов и гонок. Потребители `PreparedMail` находятся в модулях пользователей, рабочего стола и продвижения. Проверены также потребители настроек из экранов доступа и входы из оболочки приложения. Тестовый хост, раннеры и общая инфраструктура выполнения по сравнению с предыдущей записью не менялись. Полный набор записи 1 предшествует изменениям кода и тестов, а адресные прогоны ревью имеют Scope `named`.
++- Result: pass — сервер 584 из 584, веб 339 из 339 в 32 файлах. Оба раннера завершились с кодом 0. Сбоев и пропусков нет. Веб-раннер выводил сообщения jsdom о `getComputedStyle` с псевдоэлементами.
++- Lint / build: pass — `npm --prefix web run lint`, `dotnet build Kalibr.slnx --tl:off` и `npm --prefix web run build` завершились с кодом 0. Сборка .NET без предупреждений и ошибок.
++- HEAD: 3004b6c23b233a0bfaa527dc189c50dcb58da8e7
++
++Контрольный прогон записи 3. Пути к рабочему коду, тестам, OpenAPI и заглушкам были чисты до и после. Во время прогона коммит `461c4791` отключил внешний обзор в `.asd/project/config.yaml`; diff путей к коду и проверкам между двумя HEAD пуст.
++
++- Command: `dotnet test --project tests/Kalibr.Tests/Kalibr.Tests.csproj --filter-class 'Kalibr.Tests.Promotion*' --filter-class 'Kalibr.Tests.AccountLink*' --filter-class 'Kalibr.Tests.NoSmtpTests' --filter-class 'Kalibr.Tests.AuthorizationTests' --filter-class 'Kalibr.Tests.OptimisticConcurrencyTests' --filter-class 'Kalibr.Tests.ContractTests'` и затем `npm --prefix web test -- src/features/promotion`.
++- Scope: impacted
++- Scope evidence: изменённый `PrepareEmployeeInvitationAsync` вызывается только из `RatingMessageEndpoints`. Покрыты продвижение, ручной режим, погашение приглашений, доступ к маршрутам, обязательный `If-Match` и контракт OpenAPI. В SPA изменён только статус строки сводки и его сгенерированный тип; выполнены тесты продвижения, включая `RatingMessagesPage.test.tsx`. Общая инфраструктура выполнения тестов не менялась.
++- Result: pass — сервер 156 из 156, веб 19 из 19 в 6 файлах. Оба раннера завершились с кодом 0. Сбоев и пропусков нет. Веб-раннер выводил сообщения jsdom о `getComputedStyle` с псевдоэлементами.
++- Lint / build: pass — `npm --prefix web run lint`, `dotnet build Kalibr.slnx --tl:off`, `npm --prefix web run build` и `npm --prefix web run check:api` завершились с кодом 0. Сборка .NET без предупреждений и ошибок.
++- HEAD: c53b88ba455cefe857d2a9d32ff90338c3952077
+ 
+ ## Defects
+ 
+diff --git a/openapi/openapi.json b/openapi/openapi.json
+index df038b43..7205adaa 100644
+--- a/openapi/openapi.json
++++ b/openapi/openapi.json
+@@ -23048,7 +23048,6 @@
+           "PreviouslyIssued",
+           "MissingConfirmedAddress",
+           "MissingAccount",
+-          "RequiresAdministrator",
+           "Excluded",
+           "Unavailable"
+         ]
+diff --git a/src/Kalibr.Promotion/RatingMessageEndpoints.cs b/src/Kalibr.Promotion/RatingMessageEndpoints.cs
+index c15d3f4a..7ae28ceb 100644
+--- a/src/Kalibr.Promotion/RatingMessageEndpoints.cs
++++ b/src/Kalibr.Promotion/RatingMessageEndpoints.cs
+@@ -179,7 +179,6 @@ internal static class RatingMessageEndpoints
+             { IsExcluded: true } => RatingMessageStatus.Excluded,
+             { Account: null, ConfirmedEmail: null } => RatingMessageStatus.MissingConfirmedAddress,
+             { Account: null } => RatingMessageStatus.MissingAccount,
+-            { IsUnitHead: true } or { Account: { IsGlobalAdmin: true } or { IsHr: true } } => RatingMessageStatus.RequiresAdministrator,
+             _ => RatingMessageStatus.PendingPreparation,
+         };
+         var row = new RatingMessageResponse(rater.Employee.Id, rater.Employee.FullName, rater.Candidates, status);
+@@ -211,6 +210,13 @@ internal static class RatingMessageEndpoints
+         }
+ 
+         var prepared = await users.PrepareEmployeeInvitationAsync(account.Id, rater.Employee.Id, replaceVersion, cancellationToken);
++        if (prepared is null && replaceVersion is null
++            && await users.FindAsync(account.Id, cancellationToken) is { IsActive: true } current
++            && current.EmployeeId == rater.Employee.Id)
++        {
++            return DescribeOne(wave, rater with { Account = current }, app, now: null);
++        }
++
+         return prepared switch
+         {
+             null => row with { Status = RatingMessageStatus.Unavailable },
+diff --git a/src/Kalibr.Promotion/RatingMessageResponse.cs b/src/Kalibr.Promotion/RatingMessageResponse.cs
+index bac77876..2863addc 100644
+--- a/src/Kalibr.Promotion/RatingMessageResponse.cs
++++ b/src/Kalibr.Promotion/RatingMessageResponse.cs
+@@ -10,7 +10,6 @@ internal enum RatingMessageStatus
+     PreviouslyIssued,
+     MissingConfirmedAddress,
+     MissingAccount,
+-    RequiresAdministrator,
+     Excluded,
+     Unavailable,
+ }
+diff --git a/src/Kalibr.Promotion/RatingRecipients.cs b/src/Kalibr.Promotion/RatingRecipients.cs
+index 4a8a4c82..c73009c0 100644
+--- a/src/Kalibr.Promotion/RatingRecipients.cs
++++ b/src/Kalibr.Promotion/RatingRecipients.cs
+@@ -33,8 +33,6 @@ internal sealed class RatingRecipients(
+         var people = await employees.FindManyAsync([.. pairs.Select(pair => pair.CandidateId).Concat(raterIds).Distinct()], cancellationToken);
+         var excluded = await exclusions.AmongAsync(raterIds.Where(people.ContainsKey).Select(id => people[id]), cancellationToken);
+         var accounts = await users.FindByEmployeeIdsAsync(raterIds, cancellationToken);
+-        var unitHeads = unitIds.Length == 0 ? [] : (await employees.FindOrgSnapshotAsync(cancellationToken)).Units.Values
+-            .Where(unit => unit.IsActive).Select(unit => unit.HeadEmployeeId).OfType<Guid>().ToHashSet();
+         return [.. pairs.GroupBy(pair => pair.Rater.EmployeeId)
+             .Where(group => people.ContainsKey(group.Key))
+             .Select(group => new RatingRecipient(
+@@ -46,7 +44,6 @@ internal sealed class RatingRecipients(
+                     .Select(pair => pair.Rater.Email)
+                     .FirstOrDefault(),
+                 excluded.Contains(group.Key),
+-                unitHeads.Contains(group.Key),
+                 [.. group.Select(pair => pair.CandidateId).Distinct().Where(people.ContainsKey)
+                     .OrderBy(id => people[id].FullName, TextCollation.Comparer).ThenBy(id => id).Select(id => people[id].FullName)]))];
+     }
+@@ -102,5 +99,4 @@ internal sealed record RatingRecipient(
+     UserStatus? Account,
+     string? ConfirmedEmail,
+     bool IsExcluded,
+-    bool IsUnitHead,
+     IReadOnlyList<string> Candidates);
+diff --git a/src/Kalibr.UserManagement/IUserDirectory.cs b/src/Kalibr.UserManagement/IUserDirectory.cs
+index a3e074dd..037d2237 100644
+--- a/src/Kalibr.UserManagement/IUserDirectory.cs
++++ b/src/Kalibr.UserManagement/IUserDirectory.cs
+@@ -53,8 +53,8 @@ public interface IUserDirectory
+     Task<string?> EmailProblemAsync(string email, CancellationToken cancellationToken = default);
+ 
+     /// <summary>
+-    /// Creates an account without roles bound to a working employee who has none. E-mails the invitation in SMTP mode and defers issuance
+-    /// until preparation in manual mode. Takes the employee tree lock itself, so call it outside a transaction.
++    /// Creates an account without roles bound to a working employee who has none and e-mails the invitation.
++    /// Call in SMTP mode, outside a transaction, because this method takes the employee tree lock itself.
+     /// </summary>
+     /// <param name="employeeId">The employee.</param>
+     /// <param name="email">The address of the new account.</param>
+@@ -74,8 +74,10 @@ public interface IUserDirectory
+     Task<bool> CreatePendingEmployeeAsync(Guid employeeId, string email, CancellationToken cancellationToken = default);
+ 
+     /// <summary>
+-    /// Prepares an invitation in manual mode for an unblocked, unregistered employee account without administrative or unit leadership rights.
+-    /// The caller validates its actor and workflow permissions under its transaction and the employee tree lock, then takes account locks in ascending order through this method.
++    /// Prepares an invitation in manual mode for an unblocked, unregistered account of an assigned rater.
++    /// Under its transaction and the employee tree lock, the caller verifies the rating stage, its current headship and the
++    /// working employee's assignment to a candidate in its scope. This method checks the account and retains its row lock until the transaction ends.
++    /// The caller invokes this method in ascending account ID order.
+     /// Commit the mutation before disclosing the returned message. Responses carrying the message must never be cached.
+     /// </summary>
+     /// <param name="accountId">The account to lock.</param>
+@@ -106,11 +108,6 @@ public enum EmployeeInvitation
+     /// No account was created: the employee does not work or has an account already, or the address is unusable.
+     /// </summary>
+     Refused,
+-
+-    /// <summary>
+-    /// The account was created in manual mode and its invitation link can be issued during preparation.
+-    /// </summary>
+-    PendingPreparation,
+ }
+ 
+ /// <summary>
+diff --git a/src/Kalibr.UserManagement/NewAccount.cs b/src/Kalibr.UserManagement/NewAccount.cs
+index 285bf937..b38357a2 100644
+--- a/src/Kalibr.UserManagement/NewAccount.cs
++++ b/src/Kalibr.UserManagement/NewAccount.cs
+@@ -5,12 +5,12 @@ using Microsoft.EntityFrameworkCore.Storage;
+ namespace Kalibr.UserManagement;
+ 
+ /// <summary>
+-/// Creates an account that has no password and optionally issues its first invitation.
++/// Creates an account that has no password and issues its first invitation.
+ /// </summary>
+ internal static class NewAccount
+ {
+     /// <summary>
+-    /// Creates the account, lets <paramref name="afterCreate"/> add to it, optionally issues a link, and commits the caller's transaction.
++    /// Creates the account, lets <paramref name="afterCreate"/> add to it, issues a link, and commits the caller's transaction.
+     /// The caller has already checked the employee and the address, under the lock <paramref name="transaction"/> holds.
+     /// </summary>
+     /// <param name="user">The new account with its address and employee set.</param>
+@@ -21,9 +21,8 @@ internal static class NewAccount
+     /// <param name="mail">Stages the audit event when the invitation will be delivered manually.</param>
+     /// <param name="links">How long the link lives.</param>
+     /// <param name="time">The clock.</param>
+-    /// <param name="issueInvitation">Whether to issue a link now. A promotion account in manual mode defers issuance until a head requests the prepared message.</param>
+     /// <param name="cancellationToken">Cancels the changes.</param>
+-    /// <returns>The Identity result and, on success when requested, the invitation token.</returns>
++    /// <returns>The Identity result and, on success, the invitation token.</returns>
+     public static async Task<(IdentityResult Result, string? Token)> CreateAsync(
+         AppUser user,
+         IDbContextTransaction transaction,
+@@ -33,7 +32,6 @@ internal static class NewAccount
+         AccountMail mail,
+         AccountLinkOptions links,
+         TimeProvider time,
+-        bool issueInvitation,
+         CancellationToken cancellationToken)
+     {
+         var result = await users.CreateAsync(user);
+@@ -47,18 +45,13 @@ internal static class NewAccount
+             return (result, null);
+         }
+ 
+-        string? token = null;
+-        if (issueInvitation)
++        var token = user.IssueLink(time.GetUtcNow(), links.InvitationLifetime);
++        if (!mail.IsEnabled)
+         {
+-            token = user.IssueLink(time.GetUtcNow(), links.InvitationLifetime);
+-            if (!mail.IsEnabled)
+-            {
+-                mail.StageInvitationPrepared(user, isRepeat: false, context);
+-            }
+-
+-            await context.SaveChangesAsync(cancellationToken);
++            mail.StageInvitationPrepared(user, isRepeat: false, context);
+         }
+ 
++        await context.SaveChangesAsync(cancellationToken);
+         await transaction.CommitAsync(cancellationToken);
+         return (result, token);
+     }
+diff --git a/src/Kalibr.UserManagement/UserDirectory.cs b/src/Kalibr.UserManagement/UserDirectory.cs
+index 75c8aff6..35b5cd6f 100644
+--- a/src/Kalibr.UserManagement/UserDirectory.cs
++++ b/src/Kalibr.UserManagement/UserDirectory.cs
+@@ -103,18 +103,13 @@ internal sealed class UserDirectory(
+             return EmployeeInvitation.Refused;
+         }
+ 
+-        var (result, token) = await NewAccount.CreateAsync(user, transaction, null, users, context, mail, links.Value, time, mail.IsEnabled, cancellationToken);
++        var (result, token) = await NewAccount.CreateAsync(user, transaction, null, users, context, mail, links.Value, time, cancellationToken);
+         if (!result.Succeeded)
+         {
+             return EmployeeInvitation.Refused;
+         }
+ 
+-        if (token is null)
+-        {
+-            return EmployeeInvitation.PendingPreparation;
+-        }
+-
+-        return await mail.SendInvitationAsync(user, token, isRepeat: false, cancellationToken, followUp)
++        return await mail.SendInvitationAsync(user, token!, isRepeat: false, cancellationToken, followUp)
+             ? EmployeeInvitation.Sent : EmployeeInvitation.NotSent;
+     }
+ 
+@@ -166,10 +161,7 @@ internal sealed class UserDirectory(
+         }
+ 
+         await context.Entry(user).ReloadAsync(cancellationToken);
+-        if (user.EmployeeId != employeeId || !user.IsInvited || user.IsBlocked
+-            || (await users.RolesAsync(user)).Count != 0
+-            || (await employees.FindOrgSnapshotAsync(cancellationToken)).Units.Values.Any(unit => unit.IsActive && unit.HeadEmployeeId == employeeId)
+-            || await employees.ProblemAsync(employeeId, cancellationToken) is not null)
++        if (user.EmployeeId != employeeId || !user.IsInvited || user.IsBlocked)
+         {
+             return null;
+         }
+diff --git a/src/Kalibr.UserManagement/UserEndpoints.cs b/src/Kalibr.UserManagement/UserEndpoints.cs
+index cd2c359c..63a546cd 100644
+--- a/src/Kalibr.UserManagement/UserEndpoints.cs
++++ b/src/Kalibr.UserManagement/UserEndpoints.cs
+@@ -188,7 +188,6 @@ internal static class UserEndpoints
+             mail,
+             links.Value,
+             time,
+-            issueInvitation: true,
+             cancellationToken);
+         if (!result.Succeeded)
+         {
+diff --git a/tests/Kalibr.Tests/PromotionDeskActionTests.cs b/tests/Kalibr.Tests/PromotionDeskActionTests.cs
+index 3e2cfe1e..361f27ad 100644
+--- a/tests/Kalibr.Tests/PromotionDeskActionTests.cs
++++ b/tests/Kalibr.Tests/PromotionDeskActionTests.cs
+@@ -16,7 +16,7 @@ public sealed class PromotionDeskActionTests(PromotionHost fixture) : IClassFixt
+     private static async Task<string[]?> KindsAsync(Member member, Guid objectId) => (await member.Client.ItemsAsync()).ItemOf(objectId)?.Kinds();
+ 
+     [Fact]
+-    public async Task Ac50_EachRoleIsAskedForItsActionAtItsStage_AndTheItemGoesWhenTheActionIsDone()
++    public async Task Ac50_Ac10_EachRoleIsAskedForItsActionAtItsStage_AndTheItemGoesWhenTheActionIsDone()
+     {
+         var scene = await fixture.NewSceneAsync();
+         var raters = await scene.NewRatersAsync(3, 2);
+@@ -36,9 +36,11 @@ public sealed class PromotionDeskActionTests(PromotionHost fixture) : IClassFixt
+ 
+         await scene.PutInStageAsync(3);
+ 
+-        var raterAsked = await KindsAsync(rater, id);
++        var raterAsked = (await rater.Client.ItemsAsync()).ItemFor(id);
++        var dates = (await rater.Client.GetAsync($"/api/v1/promotion/waves/{scene.WaveId}/session")).Expect(HttpStatusCode.OK);
+         await scene.RateAsync([rater], id, 2, 4);
+-        raterAsked.Should().Equal("PromotionRatingRequested");
++        raterAsked.Kinds().Should().Equal("PromotionRatingRequested");
++        raterAsked.FirstReason()["details"]!["until"]!.GetValue<string>().Should().Be(dates.Json!["endsOn"]![2]!.GetValue<string>());
+         (await KindsAsync(rater, id)).Should().BeNull("the rater has answered");
+         await scene.RateAsync(raters[1..], id, 2, 4);
+ 
+diff --git a/tests/Kalibr.Tests/PromotionRatingMessageTests.cs b/tests/Kalibr.Tests/PromotionRatingMessageTests.cs
+index 336b9d91..0d37b8f6 100644
+--- a/tests/Kalibr.Tests/PromotionRatingMessageTests.cs
++++ b/tests/Kalibr.Tests/PromotionRatingMessageTests.cs
+@@ -82,30 +82,44 @@ public sealed class PromotionRatingMessageTests(NoSmtpHost manual, PromotionHost
+         (await rater.PutAsync($"/api/v1/promotion/applications/{applicationId}/rating", scene.RatingBody(3, 3))).Expect(HttpStatusCode.OK);
+     }
+ 
++    [Fact]
++    public async Task Ac5_Ac10_FirstDisplayReturnsTheRatingDraftWhenRegistrationWinsTheAccountLock()
++    {
++        var scene = await PromotionScene.CreateAsync(manual.Host);
++        var (_, pendingId, email, names) = await SubmitAssignmentsAsync(scene);
++        await scene.PutInStageAsync(3);
++        var userId = await scene.Host.ScalarAsync<Guid>($"SELECT id FROM users WHERE employee_id = '{pendingId}'");
++        var account = await scene.Org.Admin.GetUserAsync(userId);
++        var issued = (await scene.Org.Admin.PostAsync(
++            $"/api/v1/users/{userId}/resend-invitation", ifMatch: account.ETag)).Expect(HttpStatusCode.OK);
++        var token = Draft(issued.Json!["preparedMail"]!).Token;
++
++        using var anonymous = scene.Host.Anonymous();
++        await using var held = await RowLock.HoldAsync(scene.Host, userId);
++        var accept = await RowLock.StartWaitingAsync(scene.Host, 1, () =>
++            anonymous.PostAsync(AcceptInvitation, new { token, password = Password }));
++        var display = await RowLock.StartWaitingAsync(scene.Host, 2, () =>
++            scene.Org.TeamHead.Client.PostAsync(MessagePath(scene)));
++        await held.ReleaseAsync();
++
++        (await accept).Expect(HttpStatusCode.NoContent);
++        var row = Rows((await display).Expect(HttpStatusCode.OK).Json!).Single(row => Id(row) == pendingId);
++        Status(row).Should().Be("Ready");
++        row["recipient"]!.GetValue<string>().Should().Be(email);
++        var draft = Draft(row);
++        AssertVoluntaryAndTargeted(draft.Text, names);
++        draft.Text.Should().Contain("/promotion/ratings").And.NotContain("/accept-invitation").And.NotContain("#token=");
++    }
++
+     [Fact]
+     public async Task Ac5_Ac8_ReplacementRequiresTheCurrentVersionAndAnExpiredLinkCannotBeSpent()
+     {
+         var scene = await PromotionScene.CreateAsync(manual.Host);
+         var (_, pendingId, _, _) = await SubmitAssignmentsAsync(scene);
+-        var privilegedEmployee = (await scene.Org.Admin.CreateEmployeeAsync(scene.Org.Sibling.Id)).Id;
+-        var privileged = await scene.Org.Admin.InviteUserAsync(Scenarios.Hr, privilegedEmployee);
+-        var candidate = await scene.NewCandidateAsync();
+-        var raters = await scene.NewRatersAsync(3, 2);
+-        var application = await scene.SubmitForAdmissionAsync(candidate, raters);
+-        var assignments = raters[..^1].Select(rater => new { employeeId = rater.Employee, email = (string?)null })
+-            .Append(new { employeeId = privilegedEmployee, email = (string?)null }).ToArray();
+-        (await scene.Org.TeamHead.Client.PutAsync(
+-            $"/api/v1/promotion/applications/{application.Id}/raters", new { raters = assignments }, application.ETag)).Expect(HttpStatusCode.OK);
+         await scene.PutInStageAsync(3);
+         var head = scene.Org.TeamHead.Client;
+         var path = MessagePath(scene);
+         var shown = Rows((await head.PostAsync(path)).Expect(HttpStatusCode.OK).Json!);
+-        var restricted = shown.Single(row => Id(row) == privilegedEmployee);
+-        Status(restricted).Should().Be("RequiresAdministrator");
+-        restricted["body"].Should().BeNull();
+-        var privilegedTag = (await scene.Org.Admin.GetUserAsync(privileged.Id)).ETag;
+-        (await head.PostAsync($"{path}/{privilegedEmployee}", ifMatch: privilegedTag)).Expect(HttpStatusCode.Conflict);
+-        (await scene.Org.Admin.GetUserAsync(privileged.Id)).ETag.Should().Be(privilegedTag);
+         var current = shown.Single(row => Id(row) == pendingId);
+         var stale = VersionETag.Format(current["version"]!.GetValue<int>());
+         var old = Draft(current).Token;
+@@ -127,6 +141,88 @@ public sealed class PromotionRatingMessageTests(NoSmtpHost manual, PromotionHost
+         (await anonymous.PostAsync(AcceptInvitation, new { token, password = Password })).Expect(HttpStatusCode.BadRequest);
+     }
+ 
++    [Fact]
++    public async Task Ac11_TheHeadCanIssueAndReplaceRegistrationLinksForAssignedPrivilegedRaters()
++    {
++        var scene = await PromotionScene.CreateAsync(manual.Host, withSibling: true);
++        var admin = scene.Org.Admin;
++        var head = scene.Org.TeamHead.Client;
++        var headedUnit = await admin.CreateUnitAsync(scene.Org.Department.Id);
++        var adminEmployee = (await admin.CreateEmployeeAsync(scene.Org.Sibling.Id)).Id;
++        var hrEmployee = (await admin.CreateEmployeeAsync(scene.Org.Sibling.Id)).Id;
++        var headEmployee = (await admin.CreateEmployeeAsync(headedUnit.Id)).Id;
++        var blockedEmployee = (await admin.CreateEmployeeAsync(scene.Org.Sibling.Id)).Id;
++        (await admin.SetHeadAsync(headedUnit, headEmployee)).Expect(HttpStatusCode.OK);
++        var privileged = new[]
++        {
++            (Employee: adminEmployee, Role: Scenarios.GlobalAdmin, Account: await admin.InviteUserAsync(Scenarios.GlobalAdmin, adminEmployee)),
++            (Employee: hrEmployee, Role: Scenarios.Hr, Account: await admin.InviteUserAsync(Scenarios.Hr, hrEmployee)),
++            (Employee: headEmployee, Role: Scenarios.User, Account: await admin.InviteUserAsync(employeeId: headEmployee)),
++        };
++        var blocked = await admin.InviteUserAsync(Scenarios.Hr, blockedEmployee);
++        var candidate = await scene.NewCandidateAsync();
++        var raters = await scene.NewRatersAsync(2, 3);
++        var application = await scene.SubmitForAdmissionAsync(candidate, raters);
++        var assigned = raters[..2].Select(rater => rater.Employee).Concat(privileged.Select(rater => rater.Employee)).Append(blockedEmployee);
++        var assignments = assigned.Select(employeeId => new { employeeId, email = (string?)null }).ToArray();
++        (await head.PutAsync(
++            $"/api/v1/promotion/applications/{application.Id}/raters", new { raters = assignments }, application.ETag)).Expect(HttpStatusCode.OK);
++
++        var path = MessagePath(scene);
++        (await head.PostAsync(path)).Expect(HttpStatusCode.Conflict);
++        await scene.PutInStageAsync(3);
++        (await admin.PostAsync($"/api/v1/users/{blocked.Id}/block", ifMatch: (await admin.GetUserAsync(blocked.Id)).ETag)).Expect(HttpStatusCode.OK);
++        foreach (var rater in privileged)
++        {
++            await scene.Host.ExecuteAsync($"UPDATE users SET link_expires_at = now() - interval '1 second' WHERE id = '{rater.Account.Id}'");
++        }
++
++        foreach (var caller in new[] { admin, scene.Org.Hr.Client, raters[0].Client })
++        {
++            (await caller.PostAsync(path)).Expect(HttpStatusCode.NotFound);
++            (await caller.PostAsync($"{path}/{adminEmployee}", ifMatch: privileged[0].Account.ETag)).Expect(HttpStatusCode.NotFound);
++        }
++
++        var unrelatedHead = scene.Org.SiblingHead.Client;
++        Rows((await unrelatedHead.PostAsync(path)).Expect(HttpStatusCode.OK).Json!).Should().BeEmpty();
++        (await unrelatedHead.PostAsync($"{path}/{adminEmployee}", ifMatch: privileged[0].Account.ETag)).Expect(HttpStatusCode.NotFound);
++
++        var shown = Rows((await head.PostAsync(path)).Expect(HttpStatusCode.OK).Json!);
++        var unavailable = shown.Single(row => Id(row) == blockedEmployee);
++        Status(unavailable).Should().Be("Unavailable");
++        unavailable["body"].Should().BeNull();
++        var blockedTag = (await admin.GetUserAsync(blocked.Id)).ETag;
++        (await head.PostAsync($"{path}/{blockedEmployee}", ifMatch: blockedTag)).Expect(HttpStatusCode.Conflict);
++        (await admin.GetUserAsync(blocked.Id)).ETag.Should().Be(blockedTag);
++
++        using var anonymous = scene.Host.Anonymous();
++        foreach (var rater in privileged)
++        {
++            var ready = shown.Single(row => Id(row) == rater.Employee);
++            Status(ready).Should().Be("Ready", "the assigned rater must be able to register: {0}", rater.Role);
++            ready["recipient"]!.GetValue<string>().Should().Be(rater.Account.Email);
++            var oldToken = Draft(ready).Token;
++            var current = VersionETag.Format(ready["version"]!.GetValue<int>());
++            var replacePath = $"{path}/{rater.Employee}";
++            (await head.PostAsync(replacePath)).Expect(HttpStatusCode.PreconditionRequired);
++            var replacement = (await head.PostAsync(replacePath, ifMatch: current)).Expect(HttpStatusCode.OK);
++            (await head.PostAsync(replacePath, ifMatch: current)).Expect(HttpStatusCode.PreconditionFailed);
++            (await anonymous.PostAsync(AcceptInvitation, new { token = oldToken, password = Password })).Expect(HttpStatusCode.BadRequest);
++
++            var token = Draft(replacement.Json!).Token;
++            (await anonymous.PostAsync(AcceptInvitation, new { token, password = Password })).Expect(HttpStatusCode.NoContent);
++            (await anonymous.PostAsync(AcceptInvitation, new { token, password = Password })).Expect(HttpStatusCode.BadRequest);
++            using var registered = await scene.Host.LoginAsync(rater.Account.Email, Password);
++            var me = (await registered.GetAsync("/api/v1/auth/me")).Expect(HttpStatusCode.OK);
++            me.Id.Should().Be(rater.Account.Id);
++            me.Json!["roles"]!.AsArray().Select(role => role!.GetValue<string>()).Should().BeEquivalentTo(Scenarios.RolesOf(rater.Role));
++            var ratings = Rows((await registered.GetAsync("/api/v1/promotion/ratings/mine")).Expect(HttpStatusCode.OK).Json!);
++            ratings.Select(rating => rating["applicationId"]!.GetValue<Guid>()).Should().Contain(application.Id);
++        }
++
++        (await admin.GetUnitAsync(headedUnit.Id)).Json!["headEmployeeId"]!.GetValue<Guid>().Should().Be(headEmployee);
++    }
++
+     [Fact]
+     public async Task Ac1_Ac9_SmtpSendsOneCombinedMessageToTheNewRater_AndAnEvaluationOnlyMessageToExistingRaters()
+     {
+diff --git a/tests/Kalibr.Tests/PromotionResultsTests.cs b/tests/Kalibr.Tests/PromotionResultsTests.cs
+index ee2b882e..7d2d9385 100644
+--- a/tests/Kalibr.Tests/PromotionResultsTests.cs
++++ b/tests/Kalibr.Tests/PromotionResultsTests.cs
+@@ -15,7 +15,7 @@ public sealed class PromotionResultsTests(PromotionHost fixture, TestEnvironment
+     private const string Applications = "/api/v1/promotion/applications";
+ 
+     [Fact]
+-    public async Task Ac32_Ac70_Ac36_TheChairChangesADecisionUntilTheStageEnds_ThenTheUndecidedAreListedForTheHr_TheResultsAreMailed_AndTheUnmarkedFeedbackIsReported()
++    public async Task Ac32_Ac70_Ac36_Ac10_TheChairChangesADecisionUntilTheStageEnds_ThenTheUndecidedAreListedForTheHr_TheResultsAreMailed_AndTheUnmarkedFeedbackIsReported()
+     {
+         var scene = await fixture.NewSceneAsync();
+         var hr = scene.Org.Hr.User.Email;
+@@ -47,6 +47,12 @@ public sealed class PromotionResultsTests(PromotionHost fixture, TestEnvironment
+         (await scene.StatusNowAsync(rejectedCandidate, rejected.Id)).Should().Be("FormalRejected");
+         var decidedName = decided.Json!["candidateName"]!.GetValue<string>();
+         var undecidedName = undecided.Json!["candidateName"]!.GetValue<string>();
++        var filtered = (await scene.Org.Hr.Client.GetAsync(
++            $"/api/v1/promotion/waves/{scene.WaveId}/applications?status=NoDecision")).Expect(HttpStatusCode.OK);
++        var row = filtered.Json!["items"]!.AsArray().Should().ContainSingle().Subject!;
++        row["id"]!.GetValue<Guid>().Should().Be(undecided.Id);
++        row["candidateName"]!.GetValue<string>().Should().Be(undecidedName);
++        row["status"]!.GetValue<string>().Should().Be("NoDecision");
+         var unsettled = (await environment.Mail.WaitForContainingAsync(hr, "не принято решение")).Should().ContainSingle().Subject;
+         unsettled.Text.Should().Contain(undecidedName).And.NotContain(decidedName);
+         foreach (var published in new[] { decidedCandidate, undecidedCandidate })
+diff --git a/web/src/api/schema.d.ts b/web/src/api/schema.d.ts
+index 035e91de..625e5f9e 100644
+--- a/web/src/api/schema.d.ts
++++ b/web/src/api/schema.d.ts
+@@ -4164,7 +4164,7 @@ export interface components {
+             version?: null | number;
+         };
+         /** @enum {unknown} */
+-        RatingMessageStatus: "Ready" | "PendingPreparation" | "PreviouslyIssued" | "MissingConfirmedAddress" | "MissingAccount" | "RequiresAdministrator" | "Excluded" | "Unavailable";
++        RatingMessageStatus: "Ready" | "PendingPreparation" | "PreviouslyIssued" | "MissingConfirmedAddress" | "MissingAccount" | "Excluded" | "Unavailable";
+         RatingRequest: {
+             answers: components["schemas"]["RatingAnswerInput"][];
+         };
+diff --git a/web/src/app/PreparedMail.tsx b/web/src/app/PreparedMail.tsx
+index 08ed7939..2de4021b 100644
+--- a/web/src/app/PreparedMail.tsx
++++ b/web/src/app/PreparedMail.tsx
+@@ -28,10 +28,10 @@ function mailtoOf({ recipient, subject, body }: PreparedMessage) {
+ /** Displays the one text used for both clipboard and the draft in the user's mail client. */
+ export function PreparedMail({
+   mail,
+-  showInstructions = true,
++  inTable = false,
+ }: {
+   mail: PreparedMessage;
+-  showInstructions?: boolean;
++  inTable?: boolean;
+ }) {
+   const fieldId = useId();
+   const { message } = App.useApp();
+@@ -84,7 +84,7 @@ export function PreparedMail({
+           Ссылка действует до {DATE_TIME.format(expiresAt)}
+         </Typography.Text>
+       )}
+-      {showInstructions && (
++      {!inTable && (
+         <Alert
+           type="info"
+           showIcon
+@@ -92,8 +92,18 @@ export function PreparedMail({
+         />
+       )}
+       <Flex wrap gap="small">
+-        <Button onClick={() => void copy()}>Копировать текст</Button>
+-        <Button type="primary" href={mailtoOf(mail)}>
++        <Button
++          type={inTable ? "link" : "default"}
++          size={inTable ? "small" : undefined}
++          onClick={() => void copy()}
++        >
++          Копировать текст
++        </Button>
++        <Button
++          type={inTable ? "link" : "primary"}
++          size={inTable ? "small" : undefined}
++          href={mailtoOf(mail)}
++        >
+           Подготовить письмо
+         </Button>
+       </Flex>
+diff --git a/web/src/features/desk/ConnectUnitPage.test.tsx b/web/src/features/desk/ConnectUnitPage.test.tsx
+index ed083d8c..467761e8 100644
+--- a/web/src/features/desk/ConnectUnitPage.test.tsx
++++ b/web/src/features/desk/ConnectUnitPage.test.tsx
+@@ -4,13 +4,14 @@ import { createMemoryRouter, RouterProvider } from "react-router";
+ import { beforeEach, describe, expect, it } from "vitest";
+ import { queryClient } from "../../api/queryClient";
+ import { Providers } from "../../app/Providers";
+-import { deferred, fakeApi } from "../../test/fakeApi";
++import { deferred, fakeApi, problem } from "../../test/fakeApi";
+ import { LONG_FLOW_TIMEOUT } from "../../test/timeouts";
+ import { ConnectUnitPage } from "./ConnectUnitPage";
+ 
+ const SETUP_ROUTE = "GET /api/v1/career/org-units/u1/setup";
+ const CREATE_ROUTE = "POST /api/v1/users";
+ const RESEND_ROUTE = "POST /api/v1/users/acc-head/resend-invitation";
++const MAIL_SETTINGS = "GET /api/v1/mail-settings";
+ const CREATE_LABEL = "Создать и отправить приглашение";
+ const SENDING_TEXT =
+   "Пока идёт отправка письма, выбор подразделения и повторная отправка в других строках недоступны.";
+@@ -127,6 +128,7 @@ async function createdBody() {
+ 
+ beforeEach(() => {
+   queryClient.clear();
++  fakeApi.on(MAIL_SETTINGS, () => Response.json({ smtpEnabled: true }));
+ });
+ 
+ const ACCOUNT_ROWS = [
+@@ -241,3 +243,45 @@ describe("the unit page says why its choices are off while an invitation is bein
+     expect(screen.getByRole("combobox")).toBeEnabled();
+   });
+ });
++
++it("offers retry after a delivery settings error and confirms the manual invitation replacement (AC-3, AC-5, AC-8)", async () => {
++  serve({ ...BOTH_PRESENT, headAccount: INVITED_HEAD_ACCOUNT });
++  fakeApi.on(MAIL_SETTINGS, () => problem(503));
++  const body = "https://kalibr.test/accept-invitation#token=prepared";
++  fakeApi.on(RESEND_ROUTE, () =>
++    Response.json({
++      ...INVITED_HEAD_ACCOUNT,
++      preparedMail: {
++        recipient: INVITED_HEAD_ACCOUNT.email,
++        subject: "Приглашение",
++        body,
++      },
++    }),
++  );
++  const user = renderPage();
++
++  const unavailable = await screen.findByRole("button", {
++    name: /Выдача ссылки недоступна|Отправить приглашение повторно/,
++  });
++  await user.click(unavailable);
++  expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(0);
++  expect(unavailable).toBeDisabled();
++
++  fakeApi.on(MAIL_SETTINGS, () => Response.json({ smtpEnabled: false }));
++  await user.click(screen.getByRole("button", { name: "Повторить" }));
++  await user.click(
++    await screen.findByRole("button", { name: "Создать приглашение" }),
++  );
++  const confirm = within(await screen.findByRole("dialog"));
++  expect(
++    confirm.getByText(/прежняя ссылка.*перестанет работать/),
++  ).toBeInTheDocument();
++  expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(0);
++  await user.click(confirm.getByRole("button", { name: "Создать ссылку" }));
++
++  expect(await screen.findByLabelText("Текст сообщения")).toHaveValue(body);
++  expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(1);
++  expect(fakeApi.calls(RESEND_ROUTE)[0]?.headers.get("If-Match")).toBe(
++    `"${INVITED_HEAD_ACCOUNT.version}"`,
++  );
++});
+diff --git a/web/src/features/desk/ConnectUnitPage.tsx b/web/src/features/desk/ConnectUnitPage.tsx
+index 1cb9c899..dfc6d2b8 100644
+--- a/web/src/features/desk/ConnectUnitPage.tsx
++++ b/web/src/features/desk/ConnectUnitPage.tsx
+@@ -2,6 +2,7 @@ import { type UseQueryResult, useQuery } from "@tanstack/react-query";
+ import { Button, Card, Flex, Skeleton, Tag, Typography } from "antd";
+ import { type ReactNode, useState } from "react";
+ import { useNavigate, useParams } from "react-router";
++import { ErrorAlert } from "../../app/ErrorAlert";
+ import { OrgUnitSelect } from "../org-structure/OrgUnitSelect";
+ import { UnitHrModal } from "../org-structure/UnitHrModal";
+ import { UnitPositionsModal } from "../org-structure/UnitPositionsModal";
+@@ -203,13 +204,11 @@ function SetupRows({ unitId, data, resend }: SetupRowsProps) {
+     if (account.state === "Invited") {
+       return (
+         <Button
+-          disabled={resend.sendingAccountId !== null}
++          disabled={!resend.canSend || resend.sendingAccountId !== null}
+           loading={resend.sendingAccountId === id}
+           onClick={() => resend.send({ accountId: id, version })}
+         >
+-          {resend.isManual
+-            ? "Создать приглашение"
+-            : "Отправить приглашение повторно"}
++          {resend.resendLabel}
+         </Button>
+       );
+     }
+@@ -318,6 +317,15 @@ function SetupRows({ unitId, data, resend }: SetupRowsProps) {
+           text={missingText(data.rows)}
+         />
+       )}
++      {resend.mailSettings.error &&
++        (data.headAccount?.state === "Invited" ||
++          data.hr?.account?.state === "Invited") && (
++          <ErrorAlert
++            title="Не удалось загрузить параметры доставки"
++            error={resend.mailSettings.error}
++            onRetry={() => void resend.mailSettings.refetch()}
++          />
++        )}
+       <Card size="small" data-tour="connect-rows">
+         <Flex vertical>
+           {data.rows.map((row, index) => {
+diff --git a/web/src/features/desk/DeskGroups.tsx b/web/src/features/desk/DeskGroups.tsx
+index 5c0e7465..d88dc53c 100644
+--- a/web/src/features/desk/DeskGroups.tsx
++++ b/web/src/features/desk/DeskGroups.tsx
+@@ -450,17 +450,18 @@ function ActionsCell({
+           type="link"
+           size="small"
+           loading={isSendingThis}
+-          disabled={resend.sendingAccountId != null && !isSendingThis}
++          disabled={
++            !resend.canSend ||
++            (resend.sendingAccountId != null && !isSendingThis)
++          }
+           onClick={() => resend.send(invitation)}
+           style={{ paddingInline: 0 }}
+         >
+-          {resend.isManual
+-            ? isSendingThis
++          {isSendingThis
++            ? resend.isManual
+               ? "Подготовка…"
+-              : "Создать приглашение"
+-            : isSendingThis
+-              ? "Отправка…"
+-              : "Отправить приглашение повторно"}
++              : "Отправка…"
++            : resend.resendLabel}
+         </Button>
+       )}
+     </Flex>
+diff --git a/web/src/features/desk/DeskPage.test.tsx b/web/src/features/desk/DeskPage.test.tsx
+index 847c1438..004b79ba 100644
+--- a/web/src/features/desk/DeskPage.test.tsx
++++ b/web/src/features/desk/DeskPage.test.tsx
+@@ -84,6 +84,9 @@ function renderDesk() {
+ 
+ beforeEach(() => {
+   queryClient.clear();
++  fakeApi.on("GET /api/v1/mail-settings", () =>
++    Response.json({ smtpEnabled: true }),
++  );
+ });
+ 
+ describe("the desk page (AC-2…AC-9)", () => {
+@@ -537,6 +540,30 @@ describe("an invitation sent again from the desk (AC-39, AC-40)", () => {
+     ],
+   };
+ 
++  it("restores manual invitation preparation when delivery settings are retried (AC-3, AC-5)", async () => {
++    answerWith(DESK, ["GlobalAdmin"]);
++    fakeApi.on("GET /api/v1/mail-settings", () => problem(503));
++    const user = userEvent.setup();
++    renderDesk();
++
++    const unavailable = await screen.findByRole("button", {
++      name: "Выдача ссылки недоступна",
++    });
++    expect(unavailable).toBeDisabled();
++    await user.click(unavailable);
++    expect(
++      fakeApi.calls("POST /api/v1/users/account-1/resend-invitation"),
++    ).toHaveLength(0);
++
++    fakeApi.on("GET /api/v1/mail-settings", () =>
++      Response.json({ smtpEnabled: false }),
++    );
++    await user.click(screen.getByRole("button", { name: "Повторить" }));
++    expect(
++      await screen.findByRole("button", { name: "Создать приглашение" }),
++    ).toBeEnabled();
++  });
++
+   it("sends it with the account version the desk read, and reports that the letter went", async () => {
+     answerWith(DESK, ["GlobalAdmin"]);
+     fakeApi.on("POST /api/v1/users/account-1/resend-invitation", () =>
+diff --git a/web/src/features/desk/DeskPage.tsx b/web/src/features/desk/DeskPage.tsx
+index fc7068da..e404aa29 100644
+--- a/web/src/features/desk/DeskPage.tsx
++++ b/web/src/features/desk/DeskPage.tsx
+@@ -110,6 +110,14 @@ function ExpectedActions({
+   const referenceGroups = desk.groups.filter((group) => group.isReference);
+   return (
+     <>
++      {resend.mailSettings.error &&
++        actionGroups.some((group) => group.group === "Invitations") && (
++          <ErrorAlert
++            title="Не удалось загрузить параметры доставки"
++            error={resend.mailSettings.error}
++            onRetry={() => void resend.mailSettings.refetch()}
++          />
++        )}
+       {actionGroups.length > 0 ? (
+         actionGroups.map((group) => (
+           <ActionGroup key={group.group} group={group} resend={resend} />
+diff --git a/web/src/features/desk/useResendInvitation.ts b/web/src/features/desk/useResendInvitation.ts
+index efa6c444..e333c84c 100644
+--- a/web/src/features/desk/useResendInvitation.ts
++++ b/web/src/features/desk/useResendInvitation.ts
+@@ -21,6 +21,9 @@ export interface InvitationResend {
+   /** The account a send is running for; every other send waits until it ends. */
+   sendingAccountId: string | null;
+   isManual: boolean;
++  canSend: boolean;
++  resendLabel: string;
++  mailSettings: ReturnType<typeof useMailSettings>;
+   prepared: PreparedAccountMail | undefined;
+   closePrepared: () => void;
+ }
+@@ -33,8 +36,12 @@ export interface InvitationResend {
+  */
+ export function useResendInvitation(): InvitationResend {
+   const { message, modal } = App.useApp();
+-  const { data: settings } = useMailSettings();
+-  const isManual = settings?.smtpEnabled === false;
++  const mailSettings = useMailSettings();
++  const isManual = mailSettings.data?.smtpEnabled === false;
++  const canSend = mailSettings.isSuccess && !mailSettings.isFetching;
++  const unavailableLabel = mailSettings.isError
++    ? "Выдача ссылки недоступна"
++    : "Уточняем режим доставки…";
+   const [prepared, setPrepared] = useState<PreparedAccountMail>();
+   const queryClient = useQueryClient();
+   const resend = useMutation({
+@@ -77,7 +84,7 @@ export function useResendInvitation(): InvitationResend {
+ 
+   return {
+     send: (invitation) => {
+-      if (resend.isPending || prepared) return;
++      if (!canSend || resend.isPending || prepared) return;
+       if (!isManual) {
+         resend.mutate(invitation);
+         return;
+@@ -95,6 +102,13 @@ export function useResendInvitation(): InvitationResend {
+       ? (resend.variables?.accountId ?? null)
+       : null,
+     isManual,
++    canSend,
++    resendLabel: !canSend
++      ? unavailableLabel
++      : isManual
++        ? "Создать приглашение"
++        : "Отправить приглашение повторно",
++    mailSettings,
+     prepared,
+     closePrepared: () => setPrepared(undefined),
+   };
+diff --git a/web/src/features/promotion/RatingMessagesPage.tsx b/web/src/features/promotion/RatingMessagesPage.tsx
+index 085d3a7f..a666da94 100644
+--- a/web/src/features/promotion/RatingMessagesPage.tsx
++++ b/web/src/features/promotion/RatingMessagesPage.tsx
+@@ -34,7 +34,6 @@ const statusText = {
+   PreviouslyIssued: "Предыдущая ссылка ещё действует.",
+   MissingConfirmedAddress: "Подтвердите адрес сотрудника в списке оценивающих.",
+   MissingAccount: "Учётная запись не создана. Обратитесь к администратору.",
+-  RequiresAdministrator: "Приглашение может подготовить администратор.",
+   Excluded: "Сотрудник исключён из списка оценивающих.",
+   Unavailable: "Приглашение недоступно. Проверьте состояние учётной записи.",
+ } satisfies Record<Exclude<RatingMessage["status"], "Ready">, string>;
+@@ -221,7 +220,7 @@ function RaterMessages({ waveId }: { waveId: string }) {
+           return recipient && subject && body ? (
+             <PreparedMail
+               mail={{ recipient, subject, body, expiresAt }}
+-              showInstructions={false}
++              inTable
+             />
+           ) : (
+             <Typography.Text type="secondary">
+diff --git a/web/src/features/users/UserListPage.tsx b/web/src/features/users/UserListPage.tsx
+index 5955ccc1..8ccc0ed6 100644
+--- a/web/src/features/users/UserListPage.tsx
++++ b/web/src/features/users/UserListPage.tsx
+@@ -60,8 +60,15 @@ type UserDialog = { kind: "create" } | { kind: "edit"; userId: string };
+ export function UserListPage() {
+   const { token } = antdTheme.useToken();
+   const confirmBlockChange = useBlockUser();
+-  const { sendMail, isSending, isManual, prepared, closePrepared } =
+-    useSendUserMail();
++  const {
++    sendMail,
++    isSending,
++    isManual,
++    canSend,
++    mailSettings,
++    prepared,
++    closePrepared,
++  } = useSendUserMail();
+   const [dialog, setDialog] = useState<UserDialog | null>(null);
+   const [params, setParams] = useState<UserListParams>({
+     page: 1,
+@@ -69,6 +76,9 @@ export function UserListPage() {
+   });
+   const { data, error, isFetching, refetch } = useQuery(userListQuery(params));
+   const closeDialog = () => setDialog(null);
++  const unavailableMailLabel = mailSettings.isError
++    ? "Выдача ссылки недоступна"
++    : "Уточняем режим доставки…";
+ 
+   const columns: TableColumnsType<UserResponse> = [
+     { title: "E-mail", dataIndex: "email" },
+@@ -109,14 +119,16 @@ export function UserListPage() {
+                     {
+                       key: "sendMail",
+                       icon: user.isInvited ? <MailOutlined /> : <KeyOutlined />,
+-                      label: user.isInvited
+-                        ? isManual
+-                          ? "Создать приглашение"
+-                          : "Отправить приглашение повторно"
+-                        : isManual
+-                          ? "Создать ссылку для сброса пароля"
+-                          : "Отправить ссылку для сброса пароля",
+-                      disabled: isSending,
++                      label: !canSend
++                        ? unavailableMailLabel
++                        : user.isInvited
++                          ? isManual
++                            ? "Создать приглашение"
++                            : "Отправить приглашение повторно"
++                          : isManual
++                            ? "Создать ссылку для сброса пароля"
++                            : "Отправить ссылку для сброса пароля",
++                      disabled: !canSend || isSending,
+                       onClick: () => sendMail(user),
+                     },
+                   ]),
+@@ -213,6 +225,13 @@ export function UserListPage() {
+           onRetry={() => void refetch()}
+         />
+       )}
++      {mailSettings.error && (
++        <ErrorAlert
++          title="Не удалось загрузить параметры доставки"
++          error={mailSettings.error}
++          onRetry={() => void mailSettings.refetch()}
++        />
++      )}
+       <Table<UserResponse>
+         data-tour="users-table"
+         rowKey="id"
+diff --git a/web/src/features/users/useSendUserMail.ts b/web/src/features/users/useSendUserMail.ts
+index 7b358614..73515c30 100644
+--- a/web/src/features/users/useSendUserMail.ts
++++ b/web/src/features/users/useSendUserMail.ts
+@@ -41,8 +41,9 @@ const SENDING_KEY = "send-user-mail";
+ export function useSendUserMail() {
+   const { message, modal } = App.useApp();
+   const reportMail = useMailReport();
+-  const { data: settings } = useMailSettings();
+-  const isManual = settings?.smtpEnabled === false;
++  const mailSettings = useMailSettings();
++  const isManual = mailSettings.data?.smtpEnabled === false;
++  const canSend = mailSettings.isSuccess && !mailSettings.isFetching;
+   const [prepared, setPrepared] = useState<{
+     mail: PreparedAccountMail;
+     kind: "invitation" | "reset";
+@@ -93,7 +94,7 @@ export function useSendUserMail() {
+ 
+   return {
+     sendMail: (user: UserResponse) => {
+-      if (send.isPending || prepared) return;
++      if (!canSend || send.isPending || prepared) return;
+       if (!isManual) {
+         send.mutate(user);
+         return;
+@@ -111,6 +112,8 @@ export function useSendUserMail() {
+     },
+     isSending: send.isPending,
+     isManual,
++    canSend,
++    mailSettings,
+     prepared,
+     closePrepared: () => setPrepared(undefined),
+   };
+diff --git a/web/src/features/users/userMail.test.tsx b/web/src/features/users/userMail.test.tsx
+index f78c789e..a6010e81 100644
+--- a/web/src/features/users/userMail.test.tsx
++++ b/web/src/features/users/userMail.test.tsx
+@@ -1,4 +1,4 @@
+-import { render, screen, waitFor, within } from "@testing-library/react";
++import { act, render, screen, waitFor, within } from "@testing-library/react";
+ import userEvent from "@testing-library/user-event";
+ import { beforeEach, describe, expect, it } from "vitest";
+ import { queryClient } from "../../api/queryClient";
+@@ -37,6 +37,7 @@ const RESEND = /Отправить приглашение повторно/;
+ const RESET_LINK = /Отправить ссылку для сброса пароля/;
+ const OLD_RESET = /Сбросить пароль/;
+ const MAIL_NOT_SENT = /Почтовый сервер не принял письмо/;
++const MAIL_SETTINGS = "GET /api/v1/mail-settings";
+ 
+ function serveUsers() {
+   fakeApi.on("GET /api/v1/users", () =>
+@@ -86,6 +87,7 @@ function isClosing(text: string) {
+ 
+ beforeEach(() => {
+   queryClient.clear();
++  fakeApi.on(MAIL_SETTINGS, () => Response.json({ smtpEnabled: true }));
+ });
+ 
+ describe("account states (AC-6, AC-11)", () => {
+@@ -193,6 +195,64 @@ describe("row menu (AC-6, AC-9, AC-11)", () => {
+     },
+   );
+ 
++  it.each([
++    ["resend-invitation", INVITED, "Создать приглашение", "accept-invitation"],
++    [
++      "send-password-reset",
++      ACTIVE,
++      "Создать ссылку для сброса пароля",
++      "reset-password",
++    ],
++  ] as const)(
++    "%s waits for the delivery mode and confirms a manual replacement (AC-3, AC-5, AC-8)",
++    async (action, row, label, destination) => {
++      const settings = deferred<Response>();
++      const route = `POST /api/v1/users/${row.id}/${action}`;
++      const subject = "Новая ссылка";
++      const body = `https://kalibr.test/${destination}#token=prepared`;
++      fakeApi.on(MAIL_SETTINGS, () => settings.promise);
++      fakeApi.on(route, () =>
++        Response.json({
++          ...row,
++          preparedMail: { recipient: row.email, subject, body },
++        }),
++      );
++      await openUsers();
++      const user = userEvent.setup();
++
++      await openMenuOf(user, row);
++      const pending = await screen.findByText(
++        /Уточняем режим доставки|Отправить приглашение повторно|Отправить ссылку для сброса пароля/,
++      );
++      await user.click(pending);
++      expect(fakeApi.calls(route)).toHaveLength(0);
++
++      await act(async () =>
++        settings.resolve(Response.json({ smtpEnabled: false })),
++      );
++      const manualAction = await screen.findByText(label, { exact: true });
++      await user.click(manualAction);
++      const confirm = within(await screen.findByRole("dialog"));
++      expect(
++        confirm.getByText(/прежняя ссылка.*перестанет работать/),
++      ).toBeInTheDocument();
++      expect(fakeApi.calls(route)).toHaveLength(0);
++      await user.click(confirm.getByRole("button", { name: "Создать ссылку" }));
++
++      expect(await screen.findByLabelText("Текст сообщения")).toHaveValue(body);
++      expect(
++        screen.getByRole("link", { name: "Подготовить письмо" }),
++      ).toHaveAttribute(
++        "href",
++        `mailto:${row.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`,
++      );
++      expect(fakeApi.calls(route)).toHaveLength(1);
++      expect(fakeApi.calls(route)[0]?.headers.get("If-Match")).toBe(
++        `"${row.version}"`,
++      );
++    },
++  );
++
+   it("shows progress and issues one request only while a send is pending, then removes the progress", async () => {
+     const answer = deferred<Response>();
+     fakeApi.on(
