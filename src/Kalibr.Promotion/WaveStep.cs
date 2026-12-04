@@ -71,7 +71,7 @@ internal sealed class WaveStep(
             await context.SaveChangesAsync(cancellationToken);
             if (!smtpEnabled && next is { Kind: DueKind.EndStage, Stage: PromotionStage.FormalCheck })
             {
-                await ratingRecipients.ProvisionAsync(waveId, smtpEnabled: false, cancellationToken);
+                await ratingRecipients.ProvisionAsync(locked, cancellationToken);
             }
 
             await transaction.CommitAsync(cancellationToken);

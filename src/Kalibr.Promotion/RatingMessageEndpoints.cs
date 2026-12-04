@@ -17,8 +17,6 @@ internal static class RatingMessageEndpoints
     private const string Route = "/api/v1/promotion/waves/{waveId:guid}/head/rater-messages";
     private const string UnavailableMessage = "Приглашения доступны на этапе «Круговая оценка», когда система закончила формальную проверку";
     private const string ReplaceUnavailableMessage = "Приглашение этого сотрудника уже нельзя перевыпустить. Обновите список";
-    private const string RegistrationSubject = "Регистрация и круговая оценка в системе «Калибр»";
-    private const string RatingSubject = "Круговая оценка в системе «Калибр»";
 
     public static void Map(IEndpointRouteBuilder endpoints)
     {
@@ -149,7 +147,7 @@ internal static class RatingMessageEndpoints
         var row = new RatingMessageResponse(rater.Employee.Id, rater.Employee.FullName, rater.Candidates, status);
         if (account is { IsActive: true } && status == RatingMessageStatus.Ready)
         {
-            return row with { Recipient = account.Email, Subject = RatingSubject, Body = Body(wave, rater.Candidates, app, invitation: null) };
+            return row with { Recipient = account.Email, Subject = PromotionMail.RatingSubject, Body = Body(wave, rater.Candidates, app, invitation: null) };
         }
 
         if (account is null || status != RatingMessageStatus.Unavailable || !rater.Employee.IsActive || account.IsBlocked)
@@ -167,7 +165,7 @@ internal static class RatingMessageEndpoints
             },
             { Mail: { } invitation } => row with
             {
-                Status = RatingMessageStatus.Ready, Recipient = invitation.Recipient, Subject = RegistrationSubject,
+                Status = RatingMessageStatus.Ready, Recipient = invitation.Recipient, Subject = PromotionMail.RatingRegistrationSubject,
                 Body = Body(wave, rater.Candidates, app, invitation.Link), ExpiresAt = prepared.ExpiresAt, Version = prepared.Version,
             },
         };

@@ -90,7 +90,8 @@ internal sealed class UserDirectory(
         return await context.Set<AppUser>().AnyAsync(user => user.NormalizedEmail == normalized, cancellationToken) ? EmailTakenMessage : null;
     }
 
-    public async Task<EmployeeInvitation> InviteEmployeeAsync(Guid employeeId, string email, CancellationToken cancellationToken = default)
+    public async Task<EmployeeInvitation> InviteEmployeeAsync(
+        Guid employeeId, string email, CancellationToken cancellationToken = default, (string Subject, string Body)? followUp = null)
     {
         await using var transaction = await employees.BeginExclusiveAsync(cancellationToken);
         if (await EmployeeAccountAsync(employeeId, email, cancellationToken) is not { } user)
@@ -109,7 +110,8 @@ internal sealed class UserDirectory(
             return EmployeeInvitation.PendingPreparation;
         }
 
-        return await mail.SendInvitationAsync(user, token, isRepeat: false, cancellationToken) ? EmployeeInvitation.Sent : EmployeeInvitation.NotSent;
+        return await mail.SendInvitationAsync(user, token, isRepeat: false, cancellationToken, followUp)
+            ? EmployeeInvitation.Sent : EmployeeInvitation.NotSent;
     }
 
     public async Task<bool> CreatePendingEmployeeAsync(Guid employeeId, string email, CancellationToken cancellationToken = default)

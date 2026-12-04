@@ -38,6 +38,8 @@ internal sealed class PromotionMail(
     private const string NoDecisionKind = "PromotionNoDecision";
     private const string FeedbackMissingKind = "PromotionFeedbackMissing";
     private const string Subject = "Карьерные переходы в системе «Калибр»";
+    public const string RatingRegistrationSubject = "Регистрация и круговая оценка в системе «Калибр»";
+    public const string RatingSubject = "Круговая оценка в системе «Калибр»";
     private const string DateFormat = "dd.MM.yyyy";
     private const string SignInLine = "Если вы ещё не вошли в систему, сначала откроется страница входа, а после входа —";
     private const string AutomaticLine = "Это автоматическое письмо, отвечать на него не нужно.";
@@ -130,24 +132,29 @@ internal sealed class PromotionMail(
     }
 
     /// <summary>
-    /// Invites the raters of the admitted applications who have no account, at the address a head or the responsible HR confirmed, and then sends each
-    /// rater who has an account one letter naming every candidate they are to rate. A rater with no account and no confirmed address gets nothing.
+    /// Sends one invitation naming every assigned candidate. For a newly created account it includes the first registration link. For a pending
+    /// account the rater keeps the registration link from their previous invitation.
     /// </summary>
     private async Task InviteAndAskRatersAsync(PromotionWave wave, CancellationToken cancellationToken)
     {
-        await ratingRecipients.ProvisionAsync(wave.Id, smtpEnabled: true, cancellationToken);
+        var ratingsLink = Link("promotion/ratings");
+        var created = await ratingRecipients.ProvisionAsync(wave, cancellationToken, smtpRatingLink: ratingsLink);
         var raters = await ratingRecipients.ReadAsync(wave.Id, [], cancellationToken);
-        foreach (var rater in raters.Where(rater => rater.Account is not null))
+        foreach (var rater in raters.Where(rater => rater.Account is not null && !created.Contains(rater.Employee.Id)))
         {
+            var account = rater.Account!;
+            var invitation = RatingInvitationText(wave, rater.Candidates);
+            if (!account.IsRegistered)
+            {
+                invitation += "\n\nЕсли вы ещё не завершили регистрацию, задайте пароль по ссылке из предыдущего приглашения. Если письма нет или ссылка не открывается, попросите администратора отправить приглашение повторно.";
+            }
+
             Enqueue(
-                [rater.Account!.Id],
+                [account.Id],
                 RatingStartedKind,
-                Letter(
-                    RatingInvitationText(wave, rater.Candidates),
-                    "Открыть список кандидатов:",
-                    Link("promotion/ratings"),
-                    "список кандидатов"),
-                toInvited: true);
+                Letter(invitation, "Открыть список кандидатов:", ratingsLink, "список кандидатов"),
+                toInvited: !account.IsRegistered,
+                subject: account.IsRegistered ? RatingSubject : RatingRegistrationSubject);
         }
     }
 
@@ -370,12 +377,12 @@ internal sealed class PromotionMail(
 
     private string Link(string route) => $"{app.Value.PublicBaseUrl.AbsoluteUri.TrimEnd('/')}/{route}";
 
-    private void Enqueue(IEnumerable<Guid> recipientIds, string kind, string body, bool toInvited = false)
+    private void Enqueue(IEnumerable<Guid> recipientIds, string kind, string body, bool toInvited = false, string subject = Subject)
     {
         var recipients = recipientIds.Distinct().ToList();
         if (recipients.Count > 0)
         {
-            queue.Enqueue(new PromotionMailQueue.Letter(recipients, kind, Subject, body, actor.UserId?.ToString(), actor.Role, actor.RequestId, toInvited));
+            queue.Enqueue(new PromotionMailQueue.Letter(recipients, kind, subject, body, actor.UserId?.ToString(), actor.Role, actor.RequestId, toInvited));
         }
     }
 

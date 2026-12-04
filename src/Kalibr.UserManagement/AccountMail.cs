@@ -40,8 +40,10 @@ internal sealed class AccountMail(MailSender sender, IOptions<AppOptions> app, I
     /// <param name="token">The token of the link just issued to it.</param>
     /// <param name="isRepeat">Whether the invitation replaces an earlier one.</param>
     /// <param name="cancellationToken">Cancels the send.</param>
+    /// <param name="followUp">An optional subject and text to append after the registration instructions.</param>
     /// <returns><see langword="true"/> when the mail server accepted the message.</returns>
-    public async Task<bool> SendInvitationAsync(AppUser user, string token, bool isRepeat, CancellationToken cancellationToken)
+    public async Task<bool> SendInvitationAsync(
+        AppUser user, string token, bool isRepeat, CancellationToken cancellationToken, (string Subject, string Body)? followUp = null)
     {
         if (!sender.IsEnabled)
         {
@@ -49,7 +51,9 @@ internal sealed class AccountMail(MailSender sender, IOptions<AppOptions> app, I
         }
 
         var mail = Invitation(user, token, manual: false);
-        var sent = await sender.SendAsync(mail.Recipient, mail.Subject, mail.Body, cancellationToken);
+        var sent = followUp is { } message
+            ? await sender.SendAsync(mail.Recipient, message.Subject, $"{mail.Body}\n\n{message.Body}", cancellationToken)
+            : await sender.SendAsync(mail.Recipient, mail.Subject, mail.Body, cancellationToken);
         var entry = sent
             ? new AuditEntry(InvitationSentAction, nameof(AppUser), user.Id.ToString(), Reason: isRepeat ? RepeatReason : InitialReason)
             : new AuditEntry(SendFailedAction, nameof(AppUser), user.Id.ToString(), Reason: InvitationKind);

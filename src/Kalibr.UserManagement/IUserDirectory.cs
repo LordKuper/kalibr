@@ -59,8 +59,10 @@ public interface IUserDirectory
     /// <param name="employeeId">The employee.</param>
     /// <param name="email">The address of the new account.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
+    /// <param name="followUp">An optional subject and text to append after the registration instructions.</param>
     /// <returns>What came of it.</returns>
-    Task<EmployeeInvitation> InviteEmployeeAsync(Guid employeeId, string email, CancellationToken cancellationToken = default);
+    Task<EmployeeInvitation> InviteEmployeeAsync(
+        Guid employeeId, string email, CancellationToken cancellationToken = default, (string Subject, string Body)? followUp = null);
 
     /// <summary>
     /// Creates an employee account without a link in manual mode. The caller holds the exclusive employee tree lock and commits the transaction.

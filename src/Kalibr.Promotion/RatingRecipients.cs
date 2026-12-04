@@ -52,29 +52,48 @@ internal sealed class RatingRecipients(
     }
 
     /// <summary>
-    /// Creates missing accounts. In manual mode this shares the formal-check transaction and exclusive tree lock.
-    /// In SMTP mode each invitation owns its own transaction and is sent after that transaction commits.
+    /// Creates missing accounts and returns their employee IDs. Without an SMTP rating link this shares the formal-check transaction and
+    /// exclusive tree lock. In SMTP mode each invitation includes the rating assignment and is sent after its own transaction commits.
     /// </summary>
-    public async Task ProvisionAsync(Guid waveId, bool smtpEnabled, CancellationToken cancellationToken)
+    public async Task<HashSet<Guid>> ProvisionAsync(PromotionWave wave, CancellationToken cancellationToken, string? smtpRatingLink = null)
     {
-        var raters = await ReadAsync(waveId, [], cancellationToken);
+        var raters = await ReadAsync(wave.Id, [], cancellationToken);
+        var created = new HashSet<Guid>();
         foreach (var rater in raters.Where(rater => rater.Account is null).OrderBy(rater => rater.Employee.Id))
         {
+            var employeeId = rater.Employee.Id;
             if (rater.IsExcluded)
             {
-                logger.LogWarning("The rater {RaterId} of wave {WaveId} is on the exclusion list, so nobody invites them.", rater.Employee.Id, waveId);
+                logger.LogWarning("The rater {RaterId} of wave {WaveId} is on the exclusion list, so nobody invites them.", employeeId, wave.Id);
+                continue;
             }
-            else if (rater.ConfirmedEmail is not { } address)
+
+            if (rater.ConfirmedEmail is not { } address)
             {
-                logger.LogWarning("The rater {RaterId} of wave {WaveId} has no account and no confirmed address, so nobody invites them.", rater.Employee.Id, waveId);
+                logger.LogWarning("The rater {RaterId} of wave {WaveId} has no account and no confirmed address, so nobody invites them.", employeeId, wave.Id);
+                continue;
             }
-            else if (smtpEnabled
-                ? await users.InviteEmployeeAsync(rater.Employee.Id, address, cancellationToken) == EmployeeInvitation.Refused
-                : !await users.CreatePendingEmployeeAsync(rater.Employee.Id, address, cancellationToken))
+
+            var provisioned = smtpRatingLink is null
+                ? await users.CreatePendingEmployeeAsync(employeeId, address, cancellationToken)
+                : await users.InviteEmployeeAsync(
+                    employeeId,
+                    address,
+                    cancellationToken,
+                    (PromotionMail.RatingRegistrationSubject,
+                        $"{PromotionMail.RatingInvitationText(wave, rater.Candidates)}\n\nПосле регистрации откройте список кандидатов:\n{smtpRatingLink}"))
+                    != EmployeeInvitation.Refused;
+            if (provisioned)
             {
-                logger.LogWarning("The rater {RaterId} of wave {WaveId} was not invited at the confirmed address.", rater.Employee.Id, waveId);
+                created.Add(employeeId);
+            }
+            else
+            {
+                logger.LogWarning("The rater {RaterId} of wave {WaveId} was not invited at the confirmed address.", employeeId, wave.Id);
             }
         }
+
+        return created;
     }
 }
 
