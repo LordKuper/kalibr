@@ -63,7 +63,16 @@ public interface IUserDirectory
     Task<EmployeeInvitation> InviteEmployeeAsync(Guid employeeId, string email, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Prepares an invitation in manual mode for an unblocked, unregistered employee account without roles.
+    /// Creates an employee account without a link in manual mode. The caller holds the exclusive employee tree lock and commits the transaction.
+    /// </summary>
+    /// <param name="employeeId">The working employee to bind.</param>
+    /// <param name="email">The confirmed account address.</param>
+    /// <param name="cancellationToken">Cancels the lookups.</param>
+    /// <returns>Whether the account was created.</returns>
+    Task<bool> CreatePendingEmployeeAsync(Guid employeeId, string email, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Prepares an invitation in manual mode for an unblocked, unregistered employee account without administrative or unit leadership rights.
     /// The caller validates its actor and workflow permissions under its transaction and the employee tree lock, then takes account locks in ascending order through this method.
     /// Commit the mutation before disclosing the returned message. Responses carrying the message must never be cached.
     /// </summary>

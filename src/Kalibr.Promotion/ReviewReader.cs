@@ -102,9 +102,10 @@ internal sealed class ReviewReader(
     /// </summary>
     /// <param name="waveId">The wave.</param>
     /// <param name="unitId">The unit whose commission reviews the applications.</param>
+    /// <param name="showFeedback">Whether the reader may see the candidates' feedback acknowledgment.</param>
     /// <param name="cancellationToken">Cancels the lookups.</param>
     /// <returns>One row per application that reached the commission.</returns>
-    public async Task<IReadOnlyList<RankingItemResponse>> RankAsync(Guid waveId, Guid unitId, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<RankingItemResponse>> RankAsync(Guid waveId, Guid unitId, bool showFeedback, CancellationToken cancellationToken)
     {
         var statuses = PromotionApplication.ReviewedStatuses.ToArray();
         var reviewed = await context.Set<PromotionApplication>()
@@ -144,7 +145,9 @@ internal sealed class ReviewReader(
             row.IsFromFinals,
             row.Standing.Threshold,
             row.Standing.IsReady,
-            row.Application.Decision))];
+            row.Application.Decision,
+            showFeedback && row.Application.Status is ApplicationStatus.Decided or ApplicationStatus.NoDecision
+                ? row.Application.FeedbackReceivedAt.HasValue : null))];
     }
 
     private static ReviewReadinessChangeResponse ReadinessChangeOf(ReviewHistoryResponse previous, decimal rating) =>

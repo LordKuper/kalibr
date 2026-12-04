@@ -100,6 +100,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/promotion/commission-sessions/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListMyPromotionCommissionSessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/audit": {
         parameters: {
             query?: never;
@@ -2325,6 +2341,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/promotion/waves/{waveId}/head/rater-messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PreparePromotionRaterMessages"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/promotion/waves/{waveId}/head/rater-messages/{employeeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReplacePromotionRaterMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/promotion/applications/{id}/review": {
         parameters: {
             query?: never;
@@ -2744,6 +2792,19 @@ export interface components {
             /** Format: uuid */
             chairEmployeeId: null | string;
             members: components["schemas"]["CommissionMemberResponse"][];
+        };
+        CommissionSessionResponse: {
+            /** Format: uuid */
+            waveId: string;
+            /** Format: uuid */
+            unitId: string;
+            unitName: string;
+            session: components["schemas"]["SessionDatesResponse"];
+            canPrepareRaterMessages: boolean;
+            /** Format: int32 */
+            applicationsForReview: number;
+            /** Format: int32 */
+            feedbackMissing: number;
         };
         CommissionSummaryResponse: {
             /** Format: uuid */
@@ -3792,6 +3853,15 @@ export interface components {
             /** Format: int32 */
             pageSize: number;
         };
+        PageResponseOfCommissionSessionResponse: {
+            items: components["schemas"]["CommissionSessionResponse"][];
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+        };
         PageResponseOfCompetencyBlockResponse: {
             items: components["schemas"]["CompetencyBlockResponse"][];
             /** Format: int32 */
@@ -4025,6 +4095,7 @@ export interface components {
             threshold: null | number;
             isReady: boolean;
             decision: null | components["schemas"]["PromotionDecision"];
+            feedbackReceived?: null | boolean;
         };
         RaterCountsResponse: {
             /** Format: int32 */
@@ -4078,6 +4149,22 @@ export interface components {
             /** Format: int32 */
             score: null | number;
         };
+        RatingMessageResponse: {
+            /** Format: uuid */
+            employeeId: string;
+            employeeName: string;
+            candidates: string[];
+            status: components["schemas"]["RatingMessageStatus"];
+            recipient?: null | string;
+            subject?: null | string;
+            body?: null | string;
+            /** Format: date-time */
+            expiresAt?: null | string;
+            /** Format: int32 */
+            version?: null | number;
+        };
+        /** @enum {unknown} */
+        RatingMessageStatus: "Ready" | "PreviouslyIssued" | "MissingConfirmedAddress" | "MissingAccount" | "RequiresAdministrator" | "Excluded" | "Unavailable";
         RatingRequest: {
             answers: components["schemas"]["RatingAnswerInput"][];
         };
@@ -4652,6 +4739,47 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ListMyPromotionCommissionSessions: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResponseOfCommissionSessionResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -16353,6 +16481,131 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PreparePromotionRaterMessages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                waveId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RatingMessageResponse"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ReplacePromotionRaterMessage: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The strong entity tag of the version being modified, as returned in the ETag header of the resource. */
+                "If-Match": string;
+            };
+            path: {
+                waveId: string;
+                employeeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RatingMessageResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
                 headers: {
                     [name: string]: unknown;
                 };

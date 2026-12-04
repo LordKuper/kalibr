@@ -14,6 +14,7 @@ namespace Kalibr.Promotion;
 /// <param name="Threshold">The rating the target level requires, in percent; null when the version sets none.</param>
 /// <param name="IsReady">Whether the scores behind the rating make the candidate ready by the rules of the version.</param>
 /// <param name="Decision">The decision of the chair; null while there is none.</param>
+/// <param name="FeedbackReceived">Whether the candidate marked feedback as received, visible only to the head, chair and responsible HR from the feedback stage in manual mode.</param>
 internal sealed record RankingItemResponse(
     int Rank,
     Guid ApplicationId,
@@ -25,4 +26,5 @@ internal sealed record RankingItemResponse(
     bool IsRatingFromFinalScores,
     decimal? Threshold,
     bool IsReady,
-    PromotionDecision? Decision);
+    PromotionDecision? Decision,
+    bool? FeedbackReceived = null);

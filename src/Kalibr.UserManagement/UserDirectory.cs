@@ -92,17 +92,12 @@ internal sealed class UserDirectory(
 
     public async Task<EmployeeInvitation> InviteEmployeeAsync(Guid employeeId, string email, CancellationToken cancellationToken = default)
     {
-        var address = email.Trim();
-        var user = new AppUser { EmployeeId = employeeId };
         await using var transaction = await employees.BeginExclusiveAsync(cancellationToken);
-        if (await employees.ProblemAsync(employeeId, cancellationToken) is not null
-            || await context.IsBoundElsewhereAsync(employeeId, Guid.Empty, cancellationToken)
-            || await EmailProblemAsync(address, cancellationToken) is not null)
+        if (await EmployeeAccountAsync(employeeId, email, cancellationToken) is not { } user)
         {
             return EmployeeInvitation.Refused;
         }
 
-        user.SetEmail(address);
         var (result, token) = await NewAccount.CreateAsync(user, transaction, null, users, context, mail, links.Value, time, mail.IsEnabled, cancellationToken);
         if (!result.Succeeded)
         {
@@ -115,6 +110,33 @@ internal sealed class UserDirectory(
         }
 
         return await mail.SendInvitationAsync(user, token, isRepeat: false, cancellationToken) ? EmployeeInvitation.Sent : EmployeeInvitation.NotSent;
+    }
+
+    public async Task<bool> CreatePendingEmployeeAsync(Guid employeeId, string email, CancellationToken cancellationToken = default)
+    {
+        if (context.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("Creating a pending employee account requires the caller's transaction.");
+        }
+
+        return !mail.IsEnabled
+            && await EmployeeAccountAsync(employeeId, email, cancellationToken) is { } user
+            && (await users.CreateAsync(user)).Succeeded;
+    }
+
+    private async Task<AppUser?> EmployeeAccountAsync(Guid employeeId, string email, CancellationToken cancellationToken)
+    {
+        var address = email.Trim();
+        if (await employees.ProblemAsync(employeeId, cancellationToken) is not null
+            || await context.IsBoundElsewhereAsync(employeeId, Guid.Empty, cancellationToken)
+            || await EmailProblemAsync(address, cancellationToken) is not null)
+        {
+            return null;
+        }
+
+        var user = new AppUser { EmployeeId = employeeId };
+        user.SetEmail(address);
+        return user;
     }
 
     public async Task<EmployeeInvitationPreparation?> PrepareEmployeeInvitationAsync(
@@ -140,6 +162,7 @@ internal sealed class UserDirectory(
         await context.Entry(user).ReloadAsync(cancellationToken);
         if (user.EmployeeId != employeeId || !user.IsInvited || user.IsBlocked
             || (await users.RolesAsync(user)).Count != 0
+            || (await employees.FindOrgSnapshotAsync(cancellationToken)).Units.Values.Any(unit => unit.IsActive && unit.HeadEmployeeId == employeeId)
             || await employees.ProblemAsync(employeeId, cancellationToken) is not null)
         {
             return null;
