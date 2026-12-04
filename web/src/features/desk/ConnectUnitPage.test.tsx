@@ -1,10 +1,14 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createMemoryRouter, RouterProvider } from "react-router";
 import { beforeEach, describe, expect, it } from "vitest";
 import { queryClient } from "../../api/queryClient";
-import { Providers } from "../../app/Providers";
 import { deferred, fakeApi, problem } from "../../test/fakeApi";
+import {
+  findConfirmation,
+  finishClosing,
+  MAIL_LOSS,
+  renderGuardedRoutes,
+} from "../../test/guardedRoutes";
 import { LONG_FLOW_TIMEOUT } from "../../test/timeouts";
 import { ConnectUnitPage } from "./ConnectUnitPage";
 
@@ -90,22 +94,15 @@ function serve(rows: SetupRows = BOTH_PRESENT) {
   );
 }
 
-function renderPage() {
-  render(
-    <Providers>
-      <RouterProvider
-        router={createMemoryRouter(
-          [
-            {
-              path: "/desk/connect-unit/:unitId",
-              element: <ConnectUnitPage />,
-            },
-          ],
-          { initialEntries: ["/desk/connect-unit/u1"] },
-        )}
-      />
-    </Providers>,
+function renderUnitRoute() {
+  return renderGuardedRoutes(
+    [{ path: "/desk/connect-unit/:unitId", element: <ConnectUnitPage /> }],
+    ["/desk/connect-unit/u1"],
   );
+}
+
+function renderPage() {
+  renderUnitRoute();
   return userEvent.setup();
 }
 
@@ -302,4 +299,52 @@ it("offers retry after a delivery settings error and confirms the manual invitat
   expect(fakeApi.calls(RESEND_ROUTE)[0]?.headers.get("If-Match")).toBe(
     `"${INVITED_HEAD_ACCOUNT.version}"`,
   );
+});
+
+it("closes confirmation on unit change and guards a live invitation when changing units (AC-3, AC-5)", async () => {
+  serve({ ...BOTH_PRESENT, headAccount: INVITED_HEAD_ACCOUNT });
+  fakeApi.on("GET /api/v1/career/org-units/u2/setup", () =>
+    Response.json({
+      ...setupOf(BOTH_PRESENT),
+      unit: [{ id: "u2", name: "Соседняя команда" }],
+    }),
+  );
+  const body = "https://kalibr.test/accept-invitation#token=test-only";
+  fakeApi.on(RESEND_ROUTE, () =>
+    Response.json({
+      ...INVITED_HEAD_ACCOUNT,
+      preparedMail: {
+        recipient: INVITED_HEAD_ACCOUNT.email,
+        subject: "Приглашение",
+        body,
+        expiresAt: "2099-12-01T10:00:00Z",
+      },
+    }),
+  );
+  const { router } = renderUnitRoute();
+  const user = userEvent.setup();
+  const resend = () =>
+    screen.findByRole("button", { name: "Отправить приглашение повторно" });
+  await user.click(await resend());
+  const abandoned = await screen.findByRole("dialog");
+  await act(() => router.navigate("/desk/connect-unit/u2"));
+  expect(await screen.findByText("Соседняя команда")).toBeVisible();
+  await finishClosing(abandoned);
+  expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(0);
+
+  await act(() => router.navigate(-1));
+  await user.click(await resend());
+  await user.click(
+    within(await screen.findByRole("dialog")).getByRole("button", {
+      name: "Отправить",
+    }),
+  );
+  expect(await screen.findByLabelText("Текст сообщения")).toHaveValue(body);
+  await act(() => router.navigate("/desk/connect-unit/u2"));
+  await findConfirmation(MAIL_LOSS);
+  expect(screen.queryByText("Соседняя команда")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Уйти" }));
+  expect(await screen.findByText("Соседняя команда")).toBeVisible();
+  expect(screen.queryByLabelText("Текст сообщения")).toBeNull();
+  expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(1);
 });

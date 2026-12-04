@@ -43,13 +43,18 @@ async function dialogGone() {
 
 function Screen() {
   const [edits, setEdits] = useState<LeaveEdits>({ isUnsaved: false });
+  const [secondFormChanged, setSecondFormChanged] = useState(false);
   const { confirmLeave, leaveAfterSave } = useLeaveGuard(edits);
+  useLeaveGuard({ isUnsaved: secondFormChanged });
   const navigate = useNavigate();
   return (
     <div>
       <p>Экран с правками</p>
       <button type="button" onClick={() => setEdits({ isUnsaved: true })}>
         править
+      </button>
+      <button type="button" onClick={() => setSecondFormChanged(true)}>
+        править вторую форму
       </button>
       <button
         type="button"
@@ -206,6 +211,22 @@ describe("the guard against losing edits (AC-61)", () => {
     expect(router.state.location.pathname).toBe("/");
     await user.click(screen.getByRole("button", { name: "сохранено" }));
     expect(await screen.findByText("Другая страница")).toBeInTheDocument();
+  });
+
+  it("uses one warning for a second unsaved form after the first form saves (AC-61)", async () => {
+    const { user } = renderGuarded();
+    await user.click(
+      screen.getByRole("button", { name: "править вторую форму" }),
+    );
+    await user.click(screen.getByRole("button", { name: "сохранять" }));
+    await user.click(screen.getByRole("link", { name: "ссылка" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "сохранено" }));
+    await screen.findByRole("dialog", { name: DIALOG_TITLE });
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: LEAVE }));
+    expect(await screen.findByText("Другая страница")).toBeVisible();
   });
 
   it("lets a move that follows the caller's own save go without asking", async () => {

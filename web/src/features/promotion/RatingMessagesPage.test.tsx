@@ -1,14 +1,21 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { queryClient } from "../../api/queryClient";
+import { LeaveGuardProvider } from "../../app/leaveGuard";
 import { Providers } from "../../app/Providers";
-import { fakeApi, problem } from "../../test/fakeApi";
+import { deferred, fakeApi, problem } from "../../test/fakeApi";
+import {
+  browserWouldWarn,
+  findConfirmation,
+  finishClosing,
+  MAIL_LOSS,
+} from "../../test/guardedRoutes";
 import { currentUserQueryKey } from "../auth/useCurrentUser";
 import { CommissionSessions } from "./CommissionSessions";
-import type { RatingMessage } from "./promotionApi";
+import { PROMOTION_PAGE_SIZE, type RatingMessage } from "./promotionApi";
 import { RatingMessagesPage } from "./RatingMessagesPage";
 
 const WAVE = "wave-1";
@@ -41,21 +48,36 @@ const WITHOUT_TEXT: RatingMessage = {
 };
 
 function openPage(address = MESSAGE_PATH) {
-  return render(
+  const router = createMemoryRouter(
+    [
+      {
+        element: (
+          <LeaveGuardProvider>
+            <Outlet />
+          </LeaveGuardProvider>
+        ),
+        children: [
+          {
+            path: "/promotion/rating-messages/:waveId",
+            element: <RatingMessagesPage />,
+          },
+          { path: "/promotion", element: <CommissionSessions /> },
+        ],
+      },
+    ],
+    {
+      initialEntries:
+        address === MESSAGE_PATH ? ["/promotion", address] : [address],
+    },
+  );
+  render(
     <StrictMode>
       <Providers>
-        <MemoryRouter initialEntries={[address]}>
-          <Routes>
-            <Route
-              path="/promotion/rating-messages/:waveId"
-              element={<RatingMessagesPage />}
-            />
-            <Route path="/promotion" element={<CommissionSessions />} />
-          </Routes>
-        </MemoryRouter>
+        <RouterProvider router={router} />
       </Providers>
     </StrictMode>,
   );
+  return router;
 }
 
 beforeEach(() => {
@@ -159,6 +181,100 @@ describe("manual rating messages (sprint 009 AC-4, AC-5, AC-10)", () => {
       screen.getByRole("textbox", { name: "Текст сообщения" }),
     ).toHaveValue(READY.body);
   });
+
+  it("holds Back until the first preparation returns and protects uncopied messages across pages", async () => {
+    const later = {
+      ...READY,
+      employeeId: "last",
+      employeeName: "Другой оценивающий",
+      body: "https://kalibr.test/accept-invitation#token=another-test-only",
+    };
+    const filler = Array.from(
+      { length: PROMOTION_PAGE_SIZE - 1 },
+      (_, index): RatingMessage => ({
+        ...WITHOUT_TEXT,
+        employeeId: `excluded-${index}`,
+        employeeName: `Исключённый сотрудник ${index}`,
+        status: "Excluded",
+      }),
+    );
+    const response = deferred<Response>();
+    fakeApi.on(PREPARE, () => response.promise);
+    fakeApi.on(COMMISSIONS, () => Response.json({ items: [], total: 0 }));
+    const router = openPage();
+    const user = userEvent.setup();
+    await screen.findByRole("heading", { name: "Круговая оценка" });
+    await act(() => router.navigate(-1));
+    expect(
+      screen.getByRole("heading", { name: "Круговая оценка" }),
+    ).toBeVisible();
+    expect(screen.queryByRole("dialog", { name: MAIL_LOSS })).toBeNull();
+    expect(browserWouldWarn()).toBe(true);
+
+    await act(async () =>
+      response.resolve(Response.json([READY, ...filler, later])),
+    );
+    const warning = await findConfirmation(MAIL_LOSS);
+    await user.click(within(warning).getByRole("button", { name: "Остаться" }));
+    await finishClosing(warning);
+    expect(screen.getByLabelText("Текст сообщения")).toHaveValue(READY.body);
+    expect(screen.queryByText(later.employeeName)).toBeNull();
+    const copy = vi.spyOn(navigator.clipboard, "writeText");
+    await user.click(screen.getByRole("button", { name: "Копировать текст" }));
+    expect(copy).toHaveBeenLastCalledWith(READY.body);
+    expect(browserWouldWarn()).toBe(true);
+
+    await user.click(screen.getByTitle("2"));
+    expect(await screen.findByText(later.employeeName)).toBeVisible();
+    const mailto = screen.getByRole("link", { name: "Подготовить письмо" });
+    mailto.addEventListener("click", (event) => event.preventDefault(), {
+      once: true,
+    });
+    await user.click(mailto);
+    expect(browserWouldWarn()).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Копировать текст" }));
+    expect(copy).toHaveBeenLastCalledWith(later.body);
+    expect(browserWouldWarn()).toBe(false);
+    await act(() => router.navigate(-1));
+    expect(screen.queryByRole("dialog", { name: MAIL_LOSS })).toBeNull();
+    expect(
+      screen.queryByRole("heading", { name: "Круговая оценка" }),
+    ).toBeNull();
+    expect(fakeApi.calls(PREPARE)).toHaveLength(1);
+    copy.mockRestore();
+  });
+
+  it.each(["registered", "expired"] as const)(
+    "allows leaving a %s message without a temporary link that still works",
+    async (kind) => {
+      const expired = kind === "expired";
+      const row = {
+        ...READY,
+        body: expired
+          ? READY.body
+          : "Оцените кандидатов: https://kalibr.test/promotion",
+        expiresAt: expired ? "2000-01-01T10:00:00Z" : null,
+      };
+      fakeApi.on(PREPARE, () => Response.json([row]));
+      fakeApi.on(COMMISSIONS, () => Response.json({ items: [], total: 0 }));
+      const router = openPage();
+      expect(await screen.findByText(READY.employeeName)).toBeVisible();
+      if (expired) {
+        expect(
+          screen.queryByRole("button", { name: "Копировать текст" }),
+        ).toBeNull();
+      } else {
+        expect(screen.getByLabelText("Текст сообщения")).toHaveValue(row.body);
+      }
+      expect(browserWouldWarn()).toBe(false);
+
+      await act(() => router.navigate(-1));
+      expect(screen.queryByRole("dialog", { name: MAIL_LOSS })).toBeNull();
+      expect(
+        screen.queryByRole("heading", { name: "Круговая оценка" }),
+      ).toBeNull();
+    },
+  );
 
   it("exposes draft, review and missing-feedback actions through commission discovery", async () => {
     fakeApi.on(COMMISSIONS, () =>

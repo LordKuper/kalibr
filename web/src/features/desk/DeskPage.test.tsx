@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -6,11 +7,18 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { App } from "antd";
+import { MemoryRouter, Outlet } from "react-router";
 import { beforeEach, describe, expect, it } from "vitest";
 import { queryClient } from "../../api/queryClient";
 import { Providers } from "../../app/Providers";
 import { deferred, fakeApi, problem } from "../../test/fakeApi";
+import {
+  findConfirmation,
+  finishClosing,
+  finishOpening,
+  renderGuardedRoutes,
+} from "../../test/guardedRoutes";
 import { DeskPage } from "./DeskPage";
 import type { Desk, DeskGroup, DeskItem, DeskKind } from "./deskApi";
 
@@ -87,6 +95,23 @@ function renderDesk() {
         <DeskPage />
       </MemoryRouter>
     </Providers>,
+  );
+}
+
+function WithIndependentDialog() {
+  const { modal } = App.useApp();
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() =>
+          modal.info({ title: "Независимый диалог", okText: "Понятно" })
+        }
+      >
+        Открыть независимый диалог
+      </button>
+      <Outlet />
+    </>
   );
 }
 
@@ -633,7 +658,18 @@ describe("an invitation sent again from the desk (AC-39, AC-40)", () => {
       }),
     );
     const user = userEvent.setup();
-    renderDesk();
+    const { router } = renderGuardedRoutes(
+      [
+        {
+          element: <WithIndependentDialog />,
+          children: [
+            { path: "/", element: <h1>Предыдущая страница</h1> },
+            { path: "/desk", element: <DeskPage /> },
+          ],
+        },
+      ],
+      ["/", "/desk"],
+    );
 
     await openResend(user);
     expect(fakeApi.calls(MAIL_SETTINGS)).toHaveLength(0);
@@ -651,6 +687,25 @@ describe("an invitation sent again from the desk (AC-39, AC-40)", () => {
     });
     expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(0);
 
+    await openResend(user);
+    const abandoned = await screen.findByRole("dialog");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Открыть независимый диалог" }),
+    );
+    const independent = await findConfirmation("Независимый диалог");
+    await act(() => router.navigate(-1));
+    expect(
+      screen.getByRole("heading", { name: "Предыдущая страница" }),
+    ).toBeVisible();
+    await finishClosing(abandoned);
+    await finishOpening(independent);
+    expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(0);
+    await user.click(
+      within(independent).getByRole("button", { name: "Понятно" }),
+    );
+    await finishClosing(independent);
+
+    await act(() => router.navigate(1));
     await openResend(user);
     expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(0);
     await confirmResend(user);
