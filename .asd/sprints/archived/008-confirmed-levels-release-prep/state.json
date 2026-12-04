@@ -1,7 +1,7 @@
 {
   "sprint_id": "008-confirmed-levels-release-prep",
   "branch": "sprint/008-confirmed-levels-release-prep",
-  "phase": "pr",
+  "phase": "done",
   "workflow": "lite",
   "documents": {
     "audit": true,
@@ -14,6 +14,12 @@
   "cleanup": true,
   "user_gates": "adaptive",
   "gate_decisions": [
+    {
+      "gate": "sprint-closure",
+      "decision_actor": "orchestrator",
+      "reason": "PR #14 merged",
+      "evidence": "67267f79901f2d8743f7ada156a6be334a20e5a0"
+    },
     {
       "gate": "workflow choice",
       "decision_actor": "user",
@@ -168,13 +174,14 @@
     }
   },
   "created_at": "2026-11-05T15:12:22.117Z",
-  "updated_at": "2026-11-06T08:36:23.066Z",
+  "updated_at": "2026-12-04T11:00:37.000Z",
   "review_fixes_pending": null,
   "test_defects_pending": null,
   "pr": {
     "number": 14,
     "url": "https://github.com/LordKuper/kalibr/pull/14",
-    "state": "open"
+    "state": "merged",
+    "merge_commit": "67267f79901f2d8743f7ada156a6be334a20e5a0"
   },
-  "archived_at": null
+  "archived_at": "2026-12-04T11:00:37.000Z"
 }
