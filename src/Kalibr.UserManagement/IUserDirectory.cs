@@ -74,9 +74,9 @@ public interface IUserDirectory
     Task<bool> CreatePendingEmployeeAsync(Guid employeeId, string email, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Prepares an invitation in manual mode for an unblocked, unregistered employee account without administrative roles.
-    /// Under its transaction and the employee tree lock, the caller verifies its actor and workflow permissions and that
-    /// the employee is working and heads no active unit. This method checks the account and retains its row lock until the transaction ends.
+    /// Prepares an invitation in manual mode for an unblocked, unregistered account of an assigned rater.
+    /// Under its transaction and the employee tree lock, the caller verifies the rating stage, its current headship and the
+    /// working employee's assignment to a candidate in its scope. This method checks the account and retains its row lock until the transaction ends.
     /// The caller invokes this method in ascending account ID order.
     /// Commit the mutation before disclosing the returned message. Responses carrying the message must never be cached.
     /// </summary>

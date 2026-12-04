@@ -161,7 +161,7 @@ internal sealed class UserDirectory(
         }
 
         await context.Entry(user).ReloadAsync(cancellationToken);
-        if (user.EmployeeId != employeeId || !user.IsInvited || user.IsBlocked || (await users.RolesAsync(user)).Count != 0)
+        if (user.EmployeeId != employeeId || !user.IsInvited || user.IsBlocked)
         {
             return null;
         }

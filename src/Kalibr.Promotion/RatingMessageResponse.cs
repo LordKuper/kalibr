@@ -10,7 +10,6 @@ internal enum RatingMessageStatus
     PreviouslyIssued,
     MissingConfirmedAddress,
     MissingAccount,
-    RequiresAdministrator,
     Excluded,
     Unavailable,
 }

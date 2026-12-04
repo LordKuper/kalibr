@@ -23048,7 +23048,6 @@
           "PreviouslyIssued",
           "MissingConfirmedAddress",
           "MissingAccount",
-          "RequiresAdministrator",
           "Excluded",
           "Unavailable"
         ]

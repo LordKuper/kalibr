@@ -4164,7 +4164,7 @@ export interface components {
             version?: null | number;
         };
         /** @enum {unknown} */
-        RatingMessageStatus: "Ready" | "PendingPreparation" | "PreviouslyIssued" | "MissingConfirmedAddress" | "MissingAccount" | "RequiresAdministrator" | "Excluded" | "Unavailable";
+        RatingMessageStatus: "Ready" | "PendingPreparation" | "PreviouslyIssued" | "MissingConfirmedAddress" | "MissingAccount" | "Excluded" | "Unavailable";
         RatingRequest: {
             answers: components["schemas"]["RatingAnswerInput"][];
         };

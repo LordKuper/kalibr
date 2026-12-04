@@ -179,7 +179,6 @@ internal static class RatingMessageEndpoints
             { IsExcluded: true } => RatingMessageStatus.Excluded,
             { Account: null, ConfirmedEmail: null } => RatingMessageStatus.MissingConfirmedAddress,
             { Account: null } => RatingMessageStatus.MissingAccount,
-            { IsUnitHead: true } or { Account: { IsGlobalAdmin: true } or { IsHr: true } } => RatingMessageStatus.RequiresAdministrator,
             _ => RatingMessageStatus.PendingPreparation,
         };
         var row = new RatingMessageResponse(rater.Employee.Id, rater.Employee.FullName, rater.Candidates, status);

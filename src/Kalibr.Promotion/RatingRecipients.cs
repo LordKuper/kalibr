@@ -33,8 +33,6 @@ internal sealed class RatingRecipients(
         var people = await employees.FindManyAsync([.. pairs.Select(pair => pair.CandidateId).Concat(raterIds).Distinct()], cancellationToken);
         var excluded = await exclusions.AmongAsync(raterIds.Where(people.ContainsKey).Select(id => people[id]), cancellationToken);
         var accounts = await users.FindByEmployeeIdsAsync(raterIds, cancellationToken);
-        var unitHeads = unitIds.Length == 0 ? [] : (await employees.FindOrgSnapshotAsync(cancellationToken)).Units.Values
-            .Where(unit => unit.IsActive).Select(unit => unit.HeadEmployeeId).OfType<Guid>().ToHashSet();
         return [.. pairs.GroupBy(pair => pair.Rater.EmployeeId)
             .Where(group => people.ContainsKey(group.Key))
             .Select(group => new RatingRecipient(
@@ -46,7 +44,6 @@ internal sealed class RatingRecipients(
                     .Select(pair => pair.Rater.Email)
                     .FirstOrDefault(),
                 excluded.Contains(group.Key),
-                unitHeads.Contains(group.Key),
                 [.. group.Select(pair => pair.CandidateId).Distinct().Where(people.ContainsKey)
                     .OrderBy(id => people[id].FullName, TextCollation.Comparer).ThenBy(id => id).Select(id => people[id].FullName)]))];
     }
@@ -102,5 +99,4 @@ internal sealed record RatingRecipient(
     UserStatus? Account,
     string? ConfirmedEmail,
     bool IsExcluded,
-    bool IsUnitHead,
     IReadOnlyList<string> Candidates);

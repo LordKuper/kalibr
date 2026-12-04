@@ -34,7 +34,6 @@ const statusText = {
   PreviouslyIssued: "Предыдущая ссылка ещё действует.",
   MissingConfirmedAddress: "Подтвердите адрес сотрудника в списке оценивающих.",
   MissingAccount: "Учётная запись не создана. Обратитесь к администратору.",
-  RequiresAdministrator: "Приглашение может подготовить администратор.",
   Excluded: "Сотрудник исключён из списка оценивающих.",
   Unavailable: "Приглашение недоступно. Проверьте состояние учётной записи.",
 } satisfies Record<Exclude<RatingMessage["status"], "Ready">, string>;
