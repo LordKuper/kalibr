@@ -6,6 +6,7 @@ import type { UserRoleFilter } from "./roles";
 
 /** An account as the administrator API returns it. */
 export type UserResponse = components["schemas"]["UserResponse"];
+export type PreparedAccountMail = NonNullable<UserResponse["preparedMail"]>;
 
 /** Filters and paging of the account list; pages count from 1. */
 export interface UserListParams {

@@ -16,7 +16,7 @@ interface CreateAccountFormProps {
   /** The roles the account gets; none, the role «Пользователь», when omitted. */
   roles?: UserRole[];
   submitLabel: string;
-  /** Receives the created account, with whether the invitation was sent. */
+  /** Receives the created account and the outcome of issuing its invitation. */
   onCreated: (account: UserResponse) => void;
   onCancel?: () => void;
   /** Told whether the e-mail is entered and not saved, and whether the account is being created. */
@@ -25,7 +25,7 @@ interface CreateAccountFormProps {
 }
 
 /**
- * The e-mail of a new account for a given employee: the account is created with an invitation by e-mail. A refusal (a taken e-mail) is shown above the field and under it; the employee stays as it is.
+ * The e-mail of a new account for a given employee. A refusal (a taken e-mail) is shown above the field and under it.
  */
 export function CreateAccountForm({
   employeeId,
@@ -39,9 +39,10 @@ export function CreateAccountForm({
   const queryClient = useQueryClient();
   const [isDirty, setIsDirty] = useState(false);
   const create = useMutation({
-    mutationFn: async (input: UserInput) =>
-      unwrap(await api.POST("/api/v1/users", { body: input })),
-    onSuccess: onCreated,
+    mutationFn: async (input: UserInput) => {
+      const account = unwrap(await api.POST("/api/v1/users", { body: input }));
+      onCreated(account);
+    },
     onSettled: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: usersQueryKey }),

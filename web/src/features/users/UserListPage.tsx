@@ -24,6 +24,7 @@ import {
 } from "antd";
 import { useState } from "react";
 import { ErrorAlert } from "../../app/ErrorAlert";
+import { PreparedAccountMailModal } from "./PreparedAccountMailModal";
 import { formatRoles, ROLE_FILTER_OPTIONS, type UserRoleFilter } from "./roles";
 import { UserModal } from "./UserModal";
 import { UserStatusTag } from "./UserStatusTag";
@@ -59,7 +60,8 @@ type UserDialog = { kind: "create" } | { kind: "edit"; userId: string };
 export function UserListPage() {
   const { token } = antdTheme.useToken();
   const confirmBlockChange = useBlockUser();
-  const { sendMail, isSending } = useSendUserMail();
+  const { sendMail, isSending, isManual, prepared, closePrepared } =
+    useSendUserMail();
   const [dialog, setDialog] = useState<UserDialog | null>(null);
   const [params, setParams] = useState<UserListParams>({
     page: 1,
@@ -108,8 +110,12 @@ export function UserListPage() {
                       key: "sendMail",
                       icon: user.isInvited ? <MailOutlined /> : <KeyOutlined />,
                       label: user.isInvited
-                        ? "Отправить приглашение повторно"
-                        : "Отправить ссылку для сброса пароля",
+                        ? isManual
+                          ? "Создать приглашение"
+                          : "Отправить приглашение повторно"
+                        : isManual
+                          ? "Создать ссылку для сброса пароля"
+                          : "Отправить ссылку для сброса пароля",
                       disabled: isSending,
                       onClick: () => sendMail(user),
                     },
@@ -234,6 +240,9 @@ export function UserListPage() {
       {dialog?.kind === "create" && <UserModal onClose={closeDialog} />}
       {dialog?.kind === "edit" && (
         <UserModal userId={dialog.userId} onClose={closeDialog} />
+      )}
+      {prepared && (
+        <PreparedAccountMailModal {...prepared} onClose={closePrepared} />
       )}
     </Space>
   );

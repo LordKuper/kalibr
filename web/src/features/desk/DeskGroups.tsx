@@ -454,7 +454,13 @@ function ActionsCell({
           onClick={() => resend.send(invitation)}
           style={{ paddingInline: 0 }}
         >
-          {isSendingThis ? "Отправка…" : "Отправить приглашение повторно"}
+          {resend.isManual
+            ? isSendingThis
+              ? "Подготовка…"
+              : "Создать приглашение"
+            : isSendingThis
+              ? "Отправка…"
+              : "Отправить приглашение повторно"}
         </Button>
       )}
     </Flex>

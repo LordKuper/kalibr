@@ -2,6 +2,7 @@ import { Button, Flex, Form, Input, Select, Space } from "antd";
 import type { ReactNode } from "react";
 import type { UserRole } from "../../app/featureContract";
 import { useFormSubmit } from "../../app/useFormSubmit";
+import { useMailSettings } from "../../app/useMailSettings";
 import { EmployeePicker } from "./EmployeePicker";
 import { ROLE_OPTIONS } from "./roles";
 
@@ -23,7 +24,7 @@ interface UserFormProps {
   initialValues?: UserFormValues;
   /** The employee already bound, listed by name even when the search does not return them. */
   employee?: { id: string; name: string };
-  /** Whether the form creates an account, which is then invited by e-mail to set its own password. */
+  /** Whether the form creates an account, which is invited to set its own password. */
   isNew?: boolean;
   /** Fixes the employee and the roles, none unless given, as when an account is created for a given employee: their fields are not shown. */
   lockedTo?: { employeeId: string; roles?: UserRole[] };
@@ -58,6 +59,7 @@ export function UserForm({
   scenarioActions,
 }: UserFormProps) {
   const [form] = Form.useForm<UserFormValues>();
+  const { data: settings } = useMailSettings(isNew);
   const { isSubmitting, submit } = useFormSubmit(form, (values) =>
     onSubmit(
       lockedTo
@@ -75,9 +77,10 @@ export function UserForm({
       name="email"
       label="E-mail"
       extra={
-        isNew
-          ? "На этот адрес придёт приглашение со ссылкой, по которой пользователь сам задаст пароль."
-          : undefined
+        isNew &&
+        (settings?.smtpEnabled === true
+          ? "На этот адрес придёт приглашение со ссылкой для задания пароля."
+          : "Этот адрес используется для входа. Пользователь сам задаст пароль по ссылке из приглашения.")
       }
       rules={[{ required: true, whitespace: true, message: "Введите e-mail" }]}
     >

@@ -1,11 +1,15 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { App } from "antd";
+import { useState } from "react";
 import { api } from "../../api/client";
 import { ifMatchOf } from "../../api/ifMatch";
 import { deskQueryKey } from "../../api/queryClient";
 import type { components } from "../../api/schema";
 import { unwrap } from "../../api/unwrap";
 import { describeApiError } from "../../app/apiErrors";
+import { destructiveConfirm } from "../../app/destructiveConfirm";
+import { useMailSettings } from "../../app/useMailSettings";
+import { type PreparedAccountMail, usersQueryKey } from "../users/usersApi";
 
 type DeskInvitation = components["schemas"]["DeskInvitation"];
 
@@ -16,6 +20,9 @@ export interface InvitationResend {
   send: (invitation: DeskInvitation) => void;
   /** The account a send is running for; every other send waits until it ends. */
   sendingAccountId: string | null;
+  isManual: boolean;
+  prepared: PreparedAccountMail | undefined;
+  closePrepared: () => void;
 }
 
 /**
@@ -26,33 +33,37 @@ export interface InvitationResend {
  */
 export function useResendInvitation(): InvitationResend {
   const { message, modal } = App.useApp();
+  const { data: settings } = useMailSettings();
+  const isManual = settings?.smtpEnabled === false;
+  const [prepared, setPrepared] = useState<PreparedAccountMail>();
   const queryClient = useQueryClient();
   const resend = useMutation({
-    mutationFn: async (invitation: DeskInvitation) =>
-      unwrap(
+    mutationFn: async (invitation: DeskInvitation) => {
+      const account = unwrap(
         await api.POST("/api/v1/users/{id}/resend-invitation", {
           params: {
             path: { id: invitation.accountId },
             header: { "If-Match": ifMatchOf(invitation.version) },
           },
         }),
-      ),
-    onMutate: () => {
-      message.loading({
-        key: SENDING_KEY,
-        content: "Отправка письма…",
-        duration: 0,
-      });
-    },
-    onSuccess: (account) => {
-      if (account.mailSent === false) {
+      );
+      if (account.preparedMail) {
+        setPrepared(account.preparedMail);
+      } else if (account.mailSent === false) {
         modal.warning({
           title: "Письмо не отправлено",
           content: `Почтовый сервер не принял письмо, поэтому ${account.email} приглашения не получит. Отправьте приглашение повторно позже из раздела «Администрирование → Пользователи» (меню «⋮» в строке учётной записи).`,
         });
-      } else {
+      } else if (account.mailSent === true) {
         message.success(`Приглашение отправлено повторно: ${account.email}`);
       }
+    },
+    onMutate: () => {
+      message.loading({
+        key: SENDING_KEY,
+        content: isManual ? "Подготовка ссылки…" : "Отправка письма…",
+        duration: 0,
+      });
     },
     onError: (error) => {
       message.error(describeApiError(error));
@@ -60,15 +71,31 @@ export function useResendInvitation(): InvitationResend {
     },
     onSettled: () => {
       message.destroy(SENDING_KEY);
+      return queryClient.invalidateQueries({ queryKey: usersQueryKey });
     },
   });
 
   return {
     send: (invitation) => {
-      if (!resend.isPending) resend.mutate(invitation);
+      if (resend.isPending || prepared) return;
+      if (!isManual) {
+        resend.mutate(invitation);
+        return;
+      }
+      modal.confirm({
+        title: "Создать новое приглашение?",
+        content: "Если прежняя ссылка ещё действует, она перестанет работать.",
+        okText: "Создать ссылку",
+        cancelText: "Отмена",
+        ...destructiveConfirm(false, {}, true),
+        onOk: () => resend.mutateAsync(invitation).catch(() => undefined),
+      });
     },
     sendingAccountId: resend.isPending
       ? (resend.variables?.accountId ?? null)
       : null,
+    isManual,
+    prepared,
+    closePrepared: () => setPrepared(undefined),
   };
 }

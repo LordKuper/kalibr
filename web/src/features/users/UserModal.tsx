@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Skeleton, Space } from "antd";
+import { useState } from "react";
 import { ApiError } from "../../api/ApiError";
 import { api } from "../../api/client";
 import { ifMatchOf } from "../../api/ifMatch";
@@ -8,8 +9,14 @@ import { AppModal } from "../../app/AppModal";
 import { ErrorAlert } from "../../app/ErrorAlert";
 import { useEditBase } from "../../app/useEditBase";
 import { invalidateOrgStructure } from "../org-structure/orgStructureApi";
+import { PreparedAccountMailModal } from "./PreparedAccountMailModal";
 import { UserForm, type UserInput } from "./UserForm";
-import { type UserResponse, userQuery, usersQueryKey } from "./usersApi";
+import {
+  type PreparedAccountMail,
+  type UserResponse,
+  userQuery,
+  usersQueryKey,
+} from "./usersApi";
 import { useMailReport } from "./useSendUserMail";
 
 interface UserModalProps {
@@ -23,6 +30,17 @@ interface UserModalProps {
  * dialog opens, so the change is based on the current version. Mount it only while it is shown, so every opening starts clean.
  */
 export function UserModal({ userId, onClose }: UserModalProps) {
+  const [prepared, setPrepared] = useState<PreparedAccountMail>();
+  if (prepared) {
+    return (
+      <PreparedAccountMailModal
+        mail={prepared}
+        kind="invitation"
+        onClose={onClose}
+      />
+    );
+  }
+
   return (
     <AppModal
       open
@@ -33,7 +51,7 @@ export function UserModal({ userId, onClose }: UserModalProps) {
       footer={null}
     >
       {userId === undefined ? (
-        <UserEditor onClose={onClose} />
+        <UserEditor onClose={onClose} onPrepared={setPrepared} />
       ) : (
         <ChangedUser userId={userId} onClose={onClose} />
       )}
@@ -85,6 +103,7 @@ function isShownUnderField(error: unknown): boolean {
 interface UserEditorProps extends Pick<UserModalProps, "onClose"> {
   /** The account being changed as the cache holds it now; omitted when an account is created. */
   existing?: UserResponse;
+  onPrepared?: (mail: PreparedAccountMail) => void;
 }
 
 /**
@@ -92,14 +111,18 @@ interface UserEditorProps extends Pick<UserModalProps, "onClose"> {
  * The form keeps the account it was opened with and takes the reread one only after such a refusal.
  * The employee cards show the account e-mail, so the org structure is reread too.
  */
-function UserEditor({ existing: latest, onClose }: UserEditorProps) {
+function UserEditor({
+  existing: latest,
+  onClose,
+  onPrepared,
+}: UserEditorProps) {
   const queryClient = useQueryClient();
   const { message } = App.useApp();
   const reportMail = useMailReport();
   const { base: existing, noteSaveFailure } = useEditBase(latest);
   const save = useMutation({
-    mutationFn: async (account: UserInput) =>
-      unwrap(
+    mutationFn: async (account: UserInput) => {
+      const saved = unwrap(
         existing
           ? await api.PUT("/api/v1/users/{id}", {
               params: {
@@ -109,8 +132,11 @@ function UserEditor({ existing: latest, onClose }: UserEditorProps) {
               body: account,
             })
           : await api.POST("/api/v1/users", { body: account }),
-      ),
-    onSuccess: (saved) => {
+      );
+      if (saved.preparedMail && onPrepared) {
+        onPrepared(saved.preparedMail);
+        return;
+      }
       if (existing) message.success("Изменения сохранены");
       else
         reportMail(

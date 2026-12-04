@@ -1,5 +1,9 @@
 import { Typography } from "antd";
+import { useState } from "react";
 import { AppModal } from "../../app/AppModal";
+import { useMailSettings } from "../../app/useMailSettings";
+import { PreparedAccountMailModal } from "../users/PreparedAccountMailModal";
+import type { PreparedAccountMail } from "../users/usersApi";
 import { useMailReport } from "../users/useSendUserMail";
 import { CreateAccountForm } from "./CreateAccountForm";
 
@@ -26,17 +30,37 @@ export function AccountModal({
   onClose,
 }: AccountModalProps) {
   const reportMail = useMailReport();
+  const { data: settings } = useMailSettings();
+  const [prepared, setPrepared] = useState<PreparedAccountMail>();
   const isHr = addressee === "hr";
+  if (prepared) {
+    return (
+      <PreparedAccountMailModal
+        mail={prepared}
+        kind="invitation"
+        onClose={onClose}
+      />
+    );
+  }
+
   return (
     <AppModal open title={TITLES[addressee]} onCancel={onClose} footer={null}>
       <Typography.Paragraph>
-        {`У ${employee.fullName} нет учётной записи. Она будет создана ${isHr ? "с ролью «HR» и " : ""}с приглашением по почте и привязана к нему.`}
+        {`У ${employee.fullName} нет учётной записи. Она будет создана ${isHr ? "с ролью «HR» и " : ""}с приглашением и привязана к сотруднику.`}
       </Typography.Paragraph>
       <CreateAccountForm
         employeeId={employee.id}
         roles={isHr ? ["Hr"] : undefined}
-        submitLabel="Создать и отправить приглашение"
+        submitLabel={
+          settings?.smtpEnabled === false
+            ? "Создать и подготовить приглашение"
+            : "Создать и отправить приглашение"
+        }
         onCreated={(account) => {
+          if (account.preparedMail) {
+            setPrepared(account.preparedMail);
+            return;
+          }
           onClose();
           reportMail(
             account.mailSent,

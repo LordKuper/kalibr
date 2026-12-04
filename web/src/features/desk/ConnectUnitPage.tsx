@@ -5,6 +5,7 @@ import { useNavigate, useParams } from "react-router";
 import { OrgUnitSelect } from "../org-structure/OrgUnitSelect";
 import { UnitHrModal } from "../org-structure/UnitHrModal";
 import { UnitPositionsModal } from "../org-structure/UnitPositionsModal";
+import { PreparedAccountMailModal } from "../users/PreparedAccountMailModal";
 import { useBlockUser } from "../users/useBlockUser";
 import { AccountModal } from "./AccountModal";
 import { AssignHeadModal } from "./AssignHeadModal";
@@ -119,8 +120,9 @@ export function ConnectUnitPage() {
       </ContextLine>
       {resend.sendingAccountId !== null && (
         <Typography.Text type="secondary">
-          Пока идёт отправка письма, выбор подразделения и повторная отправка в
-          других строках недоступны.
+          {resend.isManual
+            ? "Пока ссылка готовится, выбрать другое подразделение или создать другое приглашение нельзя."
+            : "Пока идёт отправка письма, выбор подразделения и повторная отправка в других строках недоступны."}
         </Typography.Text>
       )}
       {unitId ? (
@@ -134,6 +136,13 @@ export function ConnectUnitPage() {
         <Typography.Text type="secondary">
           Выберите подразделение, чтобы увидеть, чего ему не хватает.
         </Typography.Text>
+      )}
+      {resend.prepared && (
+        <PreparedAccountMailModal
+          mail={resend.prepared}
+          kind="invitation"
+          onClose={resend.closePrepared}
+        />
       )}
     </ScenarioPage>
   );
@@ -180,7 +189,13 @@ function SetupRows({ unitId, data, resend }: SetupRowsProps) {
     if (account.state === "None") {
       const owner = row === "HeadAccount" ? data.head : data.hr;
       return (
-        owner && open(ACCOUNT_DIALOGS[row], "Создать и отправить приглашение")
+        owner &&
+        open(
+          ACCOUNT_DIALOGS[row],
+          resend.isManual
+            ? "Создать и подготовить приглашение"
+            : "Создать и отправить приглашение",
+        )
       );
     }
     if (account.id === null || account.version === null) return null;
@@ -192,7 +207,9 @@ function SetupRows({ unitId, data, resend }: SetupRowsProps) {
           loading={resend.sendingAccountId === id}
           onClick={() => resend.send({ accountId: id, version })}
         >
-          Отправить приглашение повторно
+          {resend.isManual
+            ? "Создать приглашение"
+            : "Отправить приглашение повторно"}
         </Button>
       );
     }

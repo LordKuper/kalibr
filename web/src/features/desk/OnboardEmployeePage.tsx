@@ -11,7 +11,9 @@ import {
   NO_LEAVE_EDITS,
   useLeaveGuard,
 } from "../../app/leaveGuard";
+import { PreparedMail } from "../../app/PreparedMail";
 import { isStaleVersion } from "../../app/useEditBase";
+import { useMailSettings } from "../../app/useMailSettings";
 import { useIsAdmin } from "../auth/useCurrentUser";
 import { EmployeeForm } from "../org-structure/EmployeeForm";
 import {
@@ -368,6 +370,7 @@ function AccountStep({
 }: AccountStepProps) {
   const { employee, account } = outcome;
   const isAdmin = useIsAdmin();
+  const { data: settings } = useMailSettings(isAdmin && !account);
   const [edits, setEdits] = useState(NO_LEAVE_EDITS);
   const { confirmLeave } = useLeaveGuard();
   useEffect(() => onEditsChange(edits), [edits, onEditsChange]);
@@ -382,6 +385,9 @@ function AccountStep({
       {account ? (
         <>
           <ResultTable rows={accountRows(account)} />
+          {isAdmin && account.preparedMail && (
+            <PreparedMail mail={account.preparedMail} />
+          )}
           <ActionBar start={<Button onClick={onBack}>Назад</Button>}>
             <Button
               type="primary"
@@ -410,7 +416,11 @@ function AccountStep({
       ) : (
         <CreateAccountForm
           employeeId={employee.id}
-          submitLabel="Создать учётную запись и отправить приглашение"
+          submitLabel={
+            settings?.smtpEnabled === false
+              ? "Создать учётную запись и подготовить приглашение"
+              : "Создать учётную запись и отправить приглашение"
+          }
           onEditsChange={setEdits}
           onCreated={(created) => onDone({ ...outcome, account: created })}
           scenarioActions={{
@@ -462,24 +472,33 @@ function ResultTable({ rows }: { rows: ResultRow[] }) {
 }
 
 function accountRows(account: UserResponse): ResultRow[] {
-  return [
+  const rows: ResultRow[] = [
     {
       key: "account",
       tag: <Tag color="success">Создана</Tag>,
       text: `Учётная запись: ${account.email}`,
     },
-    account.mailSent === false
-      ? {
-          key: "mail",
-          tag: <Tag color="warning">Не отправлено</Tag>,
-          text: "Сотрудник приглашения не получил. Отправьте приглашение повторно из «Администрирование → Пользователи».",
-        }
-      : {
-          key: "mail",
-          tag: <Tag color="success">Отправлено</Tag>,
-          text: `Письмо с приглашением ушло на ${account.email}`,
-        },
   ];
+  if (account.preparedMail) {
+    rows.push({
+      key: "mail",
+      tag: <Tag color="processing">Подготовлено</Tag>,
+      text: "Передайте приглашение сотруднику по доверенному каналу.",
+    });
+  } else if (account.mailSent === false) {
+    rows.push({
+      key: "mail",
+      tag: <Tag color="warning">Не отправлено</Tag>,
+      text: "Сотрудник приглашения не получил. Отправьте приглашение повторно из «Администрирование → Пользователи».",
+    });
+  } else if (account.mailSent === true) {
+    rows.push({
+      key: "mail",
+      tag: <Tag color="success">Отправлено</Tag>,
+      text: `Письмо с приглашением ушло на ${account.email}`,
+    });
+  }
+  return rows;
 }
 
 function resultRows(
@@ -524,6 +543,9 @@ function SummaryStep({ outcome, onBack, onAnother }: SummaryStepProps) {
   return (
     <FormColumn>
       <ResultTable rows={resultRows(outcome, isAdmin)} />
+      {isAdmin && outcome.account?.preparedMail && (
+        <PreparedMail mail={outcome.account.preparedMail} />
+      )}
       <ActionBar start={<Button onClick={onBack}>Назад</Button>}>
         <Button onClick={onAnother}>Принять ещё одного сотрудника</Button>
         <LinkButton to={deskPaths.desk} type="primary">
