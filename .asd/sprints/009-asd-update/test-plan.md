@@ -13,12 +13,15 @@ responsibility:
 | 1 | e918f936 | full change surface |
 | 2 | e240c3f3 | delta since entry 1 |
 | 3 | faed1825 | delta since entry 2 |
+| 4 |  | delta since entry 3 |
 
 До выбора новых проверок запущены существующие серверный и веб-наборы на `d782a17ef3ca1715731264330386229686e35bfa`. Платформа, управление пользователями, продвижение, рабочий стол, OpenAPI и общие компоненты SPA затронуты одновременно. После применения исключений consumer-review в diff 158 файлов, среди которых есть изменения от обновления ASD. Прогоны использовали рабочие команды проекта, веб-набор запускался под Node 24.15.0 и npm 11.12.1. Для следующего полного прогона запускать сервер и веб по очереди.
 
 До выбора новой проверки в записи 2 на чистых путях к коду, тестам и заглушкам на `10e21ad4928a03077df8c907f28a63301ef35d6c` серверный impacted-набор прошёл 326 из 326, веб-набор — 338 из 338 в 32 файлах. Оба раннера завершились с кодом 0. Первая попытка запуска сервера завершилась до исполнения тестов с кодом 5 из-за недопустимых внутренних подстановок в фильтре класса xUnit. Повтор с фильтрами по префиксам классов прошёл.
 
 В записи 3 предварительный прогон на `d9ce9aeb84c7cd3ac39ad220387797a99dc432c3` выявил устаревшее ожидание `RequiresAdministrator` для HR в `PromotionRatingMessageTests.Ac5_Ac8_ReplacementRequiresTheCurrentVersionAndAnExpiredLinkCannotBeSpent`. Получен `PreviouslyIssued`. Сервер: 154 прошло, 1 сбой, 0 пропусков, exit 2. Веб: 19 из 19 в 6 файлах, exit 0.
+
+В записи 4 предварительный прогон `npm --prefix web test -- src/features/users src/features/desk` на `004e5040ea0e1f7faea883027e06598c5da3932d` прошёл: 298 из 298 в 24 файлах, exit 0. HEAD совпал до и после прогона, пути к коду, тестам и заглушкам были чисты. Семь ожидаемых сбоев на прежнем коде описаны в записи 3 и в адресной перепроверке после ревью ниже.
 
 ## Area runs
 
@@ -32,11 +35,8 @@ responsibility:
 
 | Change | Material risk | Chosen check | Decision | Reason |
 |---|---|---|---|---|
-| AC-11 · Ручная выдача и перевыпуск ссылок | Прежний запрет может лишить назначенных HR, глобального администратора или руководителя регистрации; перевыпуск может раскрыть доступ вне назначения, оставить действующим старый токен или изменить права при погашении | Интеграционный, PostgreSQL | add | Один сценарий проверяет переход через HTTP от назначения до выдачи, подтверждённого перевыпуска и входа всех трёх получателей с прежними правами. Он проверяет этап, блокировку, область руководителя, отказы для других ролей и обязательную актуальную версию. |
-| AC-5, AC-8 · Истечение и конкурентный перевыпуск | Изменение теста может потерять проверку истечения или принять два перевыпуска по одной версии | Интеграционный, PostgreSQL | keep | `Ac5_Ac8_ReplacementRequiresTheCurrentVersionAndAnExpiredLinkCannotBeSpent` сохраняет отказ по истёкшей ссылке, детерминированную гонку и одноразовость. Удалено устаревшее ожидание о роли HR, которое заменяет сценарий AC-11. |
-| AC-11 · Отображение подготовленных ссылок | Удаление прежнего статуса может повлиять на обработку готового черновика и явное подтверждение замены | Компонентный и контрактный | none | `RatingMessagesPage.test.tsx` проверяет те же состояния выдачи и подтверждения для любого получателя. Готовые строки не зависят от роли получателя. Схема сверяется при сборке и проверке API. |
-| AC-3, AC-5, AC-8 · Перевыпуск при смене режима доставки | Вкладка с кэшированным SMTP может отозвать действующую ссылку до согласия отправителя | Компонентный | add | Два действия в списке пользователей и общее действие рабочего стола проверяют отмену без POST, единственный POST после подтверждения и показ подготовленного сообщения из ручного ответа. |
-| wave-1/iter-02, замечание 2 · Загрузка параметров доставки | Признак загрузки может остаться только внутри отключённого действия | Компонентный | keep | Действующие сценарии списка пользователей, рабочего стола и подключения подразделения расширены проверкой видимого текста с `role="status"` во время отложенного ответа и его исчезновения после ответа. |
+| AC-3, AC-5, AC-8 · Подтверждение замены ссылки при устаревшем кэше SMTP | Приглашение или сброс пароля отзывает прежнюю ссылку до согласия отправителя | Компонентный | none | Два варианта в `userMail.test.tsx` и сценарий в `DeskPage.test.tsx` на прежнем коде обнаружили POST при первом клике. В текущем коде они проверяют предупреждение, отмену без POST, один POST после подтверждения и показ черновика из ручного ответа. Подключение подразделения использует тот же хук повторной отправки и отдельно проверяет открытие диалога в обоих режимах. |
+| AC-3, AC-5 · Ожидание режима доставки | Действие недоступно, а пользователь не видит причину | Компонентный | none | Четыре действующих сценария в `userMail.test.tsx`, `DeskPage.test.tsx` и `ConnectUnitPage.test.tsx` на прежнем коде не нашли видимый `role="status"`. На текущем коде они проверяют видимость текста, отсутствие POST до ответа и исчезновение пояснения после загрузки. |
 
 ## Removed tests
 
@@ -47,9 +47,6 @@ responsibility:
 
 | Test | Gap proof | Regression proof |
 |---|---|---|
-| `PromotionRatingMessageTests.cs:Ac11_TheHeadCanIssueAndReplaceRegistrationLinksForAssignedPrivilegedRaters` | В изолированной копии `8dab3dd9^` без нового сценария пять прежних проверок после удаления устаревшего ожидания зелёные. `dotnet .asd/tmp/009-entry3-rater-proof/before/tests/Kalibr.Tests/bin/Debug/net10.0/Kalibr.Tests.dll -class Kalibr.Tests.PromotionRatingMessageTests -method- Kalibr.Tests.PromotionRatingMessageTests.Ac11_TheHeadCanIssueAndReplaceRegistrationLinksForAssignedPrivilegedRaters` → exit 0. | Fail-first на `8dab3dd9^`: `dotnet .asd/tmp/009-entry3-rater-proof/before/tests/Kalibr.Tests/bin/Debug/net10.0/Kalibr.Tests.dll -method Kalibr.Tests.PromotionRatingMessageTests.Ac11_TheHeadCanIssueAndReplaceRegistrationLinksForAssignedPrivilegedRaters` → exit 1, `Kalibr.Tests.PromotionRatingMessageTests.Ac11_TheHeadCanIssueAndReplaceRegistrationLinksForAssignedPrivilegedRaters`: глобальный администратор получил `RequiresAdministrator` вместо `Ready`. Проверен один тест, runs: 1. |
-| `userMail.test.tsx: %s confirms and handles a manual response with cached SMTP enabled (AC-3, AC-5, AC-8)` | Изолированная копия `fa74ed8b^` с прежним кодом и прежними тестами. `npm --prefix .asd/tmp/009-fix2-proof/web test -- src/features/users/userMail.test.tsx src/features/desk/ConnectUnitPage.test.tsx src/features/desk/DeskPage.test.tsx` → exit 0, 41 из 41. | Fail-first на `fa74ed8b^` с тестами из `3b1a1ae4`. `npm --prefix .asd/tmp/009-fix2-proof/web test -- src/features/users/userMail.test.tsx src/features/desk/ConnectUnitPage.test.tsx src/features/desk/DeskPage.test.tsx -t 'cached SMTP enabled\|explains the loading delivery mode\|waits for the delivery mode'` → exit 1. Варианты `resend-invitation` и `send-password-reset` упали на первом клике с одним POST при ожидаемых нуле. runs: 1 (общий прогон). |
-| `DeskPage.test.tsx: confirms and handles a manual response with cached SMTP enabled (AC-3, AC-5, AC-8)` | Тот же изолированный прогон прежних тестов на `fa74ed8b^`, 41 из 41, exit 0. | Fail-first на `fa74ed8b^` с тестами из `3b1a1ae4`. `npm --prefix .asd/tmp/009-fix2-proof/web test -- src/features/users/userMail.test.tsx src/features/desk/ConnectUnitPage.test.tsx src/features/desk/DeskPage.test.tsx -t 'cached SMTP enabled\|explains the loading delivery mode\|waits for the delivery mode'` → exit 1. `confirms and handles a manual response with cached SMTP enabled (AC-3, AC-5, AC-8)` упал на первом клике с одним POST при ожидаемых нуле. runs: 1 (тот же прогон). |
 
 ## Suite run
 
