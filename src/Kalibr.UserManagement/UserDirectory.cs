@@ -103,7 +103,64 @@ internal sealed class UserDirectory(
         }
 
         user.SetEmail(address);
-        var (result, mailSent) = await NewAccount.InviteAsync(user, transaction, null, users, context, mail, links.Value, time, cancellationToken);
-        return !result.Succeeded ? EmployeeInvitation.Refused : mailSent ? EmployeeInvitation.Sent : EmployeeInvitation.NotSent;
+        var (result, token) = await NewAccount.CreateAsync(user, transaction, null, users, context, mail, links.Value, time, mail.IsEnabled, cancellationToken);
+        if (!result.Succeeded)
+        {
+            return EmployeeInvitation.Refused;
+        }
+
+        if (token is null)
+        {
+            return EmployeeInvitation.PendingPreparation;
+        }
+
+        return await mail.SendInvitationAsync(user, token, isRepeat: false, cancellationToken) ? EmployeeInvitation.Sent : EmployeeInvitation.NotSent;
+    }
+
+    public async Task<EmployeeInvitationPreparation?> PrepareEmployeeInvitationAsync(
+        Guid accountId, Guid employeeId, int? replaceVersion, CancellationToken cancellationToken = default)
+    {
+        if (mail.IsEnabled)
+        {
+            return null;
+        }
+
+        if (context.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("Preparing an employee invitation requires the caller's transaction.");
+        }
+
+        await context.LockAccountAsync(accountId, cancellationToken);
+        var user = await users.FindByIdAsync(accountId.ToString());
+        if (user is null)
+        {
+            return null;
+        }
+
+        await context.Entry(user).ReloadAsync(cancellationToken);
+        if (user.EmployeeId != employeeId || !user.IsInvited || user.IsBlocked
+            || (await users.RolesAsync(user)).Count != 0
+            || await employees.ProblemAsync(employeeId, cancellationToken) is not null)
+        {
+            return null;
+        }
+
+        if (replaceVersion is { } version)
+        {
+            new IfMatch(version).ApplyTo(context, user);
+        }
+
+        var now = time.GetUtcNow();
+        if (replaceVersion is null && user.HasCurrentLink(now))
+        {
+            return new EmployeeInvitationPreparation(null, user.LinkExpiresAt!.Value, user.Version);
+        }
+
+        var isRepeat = user.LinkTokenHash is not null;
+        var token = user.IssueLink(now, links.Value.InvitationLifetime);
+        mail.StageInvitationPrepared(user, isRepeat, context);
+        await context.SaveChangesAsync(cancellationToken);
+        var message = mail.PrepareInvitation(user, token);
+        return new EmployeeInvitationPreparation(message, message.ExpiresAt, user.Version);
     }
 }

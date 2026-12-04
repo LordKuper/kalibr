@@ -53,14 +53,27 @@ public interface IUserDirectory
     Task<string?> EmailProblemAsync(string email, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Creates an account without roles bound to a working employee who has none, with the given address, and e-mails it the invitation to set a
-    /// password. Takes the employee tree lock itself, so call it outside a transaction.
+    /// Creates an account without roles bound to a working employee who has none. E-mails the invitation in SMTP mode and defers issuance
+    /// until preparation in manual mode. Takes the employee tree lock itself, so call it outside a transaction.
     /// </summary>
     /// <param name="employeeId">The employee.</param>
     /// <param name="email">The address of the new account.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>What came of it.</returns>
     Task<EmployeeInvitation> InviteEmployeeAsync(Guid employeeId, string email, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Prepares an invitation in manual mode for an unblocked, unregistered employee account without roles.
+    /// The caller validates its actor and workflow permissions under its transaction and the employee tree lock, then takes account locks in ascending order through this method.
+    /// Commit the mutation before disclosing the returned message. Responses carrying the message must never be cached.
+    /// </summary>
+    /// <param name="accountId">The account to lock.</param>
+    /// <param name="employeeId">The employee the caller is authorized to invite, still bound to that account.</param>
+    /// <param name="replaceVersion">The account version observed before confirming replacement of a working link; null to leave any working link in place.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>The prepared message, the existing link's expiration and version, or null when the account is ineligible.</returns>
+    Task<EmployeeInvitationPreparation?> PrepareEmployeeInvitationAsync(
+        Guid accountId, Guid employeeId, int? replaceVersion, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -82,4 +95,17 @@ public enum EmployeeInvitation
     /// No account was created: the employee does not work or has an account already, or the address is unusable.
     /// </summary>
     Refused,
+
+    /// <summary>
+    /// The account was created in manual mode and its invitation link can be issued during preparation.
+    /// </summary>
+    PendingPreparation,
 }
+
+/// <summary>
+/// The result of preparing an invitation for manual delivery from another module.
+/// </summary>
+/// <param name="Mail">A newly issued message, or null if a valid link already exists.</param>
+/// <param name="ExpiresAt">The newly issued or existing link's expiration.</param>
+/// <param name="Version">The account version to pass back for an explicitly confirmed replacement.</param>
+public sealed record EmployeeInvitationPreparation(PreparedAccountMail? Mail, DateTimeOffset ExpiresAt, int Version);

@@ -22072,6 +22072,40 @@
           }
         }
       },
+      "PreparedAccountMail": {
+        "required": [
+          "recipient",
+          "subject",
+          "body",
+          "link",
+          "expiresAt"
+        ],
+        "type": "object",
+        "properties": {
+          "recipient": {
+            "type": "string",
+            "description": "The address of the intended recipient."
+          },
+          "subject": {
+            "type": "string",
+            "description": "The message subject."
+          },
+          "body": {
+            "type": "string",
+            "description": "The plain-text message, including the link."
+          },
+          "link": {
+            "type": "string",
+            "description": "The password setup or reset link."
+          },
+          "expiresAt": {
+            "type": "string",
+            "description": "When the link stops working.",
+            "format": "date-time"
+          }
+        },
+        "description": "A message containing an account link for an authorized person to deliver manually."
+      },
       "ProblemDetails": {
         "type": "object",
         "properties": {
@@ -24025,6 +24059,16 @@
             "type": [
               "null",
               "boolean"
+            ]
+          },
+          "preparedMail": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PreparedAccountMail"
+              }
             ]
           }
         }

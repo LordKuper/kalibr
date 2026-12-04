@@ -3,7 +3,7 @@ using System.Linq.Expressions;
 namespace Kalibr.UserManagement;
 
 /// <summary>
-/// An account as administrators see it; <c>roles</c> lists its roles in <see cref="UserRole"/> member order. Credentials, stamps, lockout state and links are never part of it.
+/// An account as administrators see it; <c>roles</c> lists its roles in <see cref="UserRole"/> member order.
 /// <c>isInvited</c> marks an account that has not set its password through its invitation yet and so cannot sign in;
 /// <c>mailSent</c> tells whether the mail server accepted the e-mail the request sent to the account, and is null when the request sends none.
 /// </summary>
@@ -18,6 +18,11 @@ internal sealed record UserResponse(
     int Version,
     bool? MailSent)
 {
+    /// <summary>
+    /// The manually delivered link and message, returned only by the action that issued the link with SMTP disabled.
+    /// </summary>
+    public PreparedAccountMail? PreparedMail { get; init; }
+
     public static readonly Expression<Func<AppUser, UserResponse>> Projection = user => new UserResponse(
         user.Id,
         user.Email!,

@@ -5,13 +5,12 @@ using Microsoft.EntityFrameworkCore.Storage;
 namespace Kalibr.UserManagement;
 
 /// <summary>
-/// Creates an account that has no password and e-mails its owner the link to set one. Shared by the administrator's create call and the port
-/// other modules invite employees through, so both create, link, commit and mail in the same order.
+/// Creates an account that has no password and optionally issues its first invitation.
 /// </summary>
 internal static class NewAccount
 {
     /// <summary>
-    /// Creates the account, lets <paramref name="afterCreate"/> add to it, issues the invitation link, commits the caller's transaction and mails the link.
+    /// Creates the account, lets <paramref name="afterCreate"/> add to it, optionally issues a link, and commits the caller's transaction.
     /// The caller has already checked the employee and the address, under the lock <paramref name="transaction"/> holds.
     /// </summary>
     /// <param name="user">The new account with its address and employee set.</param>
@@ -19,12 +18,13 @@ internal static class NewAccount
     /// <param name="afterCreate">Runs once the account exists, for example to give it roles; <see langword="null"/> adds nothing.</param>
     /// <param name="users">The identity manager that creates the account.</param>
     /// <param name="context">The database context the account and its link are saved through.</param>
-    /// <param name="mail">Sends the invitation.</param>
+    /// <param name="mail">Stages the audit event when the invitation will be delivered manually.</param>
     /// <param name="links">How long the link lives.</param>
     /// <param name="time">The clock.</param>
+    /// <param name="issueInvitation">Whether to issue a link now. A promotion account in manual mode defers issuance until a head requests the prepared message.</param>
     /// <param name="cancellationToken">Cancels the changes.</param>
-    /// <returns>The result of the failed step, or success with whether the mail server accepted the invitation.</returns>
-    public static async Task<(IdentityResult Result, bool MailSent)> InviteAsync(
+    /// <returns>The Identity result and, on success when requested, the invitation token.</returns>
+    public static async Task<(IdentityResult Result, string? Token)> CreateAsync(
         AppUser user,
         IDbContextTransaction transaction,
         Func<Task<IdentityResult>>? afterCreate,
@@ -33,6 +33,7 @@ internal static class NewAccount
         AccountMail mail,
         AccountLinkOptions links,
         TimeProvider time,
+        bool issueInvitation,
         CancellationToken cancellationToken)
     {
         var result = await users.CreateAsync(user);
@@ -43,12 +44,22 @@ internal static class NewAccount
 
         if (!result.Succeeded)
         {
-            return (result, false);
+            return (result, null);
         }
 
-        var token = user.IssueLink(time.GetUtcNow(), links.InvitationLifetime);
-        await context.SaveChangesAsync(cancellationToken);
+        string? token = null;
+        if (issueInvitation)
+        {
+            token = user.IssueLink(time.GetUtcNow(), links.InvitationLifetime);
+            if (!mail.IsEnabled)
+            {
+                mail.StageInvitationPrepared(user, isRepeat: false, context);
+            }
+
+            await context.SaveChangesAsync(cancellationToken);
+        }
+
         await transaction.CommitAsync(cancellationToken);
-        return (result, await mail.SendInvitationAsync(user, token, isRepeat: false, cancellationToken));
+        return (result, token);
     }
 }

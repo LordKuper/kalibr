@@ -3929,6 +3929,22 @@ export interface components {
             /** Format: int32 */
             unscoredCount: number;
         };
+        /** @description A message containing an account link for an authorized person to deliver manually. */
+        PreparedAccountMail: {
+            /** @description The address of the intended recipient. */
+            recipient: string;
+            /** @description The message subject. */
+            subject: string;
+            /** @description The plain-text message, including the link. */
+            body: string;
+            /** @description The password setup or reset link. */
+            link: string;
+            /**
+             * Format: date-time
+             * @description When the link stops working.
+             */
+            expiresAt: string;
+        };
         ProblemDetails: {
             type?: null | string;
             title?: null | string;
@@ -4405,6 +4421,7 @@ export interface components {
             /** Format: int32 */
             version: number;
             mailSent: null | boolean;
+            preparedMail?: null | components["schemas"]["PreparedAccountMail"];
         };
         /** @enum {unknown} */
         UserRole: "GlobalAdmin" | "Hr";

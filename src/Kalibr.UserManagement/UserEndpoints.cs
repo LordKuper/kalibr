@@ -16,9 +16,9 @@ namespace Kalibr.UserManagement;
 /// Changes carry <c>If-Match</c>. Creating, changing, blocking and unblocking an account run under the employee tree lock, taken first,
 /// so that no account is ever bound to or unblocked with an employee who is being dismissed; those that could remove an administrator
 /// also lock the active administrators, after it.
-/// A new account is invited: it has no password and is e-mailed a link to set one. Administrators never set passwords: they send a registered account
+/// A new account has no password and receives a link to set one. Administrators never set passwords: they give a registered account
 /// a password reset link instead, which leaves its password as it is. A repeated invitation and a reset link lock only the account row.
-/// Links are e-mailed after the change is committed and its locks released, and the response tells whether the mail server accepted them.
+/// Once the change commits, the response reports the SMTP result or provides a message for manual delivery.
 /// Accounts are never deleted: blocking ends them. Blocking and a change of roles or employee end the account's sessions.
 /// The HR role stays while the account's employee is the responsible HR of any unit, checked under the same tree lock that assigning an HR takes.
 /// </summary>
@@ -179,7 +179,7 @@ internal static class UserEndpoints
 
         var user = new AppUser { EmployeeId = request.EmployeeId };
         user.SetEmail(request.Email.Trim());
-        var (result, mailSent) = await NewAccount.InviteAsync(
+        var (result, token) = await NewAccount.CreateAsync(
             user,
             transaction,
             () => users.SetRolesAsync(user, request.Roles, audit, context),
@@ -188,18 +188,19 @@ internal static class UserEndpoints
             mail,
             links.Value,
             time,
+            issueInvitation: true,
             cancellationToken);
         if (!result.Succeeded)
         {
             return Rejections.From(result);
         }
 
-        var created = await RespondAsync(user, await users.RolesAsync(user), employees, response, cancellationToken) with { MailSent = mailSent };
+        var created = await RespondInvitationAsync(user, token!, isRepeat: false, mail, users, employees, response, cancellationToken);
         return TypedResults.Created($"{Route}/{created.Id}", created);
     }
 
     /// <summary>
-    /// Replaces the link of an account that has not set its password yet and e-mails it again, so the earlier invitation no longer works.
+    /// Replaces the link of an account that has not set its password yet, so the earlier invitation no longer works.
     /// </summary>
     private static async Task<Results<Ok<UserResponse>, NotFound, ProblemHttpResult>> ResendInvitationAsync(
         Guid id,
@@ -227,6 +228,11 @@ internal static class UserEndpoints
 
         ifMatch.ApplyTo(context, user);
         var token = user.IssueLink(time.GetUtcNow(), links.Value.InvitationLifetime);
+        if (!mail.IsEnabled)
+        {
+            mail.StageInvitationPrepared(user, isRepeat: true, context);
+        }
+
         var result = await users.UpdateAsync(user);
         if (!result.Succeeded)
         {
@@ -234,8 +240,7 @@ internal static class UserEndpoints
         }
 
         await transaction.CommitAsync(cancellationToken);
-        var mailSent = await mail.SendInvitationAsync(user, token, isRepeat: true, cancellationToken);
-        return TypedResults.Ok(await RespondAsync(user, await users.RolesAsync(user), employees, response, cancellationToken) with { MailSent = mailSent });
+        return TypedResults.Ok(await RespondInvitationAsync(user, token, isRepeat: true, mail, users, employees, response, cancellationToken));
     }
 
     private static async Task<Results<Ok<UserResponse>, NotFound, ValidationProblem, ProblemHttpResult>> UpdateAsync(
@@ -382,7 +387,7 @@ internal static class UserEndpoints
     }
 
     /// <summary>
-    /// Issues a password reset link to an active registered account and e-mails it, the same link the account could ask for itself;
+    /// Issues a password reset link to an active registered account for delivery by SMTP or by the administrator;
     /// the password stays as it is until the user sets a new one from the link, and an earlier link no longer works.
     /// </summary>
     private static async Task<Results<Ok<UserResponse>, NotFound, ProblemHttpResult>> SendPasswordResetAsync(
@@ -420,8 +425,34 @@ internal static class UserEndpoints
         }
 
         await transaction.CommitAsync(cancellationToken);
-        var mailSent = await mail.SendPasswordResetAsync(user, token, requestId: null, cancellationToken);
-        return TypedResults.Ok(await RespondAsync(user, await users.RolesAsync(user), employees, response, cancellationToken) with { MailSent = mailSent });
+        bool? mailSent = mail.IsEnabled ? await mail.SendPasswordResetAsync(user, token, requestId: null, cancellationToken) : null;
+        var account = await RespondAsync(user, await users.RolesAsync(user), employees, response, cancellationToken);
+        return TypedResults.Ok(mailSent.HasValue
+            ? account with { MailSent = mailSent }
+            : WithPreparedMail(account, mail.PreparePasswordReset(user, token), response));
+    }
+
+    private static async Task<UserResponse> RespondInvitationAsync(
+        AppUser user,
+        string token,
+        bool isRepeat,
+        AccountMail mail,
+        UserManager<AppUser> users,
+        IEmployeeDirectory employees,
+        HttpResponse response,
+        CancellationToken cancellationToken)
+    {
+        bool? mailSent = mail.IsEnabled ? await mail.SendInvitationAsync(user, token, isRepeat, cancellationToken) : null;
+        var account = await RespondAsync(user, await users.RolesAsync(user), employees, response, cancellationToken);
+        return mailSent.HasValue
+            ? account with { MailSent = mailSent }
+            : WithPreparedMail(account, mail.PrepareInvitation(user, token), response);
+    }
+
+    private static UserResponse WithPreparedMail(UserResponse account, PreparedAccountMail mail, HttpResponse response)
+    {
+        response.Headers.CacheControl = "no-store";
+        return account with { PreparedMail = mail };
     }
 
     /// <summary>
