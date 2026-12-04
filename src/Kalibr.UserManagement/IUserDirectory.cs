@@ -53,8 +53,8 @@ public interface IUserDirectory
     Task<string?> EmailProblemAsync(string email, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Creates an account without roles bound to a working employee who has none. E-mails the invitation in SMTP mode and defers issuance
-    /// until preparation in manual mode. Takes the employee tree lock itself, so call it outside a transaction.
+    /// Creates an account without roles bound to a working employee who has none and e-mails the invitation.
+    /// Call in SMTP mode, outside a transaction, because this method takes the employee tree lock itself.
     /// </summary>
     /// <param name="employeeId">The employee.</param>
     /// <param name="email">The address of the new account.</param>
@@ -74,8 +74,10 @@ public interface IUserDirectory
     Task<bool> CreatePendingEmployeeAsync(Guid employeeId, string email, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Prepares an invitation in manual mode for an unblocked, unregistered employee account without administrative or unit leadership rights.
-    /// The caller validates its actor and workflow permissions under its transaction and the employee tree lock, then takes account locks in ascending order through this method.
+    /// Prepares an invitation in manual mode for an unblocked, unregistered employee account without administrative roles.
+    /// Under its transaction and the employee tree lock, the caller verifies its actor and workflow permissions and that
+    /// the employee is working and heads no active unit. This method checks the account and retains its row lock until the transaction ends.
+    /// The caller invokes this method in ascending account ID order.
     /// Commit the mutation before disclosing the returned message. Responses carrying the message must never be cached.
     /// </summary>
     /// <param name="accountId">The account to lock.</param>
@@ -106,11 +108,6 @@ public enum EmployeeInvitation
     /// No account was created: the employee does not work or has an account already, or the address is unusable.
     /// </summary>
     Refused,
-
-    /// <summary>
-    /// The account was created in manual mode and its invitation link can be issued during preparation.
-    /// </summary>
-    PendingPreparation,
 }
 
 /// <summary>

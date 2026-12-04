@@ -103,18 +103,13 @@ internal sealed class UserDirectory(
             return EmployeeInvitation.Refused;
         }
 
-        var (result, token) = await NewAccount.CreateAsync(user, transaction, null, users, context, mail, links.Value, time, mail.IsEnabled, cancellationToken);
+        var (result, token) = await NewAccount.CreateAsync(user, transaction, null, users, context, mail, links.Value, time, cancellationToken);
         if (!result.Succeeded)
         {
             return EmployeeInvitation.Refused;
         }
 
-        if (token is null)
-        {
-            return EmployeeInvitation.PendingPreparation;
-        }
-
-        return await mail.SendInvitationAsync(user, token, isRepeat: false, cancellationToken, followUp)
+        return await mail.SendInvitationAsync(user, token!, isRepeat: false, cancellationToken, followUp)
             ? EmployeeInvitation.Sent : EmployeeInvitation.NotSent;
     }
 
@@ -166,10 +161,7 @@ internal sealed class UserDirectory(
         }
 
         await context.Entry(user).ReloadAsync(cancellationToken);
-        if (user.EmployeeId != employeeId || !user.IsInvited || user.IsBlocked
-            || (await users.RolesAsync(user)).Count != 0
-            || (await employees.FindOrgSnapshotAsync(cancellationToken)).Units.Values.Any(unit => unit.IsActive && unit.HeadEmployeeId == employeeId)
-            || await employees.ProblemAsync(employeeId, cancellationToken) is not null)
+        if (user.EmployeeId != employeeId || !user.IsInvited || user.IsBlocked || (await users.RolesAsync(user)).Count != 0)
         {
             return null;
         }

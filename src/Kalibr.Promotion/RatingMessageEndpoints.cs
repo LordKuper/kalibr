@@ -211,6 +211,13 @@ internal static class RatingMessageEndpoints
         }
 
         var prepared = await users.PrepareEmployeeInvitationAsync(account.Id, rater.Employee.Id, replaceVersion, cancellationToken);
+        if (prepared is null && replaceVersion is null
+            && await users.FindAsync(account.Id, cancellationToken) is { IsActive: true } current
+            && current.EmployeeId == rater.Employee.Id)
+        {
+            return DescribeOne(wave, rater with { Account = current }, app, now: null);
+        }
+
         return prepared switch
         {
             null => row with { Status = RatingMessageStatus.Unavailable },

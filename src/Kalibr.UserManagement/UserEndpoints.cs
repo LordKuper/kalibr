@@ -188,7 +188,6 @@ internal static class UserEndpoints
             mail,
             links.Value,
             time,
-            issueInvitation: true,
             cancellationToken);
         if (!result.Succeeded)
         {
