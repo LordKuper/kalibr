@@ -60,8 +60,15 @@ type UserDialog = { kind: "create" } | { kind: "edit"; userId: string };
 export function UserListPage() {
   const { token } = antdTheme.useToken();
   const confirmBlockChange = useBlockUser();
-  const { sendMail, isSending, isManual, prepared, closePrepared } =
-    useSendUserMail();
+  const {
+    sendMail,
+    isSending,
+    isManual,
+    canSend,
+    mailSettings,
+    prepared,
+    closePrepared,
+  } = useSendUserMail();
   const [dialog, setDialog] = useState<UserDialog | null>(null);
   const [params, setParams] = useState<UserListParams>({
     page: 1,
@@ -69,6 +76,9 @@ export function UserListPage() {
   });
   const { data, error, isFetching, refetch } = useQuery(userListQuery(params));
   const closeDialog = () => setDialog(null);
+  const unavailableMailLabel = mailSettings.isError
+    ? "Выдача ссылки недоступна"
+    : "Уточняем режим доставки…";
 
   const columns: TableColumnsType<UserResponse> = [
     { title: "E-mail", dataIndex: "email" },
@@ -109,14 +119,16 @@ export function UserListPage() {
                     {
                       key: "sendMail",
                       icon: user.isInvited ? <MailOutlined /> : <KeyOutlined />,
-                      label: user.isInvited
-                        ? isManual
-                          ? "Создать приглашение"
-                          : "Отправить приглашение повторно"
-                        : isManual
-                          ? "Создать ссылку для сброса пароля"
-                          : "Отправить ссылку для сброса пароля",
-                      disabled: isSending,
+                      label: !canSend
+                        ? unavailableMailLabel
+                        : user.isInvited
+                          ? isManual
+                            ? "Создать приглашение"
+                            : "Отправить приглашение повторно"
+                          : isManual
+                            ? "Создать ссылку для сброса пароля"
+                            : "Отправить ссылку для сброса пароля",
+                      disabled: !canSend || isSending,
                       onClick: () => sendMail(user),
                     },
                   ]),
@@ -211,6 +223,13 @@ export function UserListPage() {
           title="Не удалось загрузить пользователей"
           error={error}
           onRetry={() => void refetch()}
+        />
+      )}
+      {mailSettings.error && (
+        <ErrorAlert
+          title="Не удалось загрузить параметры доставки"
+          error={mailSettings.error}
+          onRetry={() => void mailSettings.refetch()}
         />
       )}
       <Table<UserResponse>

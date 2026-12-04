@@ -110,6 +110,14 @@ function ExpectedActions({
   const referenceGroups = desk.groups.filter((group) => group.isReference);
   return (
     <>
+      {resend.mailSettings.error &&
+        actionGroups.some((group) => group.group === "Invitations") && (
+          <ErrorAlert
+            title="Не удалось загрузить параметры доставки"
+            error={resend.mailSettings.error}
+            onRetry={() => void resend.mailSettings.refetch()}
+          />
+        )}
       {actionGroups.length > 0 ? (
         actionGroups.map((group) => (
           <ActionGroup key={group.group} group={group} resend={resend} />

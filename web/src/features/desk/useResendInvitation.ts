@@ -21,6 +21,9 @@ export interface InvitationResend {
   /** The account a send is running for; every other send waits until it ends. */
   sendingAccountId: string | null;
   isManual: boolean;
+  canSend: boolean;
+  resendLabel: string;
+  mailSettings: ReturnType<typeof useMailSettings>;
   prepared: PreparedAccountMail | undefined;
   closePrepared: () => void;
 }
@@ -33,8 +36,12 @@ export interface InvitationResend {
  */
 export function useResendInvitation(): InvitationResend {
   const { message, modal } = App.useApp();
-  const { data: settings } = useMailSettings();
-  const isManual = settings?.smtpEnabled === false;
+  const mailSettings = useMailSettings();
+  const isManual = mailSettings.data?.smtpEnabled === false;
+  const canSend = mailSettings.isSuccess && !mailSettings.isFetching;
+  const unavailableLabel = mailSettings.isError
+    ? "Выдача ссылки недоступна"
+    : "Уточняем режим доставки…";
   const [prepared, setPrepared] = useState<PreparedAccountMail>();
   const queryClient = useQueryClient();
   const resend = useMutation({
@@ -77,7 +84,7 @@ export function useResendInvitation(): InvitationResend {
 
   return {
     send: (invitation) => {
-      if (resend.isPending || prepared) return;
+      if (!canSend || resend.isPending || prepared) return;
       if (!isManual) {
         resend.mutate(invitation);
         return;
@@ -95,6 +102,13 @@ export function useResendInvitation(): InvitationResend {
       ? (resend.variables?.accountId ?? null)
       : null,
     isManual,
+    canSend,
+    resendLabel: !canSend
+      ? unavailableLabel
+      : isManual
+        ? "Создать приглашение"
+        : "Отправить приглашение повторно",
+    mailSettings,
     prepared,
     closePrepared: () => setPrepared(undefined),
   };

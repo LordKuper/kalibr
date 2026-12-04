@@ -2,6 +2,7 @@ import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 import { Button, Card, Flex, Skeleton, Tag, Typography } from "antd";
 import { type ReactNode, useState } from "react";
 import { useNavigate, useParams } from "react-router";
+import { ErrorAlert } from "../../app/ErrorAlert";
 import { OrgUnitSelect } from "../org-structure/OrgUnitSelect";
 import { UnitHrModal } from "../org-structure/UnitHrModal";
 import { UnitPositionsModal } from "../org-structure/UnitPositionsModal";
@@ -203,13 +204,11 @@ function SetupRows({ unitId, data, resend }: SetupRowsProps) {
     if (account.state === "Invited") {
       return (
         <Button
-          disabled={resend.sendingAccountId !== null}
+          disabled={!resend.canSend || resend.sendingAccountId !== null}
           loading={resend.sendingAccountId === id}
           onClick={() => resend.send({ accountId: id, version })}
         >
-          {resend.isManual
-            ? "Создать приглашение"
-            : "Отправить приглашение повторно"}
+          {resend.resendLabel}
         </Button>
       );
     }
@@ -318,6 +317,15 @@ function SetupRows({ unitId, data, resend }: SetupRowsProps) {
           text={missingText(data.rows)}
         />
       )}
+      {resend.mailSettings.error &&
+        (data.headAccount?.state === "Invited" ||
+          data.hr?.account?.state === "Invited") && (
+          <ErrorAlert
+            title="Не удалось загрузить параметры доставки"
+            error={resend.mailSettings.error}
+            onRetry={() => void resend.mailSettings.refetch()}
+          />
+        )}
       <Card size="small" data-tour="connect-rows">
         <Flex vertical>
           {data.rows.map((row, index) => {

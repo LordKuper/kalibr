@@ -41,8 +41,9 @@ const SENDING_KEY = "send-user-mail";
 export function useSendUserMail() {
   const { message, modal } = App.useApp();
   const reportMail = useMailReport();
-  const { data: settings } = useMailSettings();
-  const isManual = settings?.smtpEnabled === false;
+  const mailSettings = useMailSettings();
+  const isManual = mailSettings.data?.smtpEnabled === false;
+  const canSend = mailSettings.isSuccess && !mailSettings.isFetching;
   const [prepared, setPrepared] = useState<{
     mail: PreparedAccountMail;
     kind: "invitation" | "reset";
@@ -93,7 +94,7 @@ export function useSendUserMail() {
 
   return {
     sendMail: (user: UserResponse) => {
-      if (send.isPending || prepared) return;
+      if (!canSend || send.isPending || prepared) return;
       if (!isManual) {
         send.mutate(user);
         return;
@@ -111,6 +112,8 @@ export function useSendUserMail() {
     },
     isSending: send.isPending,
     isManual,
+    canSend,
+    mailSettings,
     prepared,
     closePrepared: () => setPrepared(undefined),
   };

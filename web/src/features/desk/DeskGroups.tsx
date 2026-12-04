@@ -450,17 +450,18 @@ function ActionsCell({
           type="link"
           size="small"
           loading={isSendingThis}
-          disabled={resend.sendingAccountId != null && !isSendingThis}
+          disabled={
+            !resend.canSend ||
+            (resend.sendingAccountId != null && !isSendingThis)
+          }
           onClick={() => resend.send(invitation)}
           style={{ paddingInline: 0 }}
         >
-          {resend.isManual
-            ? isSendingThis
+          {isSendingThis
+            ? resend.isManual
               ? "Подготовка…"
-              : "Создать приглашение"
-            : isSendingThis
-              ? "Отправка…"
-              : "Отправить приглашение повторно"}
+              : "Отправка…"
+            : resend.resendLabel}
         </Button>
       )}
     </Flex>
