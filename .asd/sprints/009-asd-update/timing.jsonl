@@ -65,3 +65,27 @@
 {"op":"close","id":"impl-review-wave-1-iter-01-external","kind":"external-review","parent":"impl-review-wave-1-iter-01","start":"2026-12-04T21:16:15.986Z","end":"2026-12-04T21:18:12.220Z","outcome":"interrupted","attrs":{}}
 {"op":"close","id":"impl-review-wave-1-iter-01-combined","kind":"dispatch","parent":"impl-review-wave-1-iter-01","start":"2026-12-04T21:16:15.931Z","end":"2026-12-04T21:24:28.881Z","outcome":"done","attrs":{}}
 {"op":"close","id":"impl-review-wave-1-iter-01","kind":"review-iteration","parent":"impl-review#1","start":"2026-12-04T21:15:52.850Z","end":"2026-12-04T21:24:50.022Z","outcome":"done","attrs":{}}
+{"op":"close","id":"impl-review#1","kind":"phase","parent":null,"start":"2026-12-04T21:15:07.360Z","end":"2026-12-04T21:24:50.629Z","outcome":"done","attrs":{}}
+{"op":"open","id":"impl#2","kind":"phase","parent":null,"start":"2026-12-04T21:24:50.629Z","attrs":{}}
+{"op":"open","id":"review-fix wave-1/iter-01","kind":"dispatch","parent":"impl#2","start":"2026-12-04T21:25:07.791Z","attrs":{"agent":"asd-dev-escalated","tier":"escalated","model":"gpt-6.2-sol","context_bytes":79138}}
+{"op":"close","id":"review-fix wave-1/iter-01","kind":"dispatch","parent":"impl#2","start":"2026-12-04T21:25:07.791Z","end":"2026-12-04T21:32:45.231Z","outcome":"done","attrs":{"agent":"asd-dev-escalated","tier":"escalated","model":"gpt-6.2-sol","context_bytes":79138}}
+{"op":"open","id":"asd-tester impl#review-fix-1","kind":"dispatch","parent":"impl#2","start":"2026-12-04T21:32:51.701Z","attrs":{"agent":"asd-tester","tier":"standard","model":"gpt-6.2-sol","context_bytes":71713}}
+{"op":"open","id":"suite review-fix#1","kind":"suite","parent":"asd-tester impl#review-fix-1","start":"2026-12-04T21:36:51.182Z","attrs":{"scope":"named"}}
+{"op":"close","id":"suite review-fix#1","kind":"suite","parent":"asd-tester impl#review-fix-1","start":"2026-12-04T21:36:51.182Z","end":"2026-12-04T21:37:02.466Z","outcome":"done","attrs":{"scope":"named"}}
+{"op":"open","id":"suite review-fix#2","kind":"suite","parent":"asd-tester impl#review-fix-1","start":"2026-12-04T21:37:02.520Z","attrs":{"scope":"named"}}
+{"op":"close","id":"suite review-fix#2","kind":"suite","parent":"asd-tester impl#review-fix-1","start":"2026-12-04T21:37:02.520Z","end":"2026-12-04T21:37:46.669Z","outcome":"done","attrs":{"scope":"named"}}
+{"op":"open","id":"suite review-fix#3","kind":"suite","parent":"asd-tester impl#review-fix-1","start":"2026-12-04T21:39:38.602Z","attrs":{"scope":"named"}}
+{"op":"close","id":"suite review-fix#3","kind":"suite","parent":"asd-tester impl#review-fix-1","start":"2026-12-04T21:39:38.602Z","end":"2026-12-04T21:39:49.430Z","outcome":"done","attrs":{"scope":"named"}}
+{"op":"open","id":"suite review-fix#4","kind":"suite","parent":"asd-tester impl#review-fix-1","start":"2026-12-04T21:39:49.481Z","attrs":{"scope":"named"}}
+{"op":"close","id":"suite review-fix#4","kind":"suite","parent":"asd-tester impl#review-fix-1","start":"2026-12-04T21:39:49.481Z","end":"2026-12-04T21:40:30.633Z","outcome":"done","attrs":{"scope":"named"}}
+{"op":"open","id":"suite review-fix#5","kind":"suite","parent":"asd-tester impl#review-fix-1","start":"2026-12-04T21:41:20.694Z","attrs":{"scope":"named"}}
+{"op":"close","id":"suite review-fix#5","kind":"suite","parent":"asd-tester impl#review-fix-1","start":"2026-12-04T21:41:20.694Z","end":"2026-12-04T21:41:32.116Z","outcome":"done","attrs":{"scope":"named"}}
+{"op":"open","id":"suite review-fix#6","kind":"suite","parent":"asd-tester impl#review-fix-1","start":"2026-12-04T21:41:32.235Z","attrs":{"scope":"named"}}
+{"op":"close","id":"suite review-fix#6","kind":"suite","parent":"asd-tester impl#review-fix-1","start":"2026-12-04T21:41:32.235Z","end":"2026-12-04T21:41:37.540Z","outcome":"done","attrs":{"scope":"named"}}
+{"op":"open","id":"suite review-fix#7","kind":"suite","parent":"asd-tester impl#review-fix-1","start":"2026-12-04T21:41:37.599Z","attrs":{"scope":"named"}}
+{"op":"close","id":"suite review-fix#7","kind":"suite","parent":"asd-tester impl#review-fix-1","start":"2026-12-04T21:41:37.599Z","end":"2026-12-04T21:42:07.137Z","outcome":"done","attrs":{"scope":"named"}}
+{"op":"open","id":"suite review-fix#8","kind":"suite","parent":"asd-tester impl#review-fix-1","start":"2026-12-04T21:42:46.176Z","attrs":{"scope":"named"}}
+{"op":"close","id":"suite review-fix#8","kind":"suite","parent":"asd-tester impl#review-fix-1","start":"2026-12-04T21:42:46.176Z","end":"2026-12-04T21:42:51.089Z","outcome":"done","attrs":{"scope":"named"}}
+{"op":"open","id":"suite review-fix#9","kind":"suite","parent":"asd-tester impl#review-fix-1","start":"2026-12-04T21:45:04.973Z","attrs":{"scope":"named"}}
+{"op":"close","id":"suite review-fix#9","kind":"suite","parent":"asd-tester impl#review-fix-1","start":"2026-12-04T21:45:04.973Z","end":"2026-12-04T21:45:14.397Z","outcome":"done","attrs":{"scope":"named"}}
+{"op":"close","id":"asd-tester impl#review-fix-1","kind":"dispatch","parent":"impl#2","start":"2026-12-04T21:32:51.701Z","end":"2026-12-04T21:47:00.780Z","outcome":"done","attrs":{"agent":"asd-tester","tier":"standard","model":"gpt-6.2-sol","context_bytes":71713}}

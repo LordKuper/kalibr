@@ -65,3 +65,6 @@ A decision whose value must survive this sprint's archival is ALSO written into 
 - 2026-12-04 — impl-test: impacted set green (961 backend, 858 web), 11/0 tests
 - 2026-12-04 — impl-review wave-1/iter-01: внешнее ревью Claude sonnet пропущено из-за account-hold; список непроверенных файлов сохранён в external.md. Внутреннее ревью продолжается.
 - 2026-12-04 — impl-review wave-1/iter-01: combined CONCERNS, замечания 1–6 направлены в impl review-fix, затем impl-test и повторное ревью. Critical #3: проверены вызовы `NewAccount.CreateAsync`, `InviteEmployeeAsync`, `CreatePendingEmployeeAsync`; ветка без выдачи в `InviteEmployeeAsync` недостижима при текущих вызывающих сторонах, одноимённый статус списка оценки не удалять.
+- 2026-12-04 — route review-fix wave-1/iter-01: escalated, dispatch HEAD b884996a; risk change: authentication, change: security, change: broad-reasoning.
+- 2026-12-04 — route review-fix wave-1/iter-01 finding 5: standard, dispatch HEAD c4ca9d8b.
+- 2026-12-04 — impl fix for wave-1/iter-01: findings 1–6 resolved; код b34c9020, 918e9a8d, c4ca9d8b; тесты f336b7b6, 9c343500, ea8478a5, 192c24f3; матрица 17 событий 9cb5764e. PostgreSQL 7/7, web 193/193; старый код воспроизводит ошибки, новых дефектов нет.
