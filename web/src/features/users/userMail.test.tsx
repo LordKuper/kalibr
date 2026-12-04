@@ -197,7 +197,12 @@ describe("row menu (AC-6, AC-9, AC-11)", () => {
 
   it.each([
     ["resend-invitation", INVITED, "Создать приглашение", "accept-invitation"],
-    ["send-password-reset", ACTIVE, "Создать ссылку для сброса пароля", "reset-password"],
+    [
+      "send-password-reset",
+      ACTIVE,
+      "Создать ссылку для сброса пароля",
+      "reset-password",
+    ],
   ] as const)(
     "%s waits for the delivery mode and confirms a manual replacement (AC-3, AC-5, AC-8)",
     async (action, row, label, destination) => {
@@ -222,7 +227,9 @@ describe("row menu (AC-6, AC-9, AC-11)", () => {
       await user.click(pending);
       expect(fakeApi.calls(route)).toHaveLength(0);
 
-      await act(async () => settings.resolve(Response.json({ smtpEnabled: false })));
+      await act(async () =>
+        settings.resolve(Response.json({ smtpEnabled: false })),
+      );
       const manualAction = await screen.findByText(label, { exact: true });
       await user.click(manualAction);
       const confirm = within(await screen.findByRole("dialog"));
