@@ -14,6 +14,12 @@ const string SpaFallbackPattern = "{*path:nonfile:regex(^(?!api/).*$)}";
 
 var isToolingRun = Assembly.GetEntryAssembly()?.GetName().Name == "GetDocument.Insider";
 
+if (!isToolingRun && args is [AdminRecoveryCommand.Name, ..])
+{
+    Environment.ExitCode = await AdminRecoveryCommand.RunAsync(args);
+    return;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Logging.ClearProviders();

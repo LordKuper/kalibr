@@ -45,6 +45,7 @@ public static class UserManagementModule
             .AddCookie(SessionAuthentication.Scheme, options => SessionAuthentication.Configure(options, configuration));
 
         services.AddScoped<AdminBootstrapper>();
+        services.AddScoped<AdministratorRecovery>();
         services.AddScoped<IEmployeeAccounts, EmployeeAccounts>();
         services.AddScoped<IUserDirectory, UserDirectory>();
         services.AddScoped<IDeskSource, UserManagementDeskSource>();
@@ -82,5 +83,16 @@ public static class UserManagementModule
     {
         await using var scope = services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<AdminBootstrapper>().EnsureAdminAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Issues a password reset link for the sole active global administrator through a local operator command.
+    /// Returns null if the supplied account cannot be recovered. The caller must display a link only in a private terminal.
+    /// </summary>
+    public static async Task<string?> PrepareAdministratorRecoveryAsync(
+        this IServiceProvider services, Guid accountId, CancellationToken cancellationToken = default)
+    {
+        await using var scope = services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<AdministratorRecovery>().PrepareAsync(accountId, cancellationToken);
     }
 }
