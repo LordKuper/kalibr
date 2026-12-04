@@ -42,7 +42,7 @@ review:
   # External review via the other provider's CLI (Codex CLI wrapped in a Claude
   # session, Claude CLI wrapped in a Codex session), performed in parallel with
   # internal reviewers. Values: enabled | disabled
-  external_review: enabled
+  external_review: disabled
   codex_profile: ""
 
   # Maximum number of review iterations per severity level.
