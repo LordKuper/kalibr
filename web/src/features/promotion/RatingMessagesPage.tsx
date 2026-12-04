@@ -221,7 +221,7 @@ function RaterMessages({ waveId }: { waveId: string }) {
           return recipient && subject && body ? (
             <PreparedMail
               mail={{ recipient, subject, body, expiresAt }}
-              showInstructions={false}
+              inTable
             />
           ) : (
             <Typography.Text type="secondary">

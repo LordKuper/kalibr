@@ -28,10 +28,10 @@ function mailtoOf({ recipient, subject, body }: PreparedMessage) {
 /** Displays the one text used for both clipboard and the draft in the user's mail client. */
 export function PreparedMail({
   mail,
-  showInstructions = true,
+  inTable = false,
 }: {
   mail: PreparedMessage;
-  showInstructions?: boolean;
+  inTable?: boolean;
 }) {
   const fieldId = useId();
   const { message } = App.useApp();
@@ -84,7 +84,7 @@ export function PreparedMail({
           Ссылка действует до {DATE_TIME.format(expiresAt)}
         </Typography.Text>
       )}
-      {showInstructions && (
+      {!inTable && (
         <Alert
           type="info"
           showIcon
@@ -92,8 +92,18 @@ export function PreparedMail({
         />
       )}
       <Flex wrap gap="small">
-        <Button onClick={() => void copy()}>Копировать текст</Button>
-        <Button type="primary" href={mailtoOf(mail)}>
+        <Button
+          type={inTable ? "link" : "default"}
+          size={inTable ? "small" : undefined}
+          onClick={() => void copy()}
+        >
+          Копировать текст
+        </Button>
+        <Button
+          type={inTable ? "link" : "primary"}
+          size={inTable ? "small" : undefined}
+          href={mailtoOf(mail)}
+        >
           Подготовить письмо
         </Button>
       </Flex>
