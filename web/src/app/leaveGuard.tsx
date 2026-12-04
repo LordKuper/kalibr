@@ -76,6 +76,7 @@ export function LeaveGuardProvider({ children }: { children: ReactNode }) {
   const edits = useRef(new Map<string, GuardEntry>());
   const [, rerender] = useReducer((tick: number) => tick + 1, 0);
   const openDialog = useRef<"local" | "router" | null>(null);
+  const pendingLocalLeave = useRef<(() => void) | null>(null);
   const isPassed = useRef(false);
 
   const isUnsaved = useCallback(
@@ -149,8 +150,13 @@ export function LeaveGuardProvider({ children }: { children: ReactNode }) {
 
   const confirmLeave: LeaveGuard["confirmLeave"] = useCallback(
     (action, options) => {
-      if (!isPreparingMail())
-        ask(action, undefined, options?.keepsPreparedMail);
+      const leave = () => ask(action, undefined, options?.keepsPreparedMail);
+      if (isPreparingMail()) {
+        pendingLocalLeave.current = leave;
+        return;
+      }
+      pendingLocalLeave.current = null;
+      leave();
     },
     [ask, isPreparingMail],
   );
@@ -181,9 +187,11 @@ export function LeaveGuardProvider({ children }: { children: ReactNode }) {
   });
 
   useEffect(() => {
-    if (blocker.state !== "blocked" || isSavingNow) return;
-    if (isSaving()) return;
-    ask(blocker.proceed, blocker.reset);
+    if (isSavingNow || isSaving()) return;
+    const leave = pendingLocalLeave.current;
+    pendingLocalLeave.current = null;
+    if (blocker.state === "blocked") ask(blocker.proceed, blocker.reset);
+    else leave?.();
   }, [ask, blocker, isSaving, isSavingNow]);
 
   useLayoutEffect(() => {

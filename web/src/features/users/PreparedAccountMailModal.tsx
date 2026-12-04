@@ -17,12 +17,13 @@ export function PreparedAccountMailModal({
   return (
     <AppModal
       open
+      protectPreparedMail
       title={
         kind === "invitation"
           ? "Приглашение пользователя"
           : "Восстановление доступа"
       }
-      onCancel={close}
+      onCancel={onClose}
       footer={<Button onClick={close}>Закрыть</Button>}
     >
       <Flex vertical gap="middle">

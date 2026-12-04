@@ -28,16 +28,17 @@ function focusEntry(dialog: HTMLElement, body: HTMLElement) {
 /**
  * The application's dialog: antd `Modal` that, once opened, moves focus to its first form field, or to the primary
  * footer button when it has no field. A field that appears after the opening, as when a record is still loading, gets
- * the focus too, unless the user has already moved it inside the dialog. Re-renders never move focus. A form changed
- * in the dialog, or `isUnsaved`, makes closing it by the cross, Escape or the scrim ask for confirmation.
+ * the focus too, unless the user has already moved it inside the dialog. Re-renders never move focus. Closing by
+ * the cross, Escape or the scrim checks for unsaved edits, pending issuance or protected prepared mail.
  */
 export function AppModal({
   afterOpenChange,
   children,
   isUnsaved = false,
+  protectPreparedMail = false,
   onCancel,
   ...props
-}: ModalProps & { isUnsaved?: boolean }) {
+}: ModalProps & { isUnsaved?: boolean; protectPreparedMail?: boolean }) {
   const [isTouched, setIsTouched] = useState(false);
   const isModalUnsaved = !!props.open && (isTouched || isUnsaved);
   const { confirmLeave, isPreparingMail } = useLeaveGuard({
@@ -75,10 +76,11 @@ export function AppModal({
       {...props}
       afterOpenChange={handleOpenChange}
       onCancel={(event) => {
-        if (event.defaultPrevented || isPreparingMail()) return;
+        if (event.defaultPrevented) return;
         const close = () => onCancel?.(event);
-        if (isModalUnsaved) confirmLeave(close);
-        else close();
+        if (isModalUnsaved || protectPreparedMail || isPreparingMail()) {
+          confirmLeave(close);
+        } else close();
       }}
     >
       <Form.Provider
