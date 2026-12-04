@@ -76,5 +76,8 @@ A decision whose value must survive this sprint's archival is ALSO written into 
 - 2026-12-05 — impl assessment (adaptive): AC-11 реализован в согласованной границе, минимальные проверки зелёные; регрессии и прежнее устаревшее ожидание переданы в impl-test.
 - 2026-12-05 — route impl-test entry 3: standard, dispatch HEAD d9ce9aeb.
 - 2026-12-05 — impl-review wave-1/iter-02: combined CONCERNS, замечания 1–2 направлены в impl review-fix, затем impl-test и повторное ревью. Настройка пользователя `external_review: disabled` в 461c4791 сохранена.
+- 2026-12-05 — route review-fix wave-1/iter-02: standard, dispatch HEAD 208f2489; risk change: security, change: authentication.
+- 2026-12-05 — route review-fix wave-1/iter-02 tests: standard, dispatch HEAD fa74ed8b.
+- 2026-12-05 — impl fix for wave-1/iter-02: findings 1–2 resolved, production fa74ed8b, tests bb651395 и 3b1a1ae4, evidence 016863ea; 44/44 web, lint/build green, предыдущий код воспроизвёл 7 сбоев.
 - 2026-12-04 — impl-test entry 2: impacted set green (584 backend, 339 web), 1/0 tests
 - 2026-12-04 — impl-test entry 3: impacted set green (156 backend, 19 web), AC-11
