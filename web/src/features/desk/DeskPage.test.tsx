@@ -540,6 +540,30 @@ describe("an invitation sent again from the desk (AC-39, AC-40)", () => {
     ],
   };
 
+  it("restores manual invitation preparation when delivery settings are retried (AC-3, AC-5)", async () => {
+    answerWith(DESK, ["GlobalAdmin"]);
+    fakeApi.on("GET /api/v1/mail-settings", () => problem(503));
+    const user = userEvent.setup();
+    renderDesk();
+
+    const unavailable = await screen.findByRole("button", {
+      name: "Выдача ссылки недоступна",
+    });
+    expect(unavailable).toBeDisabled();
+    await user.click(unavailable);
+    expect(
+      fakeApi.calls("POST /api/v1/users/account-1/resend-invitation"),
+    ).toHaveLength(0);
+
+    fakeApi.on("GET /api/v1/mail-settings", () =>
+      Response.json({ smtpEnabled: false }),
+    );
+    await user.click(screen.getByRole("button", { name: "Повторить" }));
+    expect(
+      await screen.findByRole("button", { name: "Создать приглашение" }),
+    ).toBeEnabled();
+  });
+
   it("sends it with the account version the desk read, and reports that the letter went", async () => {
     answerWith(DESK, ["GlobalAdmin"]);
     fakeApi.on("POST /api/v1/users/account-1/resend-invitation", () =>
