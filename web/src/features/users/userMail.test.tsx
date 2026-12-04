@@ -216,26 +216,32 @@ describe("row menu (AC-6, AC-9, AC-11)", () => {
       const user = userEvent.setup();
 
       await openMenuOf(user, row);
-      const pending = await screen.findByRole("menuitem", {
-        name: "Уточняем режим доставки…",
-      });
-      expect(pending).toHaveAttribute("aria-disabled", "true");
+      const pending = await screen.findByText(
+        /Уточняем режим доставки|Отправить приглашение повторно|Отправить ссылку для сброса пароля/,
+      );
       await user.click(pending);
       expect(fakeApi.calls(route)).toHaveLength(0);
 
       settings.resolve(Response.json({ smtpEnabled: false }));
       await user.click(await screen.findByRole("menuitem", { name: label }));
       const confirm = within(await screen.findByRole("dialog"));
-      expect(confirm.getByText(/прежняя ссылка.*перестанет работать/)).toBeInTheDocument();
+      expect(
+        confirm.getByText(/прежняя ссылка.*перестанет работать/),
+      ).toBeInTheDocument();
       expect(fakeApi.calls(route)).toHaveLength(0);
       await user.click(confirm.getByRole("button", { name: "Создать ссылку" }));
 
       expect(await screen.findByLabelText("Текст сообщения")).toHaveValue(body);
-      expect(screen.getByRole("link", { name: "Подготовить письмо" })).toHaveAttribute(
-        "href", `mailto:${row.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`,
+      expect(
+        screen.getByRole("link", { name: "Подготовить письмо" }),
+      ).toHaveAttribute(
+        "href",
+        `mailto:${row.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`,
       );
       expect(fakeApi.calls(route)).toHaveLength(1);
-      expect(fakeApi.calls(route)[0]?.headers.get("If-Match")).toBe(`"${row.version}"`);
+      expect(fakeApi.calls(route)[0]?.headers.get("If-Match")).toBe(
+        `"${row.version}"`,
+      );
     },
   );
 

@@ -16,7 +16,7 @@ public sealed class PromotionDeskActionTests(PromotionHost fixture) : IClassFixt
     private static async Task<string[]?> KindsAsync(Member member, Guid objectId) => (await member.Client.ItemsAsync()).ItemOf(objectId)?.Kinds();
 
     [Fact]
-    public async Task Ac50_EachRoleIsAskedForItsActionAtItsStage_AndTheItemGoesWhenTheActionIsDone()
+    public async Task Ac50_Ac10_EachRoleIsAskedForItsActionAtItsStage_AndTheItemGoesWhenTheActionIsDone()
     {
         var scene = await fixture.NewSceneAsync();
         var raters = await scene.NewRatersAsync(3, 2);
@@ -36,9 +36,11 @@ public sealed class PromotionDeskActionTests(PromotionHost fixture) : IClassFixt
 
         await scene.PutInStageAsync(3);
 
-        var raterAsked = await KindsAsync(rater, id);
+        var raterAsked = (await rater.Client.ItemsAsync()).ItemFor(id);
+        var dates = (await rater.Client.GetAsync($"/api/v1/promotion/waves/{scene.WaveId}/session")).Expect(HttpStatusCode.OK);
         await scene.RateAsync([rater], id, 2, 4);
-        raterAsked.Should().Equal("PromotionRatingRequested");
+        raterAsked.Kinds().Should().Equal("PromotionRatingRequested");
+        raterAsked.FirstReason()["details"]!["until"]!.GetValue<string>().Should().Be(dates.Json!["endsOn"]![2]!.GetValue<string>());
         (await KindsAsync(rater, id)).Should().BeNull("the rater has answered");
         await scene.RateAsync(raters[1..], id, 2, 4);
 

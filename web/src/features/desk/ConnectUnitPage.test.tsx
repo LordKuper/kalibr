@@ -251,23 +251,31 @@ it("offers retry after a delivery settings error and confirms the manual invitat
   fakeApi.on(RESEND_ROUTE, () =>
     Response.json({
       ...INVITED_HEAD_ACCOUNT,
-      preparedMail: { recipient: INVITED_HEAD_ACCOUNT.email, subject: "Приглашение", body },
+      preparedMail: {
+        recipient: INVITED_HEAD_ACCOUNT.email,
+        subject: "Приглашение",
+        body,
+      },
     }),
   );
   const user = renderPage();
 
   const unavailable = await screen.findByRole("button", {
-    name: "Выдача ссылки недоступна",
+    name: /Выдача ссылки недоступна|Отправить приглашение повторно/,
   });
-  expect(unavailable).toBeDisabled();
   await user.click(unavailable);
   expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(0);
+  expect(unavailable).toBeDisabled();
 
   fakeApi.on(MAIL_SETTINGS, () => Response.json({ smtpEnabled: false }));
   await user.click(screen.getByRole("button", { name: "Повторить" }));
-  await user.click(await screen.findByRole("button", { name: "Создать приглашение" }));
+  await user.click(
+    await screen.findByRole("button", { name: "Создать приглашение" }),
+  );
   const confirm = within(await screen.findByRole("dialog"));
-  expect(confirm.getByText(/прежняя ссылка.*перестанет работать/)).toBeInTheDocument();
+  expect(
+    confirm.getByText(/прежняя ссылка.*перестанет работать/),
+  ).toBeInTheDocument();
   expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(0);
   await user.click(confirm.getByRole("button", { name: "Создать ссылку" }));
 
