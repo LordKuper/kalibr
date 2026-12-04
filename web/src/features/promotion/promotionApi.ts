@@ -117,6 +117,13 @@ export type PromotionDecision = NonNullable<
 /** One row of the ranking of the candidates of a commission. */
 export type RankingItem = components["schemas"]["RankingItemResponse"];
 
+/** A career session with actions available to the viewer in manual delivery mode. */
+export type CommissionSession =
+  components["schemas"]["CommissionSessionResponse"];
+
+/** The delivery state of one rater in the units the viewer heads. */
+export type RatingMessage = components["schemas"]["RatingMessageResponse"];
+
 /** A record together with the version the server tagged it with, which a save sends back. */
 export type Versioned<TRecord> = TRecord & { version: number };
 
@@ -125,6 +132,57 @@ export const promotionQueryKey = ["promotion"] as const;
 
 /** Rows of one page of the wave and application lists. */
 export const PROMOTION_PAGE_SIZE = 20;
+
+/** The career sessions where the viewer can act as a head or commission member. */
+export function myCommissionSessionsQuery(page: number) {
+  return queryOptions({
+    queryKey: [...promotionQueryKey, "my-commission-sessions", page],
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/api/v1/promotion/commission-sessions/mine", {
+          params: { query: { page, pageSize: PROMOTION_PAGE_SIZE } },
+        }),
+      ),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** The current rater list without issuing or reading any registration tokens. */
+export async function readRatingMessageStatuses(waveId: string) {
+  return unwrap(
+    await api.GET("/api/v1/promotion/waves/{waveId}/head/rater-messages", {
+      params: { path: { waveId } },
+    }),
+  );
+}
+
+/** Prepares messages for raters without replacing a working invitation. */
+export async function prepareRatingMessages(waveId: string) {
+  return unwrap(
+    await api.POST("/api/v1/promotion/waves/{waveId}/head/rater-messages", {
+      params: { path: { waveId } },
+    }),
+  );
+}
+
+/** Replaces an invitation only for the account version the head confirmed. */
+export async function replaceRatingMessage(
+  waveId: string,
+  employeeId: string,
+  version: number,
+) {
+  return unwrap(
+    await api.POST(
+      "/api/v1/promotion/waves/{waveId}/head/rater-messages/{employeeId}",
+      {
+        params: {
+          path: { waveId, employeeId },
+          header: { "If-Match": ifMatchOf(version) },
+        },
+      },
+    ),
+  );
+}
 
 /** The version a response is tagged with: the server sends it as the quoted entity tag, since bodies carry no version. */
 function versionOf(response: Response): number {

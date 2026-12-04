@@ -26,7 +26,13 @@ function mailtoOf({ recipient, subject, body }: PreparedMessage) {
 }
 
 /** Displays the one text used for both clipboard and the draft in the user's mail client. */
-export function PreparedMail({ mail }: { mail: PreparedMessage }) {
+export function PreparedMail({
+  mail,
+  showInstructions = true,
+}: {
+  mail: PreparedMessage;
+  showInstructions?: boolean;
+}) {
   const fieldId = useId();
   const { message } = App.useApp();
   const expiresAt = Date.parse(mail.expiresAt ?? "");
@@ -78,11 +84,13 @@ export function PreparedMail({ mail }: { mail: PreparedMessage }) {
           Ссылка действует до {DATE_TIME.format(expiresAt)}
         </Typography.Text>
       )}
-      <Alert
-        type="info"
-        showIcon
-        title="Скопируйте текст для передачи или откройте черновик в своей почтовой программе."
-      />
+      {showInstructions && (
+        <Alert
+          type="info"
+          showIcon
+          title="Скопируйте текст для передачи или откройте черновик в своей почтовой программе."
+        />
+      )}
       <Flex wrap gap="small">
         <Button onClick={() => void copy()}>Копировать текст</Button>
         <Button type="primary" href={mailtoOf(mail)}>

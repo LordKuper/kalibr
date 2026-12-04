@@ -2348,7 +2348,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["GetPromotionRaterMessages"];
         put?: never;
         post: operations["PreparePromotionRaterMessages"];
         delete?: never;
@@ -4164,7 +4164,7 @@ export interface components {
             version?: null | number;
         };
         /** @enum {unknown} */
-        RatingMessageStatus: "Ready" | "PreviouslyIssued" | "MissingConfirmedAddress" | "MissingAccount" | "RequiresAdministrator" | "Excluded" | "Unavailable";
+        RatingMessageStatus: "Ready" | "PendingPreparation" | "PreviouslyIssued" | "MissingConfirmedAddress" | "MissingAccount" | "RequiresAdministrator" | "Excluded" | "Unavailable";
         RatingRequest: {
             answers: components["schemas"]["RatingAnswerInput"][];
         };
@@ -16478,6 +16478,53 @@ export interface operations {
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetPromotionRaterMessages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                waveId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RatingMessageResponse"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Conflict */
             409: {

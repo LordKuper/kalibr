@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { ErrorAlert } from "../../app/ErrorAlert";
 import { contentMaxWidth } from "../../app/theme";
 import { useCurrentUser } from "../auth/useCurrentUser";
+import { CommissionSessions } from "./CommissionSessions";
 import { MyApplicationsView } from "./MyApplicationsView";
 import { OpenWavesView } from "./OpenWavesView";
 import {
@@ -43,6 +44,7 @@ export function PromotionHomePage() {
           action={<Link to={promotionPaths.ratings}>Перейти к оценке</Link>}
         />
       )}
+      {user?.employeeId && <CommissionSessions key={user.employeeId} />}
       <Flex vertical gap="middle" data-tour="promotion-waves">
         <Typography.Title level={2} style={{ margin: 0 }}>
           Карьерные сессии

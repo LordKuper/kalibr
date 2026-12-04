@@ -33,7 +33,11 @@ internal sealed class UserDirectory(
         user.PasswordHash != null,
         user.UserRoles.Any(role => role.RoleId == HrRoleId),
         user.UserRoles.Any(role => role.RoleId == GlobalAdminRoleId),
-        user.Version);
+        user.Version)
+    {
+        InvitationExpiresAt = user.PasswordHash == null && user.LinkTokenHash != null && user.LinkSecurityStamp == user.SecurityStamp
+            ? user.LinkExpiresAt : null,
+    };
 
     public Task<UserStatus?> FindAsync(Guid userId, CancellationToken cancellationToken = default) => context
         .Set<AppUser>()

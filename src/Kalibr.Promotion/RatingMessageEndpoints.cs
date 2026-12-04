@@ -26,8 +26,44 @@ internal static class RatingMessageEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
+        group.MapGet(string.Empty, ReadAsync).WithName("GetPromotionRaterMessages");
         group.MapPost(string.Empty, PrepareAsync).WithName("PreparePromotionRaterMessages");
         group.MapPost("/{employeeId:guid}", ReplaceAsync).WithName("ReplacePromotionRaterMessage");
+    }
+
+    private static async Task<Results<Ok<IReadOnlyList<RatingMessageResponse>>, NotFound, ProblemHttpResult>> ReadAsync(
+        Guid waveId,
+        AppDbContext context,
+        PromotionLocks locks,
+        ApplicationAccess access,
+        PromotionCalendar calendar,
+        RatingRecipients recipients,
+        IOptions<AppOptions> app,
+        TimeProvider time,
+        HttpResponse response,
+        CancellationToken cancellationToken)
+    {
+        response.Headers.CacheControl = "no-store";
+        if (app.Value.SmtpEnabled)
+        {
+            return TypedResults.NotFound();
+        }
+
+        await using var transaction = await locks.BeginSharedAsync(cancellationToken);
+        if (await locks.FindWaveForUpdateAsync(waveId, cancellationToken) is not { } wave
+            || (await HeadedUnitsAsync(context, access, wave, cancellationToken)) is not { Length: > 0 } unitIds)
+        {
+            return TypedResults.NotFound();
+        }
+
+        if (!IsReady(wave, calendar))
+        {
+            return Rejection.Conflict(UnavailableMessage);
+        }
+
+        var raters = await recipients.ReadAsync(waveId, unitIds, cancellationToken);
+        var now = time.GetUtcNow();
+        return DescribeRows(raters.Select(rater => DescribeOne(wave, rater, app.Value, now)));
     }
 
     private static async Task<Results<Ok<IReadOnlyList<RatingMessageResponse>>, NotFound, ProblemHttpResult>> PrepareAsync(
@@ -68,7 +104,7 @@ internal static class RatingMessageEndpoints
         }
 
         await transaction.CommitAsync(cancellationToken);
-        return TypedResults.Ok<IReadOnlyList<RatingMessageResponse>>([.. rows.OrderBy(row => row.EmployeeName, TextCollation.Comparer).ThenBy(row => row.EmployeeId)]);
+        return DescribeRows(rows);
     }
 
     private static async Task<Results<Ok<RatingMessageResponse>, NotFound, ProblemHttpResult>> ReplaceAsync(
@@ -130,8 +166,10 @@ internal static class RatingMessageEndpoints
     private static bool IsReady(PromotionWave wave, PromotionCalendar calendar) =>
         calendar.StageOf(wave) == PromotionStage.Rating && wave.ProcessedStage == PromotionStage.FormalCheck;
 
-    private static async Task<RatingMessageResponse> PrepareOneAsync(
-        PromotionWave wave, RatingRecipient rater, IUserDirectory users, AppOptions app, int? replaceVersion, CancellationToken cancellationToken)
+    private static Ok<IReadOnlyList<RatingMessageResponse>> DescribeRows(IEnumerable<RatingMessageResponse> rows) =>
+        TypedResults.Ok<IReadOnlyList<RatingMessageResponse>>([.. rows.OrderBy(row => row.EmployeeName, TextCollation.Comparer).ThenBy(row => row.EmployeeId)]);
+
+    private static RatingMessageResponse DescribeOne(PromotionWave wave, RatingRecipient rater, AppOptions app, DateTimeOffset? now)
     {
         var account = rater.Account;
         var status = rater switch
@@ -142,7 +180,7 @@ internal static class RatingMessageEndpoints
             { Account: null, ConfirmedEmail: null } => RatingMessageStatus.MissingConfirmedAddress,
             { Account: null } => RatingMessageStatus.MissingAccount,
             { IsUnitHead: true } or { Account: { IsGlobalAdmin: true } or { IsHr: true } } => RatingMessageStatus.RequiresAdministrator,
-            _ => RatingMessageStatus.Unavailable,
+            _ => RatingMessageStatus.PendingPreparation,
         };
         var row = new RatingMessageResponse(rater.Employee.Id, rater.Employee.FullName, rater.Candidates, status);
         if (account is { IsActive: true } && status == RatingMessageStatus.Ready)
@@ -150,7 +188,24 @@ internal static class RatingMessageEndpoints
             return row with { Recipient = account.Email, Subject = PromotionMail.RatingSubject, Body = Body(wave, rater.Candidates, app, invitation: null) };
         }
 
-        if (account is null || status != RatingMessageStatus.Unavailable || !rater.Employee.IsActive || account.IsBlocked)
+        if (account is not null && status == RatingMessageStatus.PendingPreparation && account.InvitationExpiresAt > now)
+        {
+            return row with
+            {
+                Status = RatingMessageStatus.PreviouslyIssued, Recipient = account.Email, ExpiresAt = account.InvitationExpiresAt, Version = account.Version,
+            };
+        }
+
+        return account is not null && status == RatingMessageStatus.PendingPreparation
+            ? row with { Recipient = account.Email, Version = account.Version }
+            : row;
+    }
+
+    private static async Task<RatingMessageResponse> PrepareOneAsync(
+        PromotionWave wave, RatingRecipient rater, IUserDirectory users, AppOptions app, int? replaceVersion, CancellationToken cancellationToken)
+    {
+        var row = DescribeOne(wave, rater, app, now: null);
+        if (rater.Account is not { } account || row.Status != RatingMessageStatus.PendingPreparation)
         {
             return row;
         }
@@ -158,7 +213,7 @@ internal static class RatingMessageEndpoints
         var prepared = await users.PrepareEmployeeInvitationAsync(account.Id, rater.Employee.Id, replaceVersion, cancellationToken);
         return prepared switch
         {
-            null => row,
+            null => row with { Status = RatingMessageStatus.Unavailable },
             { Mail: null } => row with
             {
                 Status = RatingMessageStatus.PreviouslyIssued, Recipient = account.Email, ExpiresAt = prepared.ExpiresAt, Version = prepared.Version,

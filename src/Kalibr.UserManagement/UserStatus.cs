@@ -14,6 +14,11 @@ namespace Kalibr.UserManagement;
 public sealed record UserStatus(Guid Id, string Email, Guid? EmployeeId, bool IsBlocked, bool IsRegistered, bool IsHr, bool IsGlobalAdmin, int Version)
 {
     /// <summary>
+    /// The expiration of the latest invitation under the current security stamp, even if it has expired.
+    /// </summary>
+    public DateTimeOffset? InvitationExpiresAt { get; init; }
+
+    /// <summary>
     /// Whether the account can act at all: neither blocked nor still invited.
     /// </summary>
     public bool IsActive => !IsBlocked && IsRegistered;

@@ -6,6 +6,7 @@ namespace Kalibr.Promotion;
 internal enum RatingMessageStatus
 {
     Ready,
+    PendingPreparation,
     PreviouslyIssued,
     MissingConfirmedAddress,
     MissingAccount,

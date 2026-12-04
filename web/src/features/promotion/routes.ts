@@ -12,6 +12,7 @@ export const promotionPaths = {
     `/promotion/applications/${applicationId}`,
   ratings: "/promotion/ratings",
   rating: (applicationId: string) => `/promotion/ratings/${applicationId}`,
+  ratingMessages: (waveId: string) => `/promotion/rating-messages/${waveId}`,
   raters: (applicationId: string) => `/promotion/raters/${applicationId}`,
   waves: "/promotion/waves",
   newWave: "/promotion/waves/new",
@@ -103,6 +104,13 @@ export const routes: RouteObject[] = [
     path: "/promotion/ratings/:applicationId",
     lazy: () =>
       import("./RatingPage").then((page) => ({ Component: page.RatingPage })),
+  },
+  {
+    path: "/promotion/rating-messages/:waveId",
+    lazy: () =>
+      import("./RatingMessagesPage").then((page) => ({
+        Component: page.RatingMessagesPage,
+      })),
   },
   {
     path: "/promotion/raters/:applicationId",
