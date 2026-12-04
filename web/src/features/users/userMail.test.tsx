@@ -223,6 +223,8 @@ describe("row menu (AC-6, AC-9, AC-11)", () => {
       expect(fakeApi.calls(route)).toHaveLength(0);
 
       settings.resolve(Response.json({ smtpEnabled: false }));
+      await user.click(screen.getByRole("heading", { name: "Пользователи" }));
+      await openMenuOf(user, row);
       await user.click(await screen.findByRole("menuitem", { name: label }));
       const confirm = within(await screen.findByRole("dialog"));
       expect(
