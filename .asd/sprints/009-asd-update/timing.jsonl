@@ -25,3 +25,11 @@
 {"op":"close","id":"task-8-dispatch","kind":"dispatch","parent":"impl#1","start":"2026-12-04T15:32:00.686Z","end":"2026-12-04T15:36:52.868Z","outcome":"done","attrs":{"agent":"asd-dev","tier":"standard","model":"gpt-6.2-sol","impl_wave":"8","context_bytes":79138,"context_digest":"910d0cee73e410e02956d3cdb3802ec5f18fed0b1502fe6af50177ac1dbb3740"}}
 {"op":"close","id":"impl#1","kind":"phase","parent":null,"start":"2026-12-04T14:37:15.346Z","end":"2026-12-04T15:41:18.411Z","outcome":"done","attrs":{}}
 {"op":"open","id":"impl-test#1","kind":"phase","parent":null,"start":"2026-12-04T15:41:18.411Z","attrs":{}}
+{"op":"open","id":"impl-test-entry1-strategy","kind":"dispatch","parent":"impl-test#1","start":"2026-12-04T15:42:03.968Z","attrs":{"agent":"asd-tester","tier":"standard","model":"gpt-6.2-sol","context_bytes":70778}}
+{"op":"open","id":"entry1-pre-backend","kind":"suite","parent":"impl-test-entry1-strategy","start":"2026-12-04T15:42:33.746Z","attrs":{"scope":"full"}}
+{"op":"open","id":"entry1-pre-web","kind":"suite","parent":"impl-test-entry1-strategy","start":"2026-12-04T15:42:52.139Z","attrs":{"scope":"full"}}
+{"op":"close","id":"entry1-pre-web","kind":"suite","parent":"impl-test-entry1-strategy","start":"2026-12-04T15:42:52.139Z","end":"2026-12-04T15:44:09.034Z","outcome":"done","attrs":{"scope":"full"}}
+{"op":"open","id":"entry1-pre-web-position","kind":"suite","parent":"impl-test-entry1-strategy","start":"2026-12-04T15:45:41.176Z","attrs":{"scope":"named"}}
+{"op":"close","id":"entry1-pre-web-position","kind":"suite","parent":"impl-test-entry1-strategy","start":"2026-12-04T15:45:41.176Z","end":"2026-12-04T15:45:49.971Z","outcome":"done","attrs":{"scope":"named"}}
+{"op":"close","id":"entry1-pre-backend","kind":"suite","parent":"impl-test-entry1-strategy","start":"2026-12-04T15:42:33.746Z","end":"2026-12-04T15:46:49.377Z","outcome":"done","attrs":{"scope":"full"}}
+{"op":"close","id":"impl-test-entry1-strategy","kind":"dispatch","parent":"impl-test#1","start":"2026-12-04T15:42:03.968Z","end":"2026-12-04T15:48:37.908Z","outcome":"done","attrs":{"agent":"asd-tester","tier":"standard","model":"gpt-6.2-sol","context_bytes":70778}}
