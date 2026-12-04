@@ -37,3 +37,5 @@ A decision whose value must survive this sprint's archival is ALSO written into 
 ## Entries
 
 <!-- entries appended below this line -->
+
+- 2026-12-04 — plan: исправлены примеры макетов: ссылки регистрации используют существующий фрагмент `#token`, переносы строк `mailto:` кодируются как CRLF; содержание согласованных сценариев не менялось.
