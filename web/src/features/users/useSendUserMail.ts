@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { App } from "antd";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { api } from "../../api/client";
 import { ifMatchOf } from "../../api/ifMatch";
 import { unwrap } from "../../api/unwrap";
@@ -44,11 +44,20 @@ export function useSendUserMail() {
   const mailSettings = useMailSettings();
   const isManual = mailSettings.data?.smtpEnabled === false;
   const canSend = mailSettings.isSuccess && !mailSettings.isFetching;
+  const confirmation = useRef<ReturnType<typeof modal.confirm> | null>(null);
   const [prepared, setPrepared] = useState<{
     mail: PreparedAccountMail;
     kind: "invitation" | "reset";
   }>();
   const queryClient = useQueryClient();
+  useLayoutEffect(
+    () => () => {
+      const dialog = confirmation.current;
+      confirmation.current = null;
+      dialog?.destroy();
+    },
+    [],
+  );
   const send = useMutation({
     mutationFn: async (user: UserResponse) => {
       const params = {
@@ -94,8 +103,9 @@ export function useSendUserMail() {
 
   return {
     sendMail: (user: UserResponse) => {
-      if (!canSend || send.isPending || prepared) return;
-      modal.confirm({
+      if (!canSend || send.isPending || prepared || confirmation.current)
+        return;
+      const dialog = modal.confirm({
         title: user.isInvited
           ? isManual
             ? "Создать новое приглашение?"
@@ -107,8 +117,15 @@ export function useSendUserMail() {
         okText: isManual ? "Создать ссылку" : "Отправить",
         cancelText: "Отмена",
         ...destructiveConfirm(false, {}, true),
-        onOk: () => send.mutateAsync(user).catch(() => undefined),
+        onOk: () => {
+          if (confirmation.current !== dialog) return;
+          return send.mutateAsync(user).catch(() => undefined);
+        },
+        afterClose: () => {
+          if (confirmation.current === dialog) confirmation.current = null;
+        },
       });
+      confirmation.current = dialog;
     },
     isSending: send.isPending,
     isManual,

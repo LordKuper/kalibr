@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { App } from "antd";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { api } from "../../api/client";
 import { ifMatchOf } from "../../api/ifMatch";
 import { deskQueryKey } from "../../api/queryClient";
@@ -34,7 +34,7 @@ export interface InvitationResend {
  * until closed because a passing toast is easy to miss. A refusal (stale version, blocked account) is reported and the
  * desk reread; nothing is retried by itself. One send at a time: the server answers only after the mail server does.
  */
-export function useResendInvitation(): InvitationResend {
+export function useResendInvitation(unitId?: string): InvitationResend {
   const { message, modal } = App.useApp();
   const mailSettings = useMailSettings();
   const isManual = mailSettings.data?.smtpEnabled === false;
@@ -42,8 +42,22 @@ export function useResendInvitation(): InvitationResend {
   const unavailableLabel = mailSettings.isError
     ? "Выдача ссылки недоступна"
     : "Уточняем режим доставки…";
+  const confirmation = useRef<{
+    unitId: string | undefined;
+    dialog: ReturnType<typeof modal.confirm>;
+  } | null>(null);
   const [prepared, setPrepared] = useState<PreparedAccountMail>();
   const queryClient = useQueryClient();
+  useLayoutEffect(
+    () => () => {
+      const active = confirmation.current;
+      if (active && active.unitId === unitId) {
+        confirmation.current = null;
+        active.dialog.destroy();
+      }
+    },
+    [unitId],
+  );
   const resend = useMutation({
     mutationFn: async (invitation: DeskInvitation) => {
       const account = unwrap(
@@ -84,8 +98,9 @@ export function useResendInvitation(): InvitationResend {
 
   return {
     send: (invitation) => {
-      if (!canSend || resend.isPending || prepared) return;
-      modal.confirm({
+      if (!canSend || resend.isPending || prepared || confirmation.current)
+        return;
+      const dialog = modal.confirm({
         title: isManual
           ? "Создать новое приглашение?"
           : "Отправить приглашение повторно?",
@@ -93,8 +108,16 @@ export function useResendInvitation(): InvitationResend {
         okText: isManual ? "Создать ссылку" : "Отправить",
         cancelText: "Отмена",
         ...destructiveConfirm(false, {}, true),
-        onOk: () => resend.mutateAsync(invitation).catch(() => undefined),
+        onOk: () => {
+          if (confirmation.current?.dialog !== dialog) return;
+          return resend.mutateAsync(invitation).catch(() => undefined);
+        },
+        afterClose: () => {
+          if (confirmation.current?.dialog === dialog)
+            confirmation.current = null;
+        },
       });
+      confirmation.current = { unitId, dialog };
     },
     sendingAccountId: resend.isPending
       ? (resend.variables?.accountId ?? null)

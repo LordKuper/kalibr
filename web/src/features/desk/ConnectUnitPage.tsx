@@ -102,7 +102,7 @@ const ACCOUNT_STATES: Record<Account["state"], string> = {
 export function ConnectUnitPage() {
   const { unitId } = useParams();
   const navigate = useNavigate();
-  const resend = useResendInvitation();
+  const resend = useResendInvitation(unitId);
   const setup = useQuery({
     ...unitSetupQuery(unitId ?? ""),
     enabled: unitId !== undefined,
