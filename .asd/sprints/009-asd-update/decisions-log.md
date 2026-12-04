@@ -74,4 +74,6 @@ A decision whose value must survive this sprint's archival is ALSO written into 
 - 2026-12-05 — route Task 9: standard, dispatch HEAD 33704a0f; risk change: security, change: authentication.
 - 2026-12-05 — Task 9: 8dab3dd9; Release build 0 ошибок/предупреждений, EF pending clean, npm lint/build/check:api успешны. Удалено состояние RequiresAdministrator и ролевое ограничение единственного маршрута подготовки; проверка категорий, прав, сохранения ролей и существующего HR-теста — impl-test.
 - 2026-12-05 — impl assessment (adaptive): AC-11 реализован в согласованной границе, минимальные проверки зелёные; регрессии и прежнее устаревшее ожидание переданы в impl-test.
+- 2026-12-05 — route impl-test entry 3: standard, dispatch HEAD d9ce9aeb.
 - 2026-12-04 — impl-test entry 2: impacted set green (584 backend, 339 web), 1/0 tests
+- 2026-12-04 — impl-test entry 3: impacted set green (156 backend, 19 web), AC-11
