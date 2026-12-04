@@ -7,3 +7,5 @@
 {"op":"close","id":"token-storage-decision","kind":"user-wait","parent":"plan#1","start":"2026-12-04T14:23:45.847Z","end":"2026-12-04T14:35:15.700Z","outcome":"done","attrs":{"gate":"token-storage"}}
 {"op":"close","id":"plan#1","kind":"phase","parent":null,"start":"2026-12-04T14:19:50.128Z","end":"2026-12-04T14:37:15.346Z","outcome":"done","attrs":{}}
 {"op":"open","id":"impl#1","kind":"phase","parent":null,"start":"2026-12-04T14:37:15.346Z","attrs":{}}
+{"op":"open","id":"task-1-dispatch","kind":"dispatch","parent":"impl#1","start":"2026-12-04T14:37:44.380Z","attrs":{"agent":"asd-dev","tier":"standard","model":"gpt-6.2-sol","impl_wave":"1","context_bytes":79138,"context_digest":"910d0cee73e410e02956d3cdb3802ec5f18fed0b1502fe6af50177ac1dbb3740"}}
+{"op":"close","id":"task-1-dispatch","kind":"dispatch","parent":"impl#1","start":"2026-12-04T14:37:44.380Z","end":"2026-12-04T14:41:14.250Z","outcome":"done","attrs":{"agent":"asd-dev","tier":"standard","model":"gpt-6.2-sol","impl_wave":"1","context_bytes":79138,"context_digest":"910d0cee73e410e02956d3cdb3802ec5f18fed0b1502fe6af50177ac1dbb3740"}}
