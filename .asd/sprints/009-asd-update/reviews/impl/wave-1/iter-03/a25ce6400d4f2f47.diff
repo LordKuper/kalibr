@@ -1,0 +1,699 @@
+diff --git a/.asd/sprints/009-asd-update/test-plan.md b/.asd/sprints/009-asd-update/test-plan.md
+index 9341dd5c..3ac1adee 100644
+--- a/.asd/sprints/009-asd-update/test-plan.md
++++ b/.asd/sprints/009-asd-update/test-plan.md
+@@ -13,6 +13,7 @@ responsibility:
+ | 1 | e918f936 | full change surface |
+ | 2 | e240c3f3 | delta since entry 1 |
+ | 3 | faed1825 | delta since entry 2 |
++| 4 | 046b2295 | delta since entry 3 |
+ 
+ До выбора новых проверок запущены существующие серверный и веб-наборы на `d782a17ef3ca1715731264330386229686e35bfa`. Платформа, управление пользователями, продвижение, рабочий стол, OpenAPI и общие компоненты SPA затронуты одновременно. После применения исключений consumer-review в diff 158 файлов, среди которых есть изменения от обновления ASD. Прогоны использовали рабочие команды проекта, веб-набор запускался под Node 24.15.0 и npm 11.12.1. Для следующего полного прогона запускать сервер и веб по очереди.
+ 
+@@ -20,6 +21,8 @@ responsibility:
+ 
+ В записи 3 предварительный прогон на `d9ce9aeb84c7cd3ac39ad220387797a99dc432c3` выявил устаревшее ожидание `RequiresAdministrator` для HR в `PromotionRatingMessageTests.Ac5_Ac8_ReplacementRequiresTheCurrentVersionAndAnExpiredLinkCannotBeSpent`. Получен `PreviouslyIssued`. Сервер: 154 прошло, 1 сбой, 0 пропусков, exit 2. Веб: 19 из 19 в 6 файлах, exit 0.
+ 
++В записи 4 предварительный прогон `npm --prefix web test -- src/features/users src/features/desk` на `004e5040ea0e1f7faea883027e06598c5da3932d` прошёл: 298 из 298 в 24 файлах, exit 0. HEAD совпал до и после прогона, пути к коду, тестам и заглушкам были чисты. Семь ожидаемых сбоев на прежнем коде описаны в записи 3 и в адресной перепроверке после ревью ниже.
++
+ ## Area runs
+ 
+ | Stage | Area | Command | Relevant paths | State | HEAD | Result |
+@@ -32,9 +35,8 @@ responsibility:
+ 
+ | Change | Material risk | Chosen check | Decision | Reason |
+ |---|---|---|---|---|
+-| AC-11 · Ручная выдача и перевыпуск ссылок | Прежний запрет может лишить назначенных HR, глобального администратора или руководителя регистрации; перевыпуск может раскрыть доступ вне назначения, оставить действующим старый токен или изменить права при погашении | Интеграционный, PostgreSQL | add | Один сценарий проверяет переход через HTTP от назначения до выдачи, подтверждённого перевыпуска и входа всех трёх получателей с прежними правами. Он проверяет этап, блокировку, область руководителя, отказы для других ролей и обязательную актуальную версию. |
+-| AC-5, AC-8 · Истечение и конкурентный перевыпуск | Изменение теста может потерять проверку истечения или принять два перевыпуска по одной версии | Интеграционный, PostgreSQL | keep | `Ac5_Ac8_ReplacementRequiresTheCurrentVersionAndAnExpiredLinkCannotBeSpent` сохраняет отказ по истёкшей ссылке, детерминированную гонку и одноразовость. Удалено устаревшее ожидание о роли HR, которое заменяет сценарий AC-11. |
+-| AC-11 · Отображение подготовленных ссылок | Удаление прежнего статуса может повлиять на обработку готового черновика и явное подтверждение замены | Компонентный и контрактный | none | `RatingMessagesPage.test.tsx` проверяет те же состояния выдачи и подтверждения для любого получателя. Готовые строки не зависят от роли получателя. Схема сверяется при сборке и проверке API. |
++| AC-3, AC-5, AC-8 · Подтверждение замены ссылки при устаревшем кэше SMTP | Приглашение или сброс пароля отзывает прежнюю ссылку до согласия отправителя | Компонентный | none | Два варианта в `userMail.test.tsx` и сценарий в `DeskPage.test.tsx` на прежнем коде обнаружили POST при первом клике. В текущем коде они проверяют предупреждение, отмену без POST, один POST после подтверждения и показ черновика из ручного ответа. Подключение подразделения использует тот же хук повторной отправки и отдельно проверяет открытие диалога в обоих режимах. |
++| AC-3, AC-5 · Ожидание режима доставки | Действие недоступно, а пользователь не видит причину | Компонентный | none | Четыре действующих сценария в `userMail.test.tsx`, `DeskPage.test.tsx` и `ConnectUnitPage.test.tsx` на прежнем коде не нашли видимый `role="status"`. На текущем коде они проверяют видимость текста, отсутствие POST до ответа и исчезновение пояснения после загрузки. |
+ 
+ ## Removed tests
+ 
+@@ -45,7 +47,6 @@ responsibility:
+ 
+ | Test | Gap proof | Regression proof |
+ |---|---|---|
+-| `PromotionRatingMessageTests.cs:Ac11_TheHeadCanIssueAndReplaceRegistrationLinksForAssignedPrivilegedRaters` | В изолированной копии `8dab3dd9^` без нового сценария пять прежних проверок после удаления устаревшего ожидания зелёные. `dotnet .asd/tmp/009-entry3-rater-proof/before/tests/Kalibr.Tests/bin/Debug/net10.0/Kalibr.Tests.dll -class Kalibr.Tests.PromotionRatingMessageTests -method- Kalibr.Tests.PromotionRatingMessageTests.Ac11_TheHeadCanIssueAndReplaceRegistrationLinksForAssignedPrivilegedRaters` → exit 0. | Fail-first на `8dab3dd9^`: `dotnet .asd/tmp/009-entry3-rater-proof/before/tests/Kalibr.Tests/bin/Debug/net10.0/Kalibr.Tests.dll -method Kalibr.Tests.PromotionRatingMessageTests.Ac11_TheHeadCanIssueAndReplaceRegistrationLinksForAssignedPrivilegedRaters` → exit 1, `Kalibr.Tests.PromotionRatingMessageTests.Ac11_TheHeadCanIssueAndReplaceRegistrationLinksForAssignedPrivilegedRaters`: глобальный администратор получил `RequiresAdministrator` вместо `Ready`. Проверен один тест, runs: 1. |
+ 
+ ## Suite run
+ 
+@@ -58,7 +59,7 @@ responsibility:
+ - Lint / build: pass — `npm --prefix web run lint`, `dotnet build Kalibr.slnx --tl:off` и `npm --prefix web run build` завершились с кодом 0. Сборка .NET без предупреждений.
+ - Allowance: проверки охватывают выдачу доступа и безопасное локальное восстановление с PostgreSQL, полный переход к круговой оценке без SMTP, адресность сообщений при SMTP, обнаружение действий комиссии и временное хранение черновика в веб-интерфейсе. Две детерминированные гонки и общие фикстуры обслуживают разные серверные контракты.
+ - HEAD: b9ed4f4cc8078096a191549e1843842d8a95e6c2
+-- Line delta: tests +892/−12 (net 880); other +7365/−3929 (net 3436)
++- Line delta: tests +1066/−45 (net 1021); other +7420/−3931 (net 3489)
+ 
+ Адресная перепроверка после ревью wave-1/iter-01. Идентификаторы версий совпали до и после прогонов. Пути к рабочему коду, тестам и заглушкам были чисты.
+ 
+@@ -90,6 +91,28 @@ responsibility:
+ - Lint / build: pass — `npm --prefix web run lint`, `dotnet build Kalibr.slnx --tl:off`, `npm --prefix web run build` и `npm --prefix web run check:api` завершились с кодом 0. Сборка .NET без предупреждений и ошибок.
+ - HEAD: c53b88ba455cefe857d2a9d32ff90338c3952077
+ 
++Адресная перепроверка после ревью wave-1/iter-02. Идентификаторы HEAD совпали до и после. Пути к рабочему коду, тестам, OpenAPI и заглушкам были чисты.
++
++- Command: `npm --prefix web test -- src/features/users/userMail.test.tsx src/features/desk/ConnectUnitPage.test.tsx src/features/desk/DeskPage.test.tsx`
++- Scope: named
++- Result: pass — 44 из 44 в 3 файлах, exit 0. Веб-раннер выводил сообщения jsdom о `getComputedStyle` с псевдоэлементами.
++- Lint / build: pass — `npm --prefix web run lint` и `npm --prefix web run build` завершились с кодом 0.
++- HEAD: 3b1a1ae457745375cacd26188af2feb35752ce9b
++
++В общем fail-first прогоне из таблицы Added tests также упали четыре расширенных случая: два варианта `waits for the delivery mode and confirms a manual replacement (AC-3, AC-5, AC-8)`, `explains the loading delivery mode and locks the unit choice until the letter is sent` и `explains the loading delivery mode, then sends with the account version and reports delivery`. Все четыре не нашли текст «Уточняем режим доставки…» с `role="status"`. Всего 7 ожидаемых сбоев, exit 1.
++
++Контрольный прогон записи 4. Перед запуском проверка `suite-git-check` подтвердила ожидаемый HEAD; тестовый набор запускался с Node 24.15.0.
++
++- Command: `npm --prefix web test -- src/features/users src/features/desk`.
++- Scope: impacted
++- Scope evidence: дельта затрагивает тесты управления пользователями и рабочего стола; набор охватывает проверки режима доставки и подтверждения повторной отправки в этих двух областях. Общие тестовые раннеры и инфраструктура не менялись.
++- Result: pass — веб 298 из 298 в 24 файлах, exit 0. Сбоев и пропусков нет. В выводе были сообщения jsdom о `getComputedStyle` с псевдоэлементами.
++- Lint / build: pass — `npm --prefix web run lint`, `dotnet build Kalibr.slnx --tl:off` и `npm --prefix web run build` завершились с кодом 0.
++- Smoke: skipped — в `commands.yaml` команда `smoke` не задана.
++- Allowance: проверки подтверждают отмену повторной отправки без POST и отправку после явного согласия, а также видимое объяснение ожидания режима доставки (AC-3, AC-5, AC-8).
++- HEAD: 0c2cc2f18bada87f74c681b5a07f51721428824e
++- Line delta: tests +1066/−45 (net 1021); other +7420/−3931 (net 3489).
++
+ ## Defects
+ 
+ | ID | Entry | Location | Symptom | Failing test | Status | Fix commit |
+diff --git a/web/src/features/desk/ConnectUnitPage.test.tsx b/web/src/features/desk/ConnectUnitPage.test.tsx
+index 467761e8..627f8b50 100644
+--- a/web/src/features/desk/ConnectUnitPage.test.tsx
++++ b/web/src/features/desk/ConnectUnitPage.test.tsx
+@@ -13,6 +13,7 @@ const CREATE_ROUTE = "POST /api/v1/users";
+ const RESEND_ROUTE = "POST /api/v1/users/acc-head/resend-invitation";
+ const MAIL_SETTINGS = "GET /api/v1/mail-settings";
+ const CREATE_LABEL = "Создать и отправить приглашение";
++const LOADING_DELIVERY = "Уточняем режим доставки…";
+ const SENDING_TEXT =
+   "Пока идёт отправка письма, выбор подразделения и повторная отправка в других строках недоступны.";
+ const HEAD = { id: "e-head", fullName: "Иванов Иван Иванович" };
+@@ -219,14 +220,31 @@ describe("the account of the one who is assigned is offered whether or not the o
+ });
+ 
+ describe("the unit page says why its choices are off while an invitation is being sent (AC-83)", () => {
+-  it("shows the reason and turns the choice of the unit off until the letter is sent", async () => {
++  it("explains the loading delivery mode and locks the unit choice until the letter is sent", async () => {
+     serve({ ...BOTH_PRESENT, headAccount: INVITED_HEAD_ACCOUNT });
++    const settings = deferred<Response>();
++    fakeApi.on(MAIL_SETTINGS, () => settings.promise);
+     const sent = deferred<Response>();
+     fakeApi.on(RESEND_ROUTE, () => sent.promise);
+     const user = renderPage();
++    const loading = await screen.findByText(LOADING_DELIVERY, {
++      selector: '[role="status"]',
++    });
++    expect(loading).toBeVisible();
++    const unavailable = screen.getByRole("button", { name: LOADING_DELIVERY });
++    expect(unavailable).toBeDisabled();
++    await user.click(unavailable);
++    expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(0);
++
++    settings.resolve(Response.json({ smtpEnabled: true }));
++    const resend = await screen.findByRole("button", {
++      name: "Отправить приглашение повторно",
++    });
++    expect(loading).not.toBeInTheDocument();
++    await user.click(resend);
+     await user.click(
+-      await screen.findByRole("button", {
+-        name: "Отправить приглашение повторно",
++      within(await screen.findByRole("dialog")).getByRole("button", {
++        name: "Отправить",
+       }),
+     );
+ 
+diff --git a/web/src/features/desk/ConnectUnitPage.tsx b/web/src/features/desk/ConnectUnitPage.tsx
+index dfc6d2b8..797d8e1d 100644
+--- a/web/src/features/desk/ConnectUnitPage.tsx
++++ b/web/src/features/desk/ConnectUnitPage.tsx
+@@ -1,5 +1,13 @@
+ import { type UseQueryResult, useQuery } from "@tanstack/react-query";
+-import { Button, Card, Flex, Skeleton, Tag, Typography } from "antd";
++import {
++  theme as antdTheme,
++  Button,
++  Card,
++  Flex,
++  Skeleton,
++  Tag,
++  Typography,
++} from "antd";
+ import { type ReactNode, useState } from "react";
+ import { useNavigate, useParams } from "react-router";
+ import { ErrorAlert } from "../../app/ErrorAlert";
+@@ -176,10 +184,14 @@ interface SetupRowsProps {
+ }
+ 
+ function SetupRows({ unitId, data, resend }: SetupRowsProps) {
++  const { token } = antdTheme.useToken();
+   const [dialog, setDialog] = useState<Dialog>(null);
+   const confirmBlock = useBlockUser();
+   const unit = { id: unitId, name: data.unit.at(-1)?.name ?? "" };
+   const gaps = data.rows.filter((row) => row.status === "Missing").length;
++  const hasInvitedAccount =
++    data.headAccount?.state === "Invited" ||
++    data.hr?.account?.state === "Invited";
+   const close = () => setDialog(null);
+   const open = (target: Dialog, label: string) => (
+     <Button onClick={() => setDialog(target)}>{label}</Button>
+@@ -317,15 +329,25 @@ function SetupRows({ unitId, data, resend }: SetupRowsProps) {
+           text={missingText(data.rows)}
+         />
+       )}
+-      {resend.mailSettings.error &&
+-        (data.headAccount?.state === "Invited" ||
+-          data.hr?.account?.state === "Invited") && (
+-          <ErrorAlert
+-            title="Не удалось загрузить параметры доставки"
+-            error={resend.mailSettings.error}
+-            onRetry={() => void resend.mailSettings.refetch()}
+-          />
+-        )}
++      {resend.mailSettings.error && hasInvitedAccount && (
++        <ErrorAlert
++          title="Не удалось загрузить параметры доставки"
++          error={resend.mailSettings.error}
++          onRetry={() => void resend.mailSettings.refetch()}
++        />
++      )}
++      {!resend.canSend && !resend.mailSettings.isError && hasInvitedAccount && (
++        <Typography.Text
++          role="status"
++          style={{
++            color: token.colorTextTertiary,
++            fontSize: token.fontSizeSM,
++            lineHeight: token.lineHeightSM,
++          }}
++        >
++          {resend.resendLabel}
++        </Typography.Text>
++      )}
+       <Card size="small" data-tour="connect-rows">
+         <Flex vertical>
+           {data.rows.map((row, index) => {
+diff --git a/web/src/features/desk/DeskGroups.tsx b/web/src/features/desk/DeskGroups.tsx
+index d88dc53c..d4598d8f 100644
+--- a/web/src/features/desk/DeskGroups.tsx
++++ b/web/src/features/desk/DeskGroups.tsx
+@@ -195,12 +195,31 @@ function GroupRows({
+   const isTruncated =
+     !isLoadingMore && items.length < requested && items.length < total;
+   const isSending = resend?.sendingAccountId != null;
++  const hasInvitationActions = items.some((item) => item.invitation);
+   const footerStyle: CSSProperties = {
+     padding: `${token.paddingSM}px ${token.padding}px`,
+     borderTop: `${token.lineWidth}px solid ${token.colorBorderSecondary}`,
+   };
+   return (
+     <>
++      {resend &&
++        !resend.canSend &&
++        !resend.mailSettings.isError &&
++        hasInvitationActions && (
++          <Typography.Text
++            role="status"
++            style={{
++              display: "block",
++              paddingInline: token.padding,
++              paddingBottom: token.paddingXS,
++              color: token.colorTextTertiary,
++              fontSize: token.fontSizeSM,
++              lineHeight: token.lineHeightSM,
++            }}
++          >
++            {resend.resendLabel}
++          </Typography.Text>
++        )}
+       <Table<DeskItem>
+         rowKey={(item) => `${item.object.type}:${item.object.id}`}
+         columns={columnsOf(group, resend)}
+@@ -240,7 +259,7 @@ function GroupRows({
+           </Flex>
+         )
+       )}
+-      {isSending && items.some((item) => item.invitation) && (
++      {isSending && hasInvitationActions && (
+         <Flex style={footerStyle}>
+           <Typography.Text
+             style={{
+diff --git a/web/src/features/desk/DeskPage.test.tsx b/web/src/features/desk/DeskPage.test.tsx
+index 004b79ba..9e6a4910 100644
+--- a/web/src/features/desk/DeskPage.test.tsx
++++ b/web/src/features/desk/DeskPage.test.tsx
+@@ -1,10 +1,16 @@
+-import { render, screen, waitFor, within } from "@testing-library/react";
++import {
++  fireEvent,
++  render,
++  screen,
++  waitFor,
++  within,
++} from "@testing-library/react";
+ import userEvent from "@testing-library/user-event";
+ import { MemoryRouter } from "react-router";
+ import { beforeEach, describe, expect, it } from "vitest";
+ import { queryClient } from "../../api/queryClient";
+ import { Providers } from "../../app/Providers";
+-import { fakeApi, problem } from "../../test/fakeApi";
++import { deferred, fakeApi, problem } from "../../test/fakeApi";
+ import { DeskPage } from "./DeskPage";
+ import type { Desk, DeskGroup, DeskItem, DeskKind } from "./deskApi";
+ 
+@@ -20,6 +26,8 @@ const ACCOUNT = {
+ };
+ const SHOW_MORE_STEP = 20;
+ const FIRST_ITEMS = 10;
++const MAIL_SETTINGS = "GET /api/v1/mail-settings";
++const LOADING_DELIVERY = "Уточняем режим доставки…";
+ 
+ function item(
+   group: DeskGroup,
+@@ -84,9 +92,7 @@ function renderDesk() {
+ 
+ beforeEach(() => {
+   queryClient.clear();
+-  fakeApi.on("GET /api/v1/mail-settings", () =>
+-    Response.json({ smtpEnabled: true }),
+-  );
++  fakeApi.on(MAIL_SETTINGS, () => Response.json({ smtpEnabled: true }));
+ });
+ 
+ describe("the desk page (AC-2…AC-9)", () => {
+@@ -519,6 +525,8 @@ describe("the columns of a group (AC-7, AC-8, AC-160)", () => {
+ });
+ 
+ describe("an invitation sent again from the desk (AC-39, AC-40)", () => {
++  const RESEND_ROUTE = "POST /api/v1/users/account-1/resend-invitation";
++  const RESEND_LABEL = "Отправить приглашение повторно";
+   const INVITED: DeskItem = {
+     object: {
+       type: "UserAccount",
+@@ -540,9 +548,18 @@ describe("an invitation sent again from the desk (AC-39, AC-40)", () => {
+     ],
+   };
+ 
++  async function openResend(user: ReturnType<typeof userEvent.setup>) {
++    await user.click(await screen.findByRole("button", { name: RESEND_LABEL }));
++  }
++
++  async function confirmResend(user: ReturnType<typeof userEvent.setup>) {
++    const confirm = within(await screen.findByRole("dialog"));
++    await user.click(confirm.getByRole("button", { name: "Отправить" }));
++  }
++
+   it("restores manual invitation preparation when delivery settings are retried (AC-3, AC-5)", async () => {
+     answerWith(DESK, ["GlobalAdmin"]);
+-    fakeApi.on("GET /api/v1/mail-settings", () => problem(503));
++    fakeApi.on(MAIL_SETTINGS, () => problem(503));
+     const user = userEvent.setup();
+     renderDesk();
+ 
+@@ -551,22 +568,20 @@ describe("an invitation sent again from the desk (AC-39, AC-40)", () => {
+     });
+     expect(unavailable).toBeDisabled();
+     await user.click(unavailable);
+-    expect(
+-      fakeApi.calls("POST /api/v1/users/account-1/resend-invitation"),
+-    ).toHaveLength(0);
++    expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(0);
+ 
+-    fakeApi.on("GET /api/v1/mail-settings", () =>
+-      Response.json({ smtpEnabled: false }),
+-    );
++    fakeApi.on(MAIL_SETTINGS, () => Response.json({ smtpEnabled: false }));
+     await user.click(screen.getByRole("button", { name: "Повторить" }));
+     expect(
+       await screen.findByRole("button", { name: "Создать приглашение" }),
+     ).toBeEnabled();
+   });
+ 
+-  it("sends it with the account version the desk read, and reports that the letter went", async () => {
++  it("explains the loading delivery mode, then sends with the account version and reports delivery", async () => {
+     answerWith(DESK, ["GlobalAdmin"]);
+-    fakeApi.on("POST /api/v1/users/account-1/resend-invitation", () =>
++    const settings = deferred<Response>();
++    fakeApi.on(MAIL_SETTINGS, () => settings.promise);
++    fakeApi.on(RESEND_ROUTE, () =>
+       Response.json({
+         id: "account-1",
+         email: "invited@test.local",
+@@ -576,27 +591,77 @@ describe("an invitation sent again from the desk (AC-39, AC-40)", () => {
+     const user = userEvent.setup();
+     renderDesk();
+ 
+-    await user.click(
+-      await screen.findByRole("button", {
+-        name: "Отправить приглашение повторно",
+-      }),
+-    );
++    const loading = await screen.findByText(LOADING_DELIVERY, {
++      selector: '[role="status"]',
++    });
++    expect(loading).toBeVisible();
++    const unavailable = screen.getByRole("button", { name: LOADING_DELIVERY });
++    expect(unavailable).toBeDisabled();
++    await user.click(unavailable);
++    expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(0);
++
++    settings.resolve(Response.json({ smtpEnabled: true }));
++    await openResend(user);
++    expect(loading).not.toBeInTheDocument();
++    await confirmResend(user);
+ 
+     expect(
+       await screen.findByText(
+         "Приглашение отправлено повторно: invited@test.local",
+       ),
+     ).toBeInTheDocument();
+-    const sent = fakeApi.calls(
+-      "POST /api/v1/users/account-1/resend-invitation",
+-    );
++    const sent = fakeApi.calls(RESEND_ROUTE);
+     expect(sent).toHaveLength(1);
+     expect(sent[0]?.headers.get("If-Match")).toBe('"7"');
+   });
+ 
++  it("confirms and handles a manual response with cached SMTP enabled (AC-3, AC-5, AC-8)", async () => {
++    answerWith(DESK, ["GlobalAdmin"]);
++    queryClient.setQueryData(["mail-settings"], { smtpEnabled: true });
++    fakeApi.on(MAIL_SETTINGS, () => Response.json({ smtpEnabled: false }));
++    const body = "https://kalibr.test/accept-invitation#token=prepared";
++    fakeApi.on(RESEND_ROUTE, () =>
++      Response.json({
++        id: INVITED.object.id,
++        email: INVITED.object.name,
++        mailSent: null,
++        preparedMail: {
++          recipient: INVITED.object.name,
++          subject: "Приглашение",
++          body,
++        },
++      }),
++    );
++    const user = userEvent.setup();
++    renderDesk();
++
++    await openResend(user);
++    expect(fakeApi.calls(MAIL_SETTINGS)).toHaveLength(0);
++    expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(0);
++    const dialog = await screen.findByRole("dialog");
++    const confirm = within(dialog);
++    expect(
++      confirm.getByText(/прежняя ссылка.*перестанет работать/),
++    ).toBeInTheDocument();
++    await user.click(confirm.getByRole("button", { name: "Отмена" }));
++    await waitFor(() => {
++      fireEvent.animationEnd(dialog);
++      fireEvent.transitionEnd(dialog);
++      expect(screen.queryByRole("dialog")).toBeNull();
++    });
++    expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(0);
++
++    await openResend(user);
++    expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(0);
++    await confirmResend(user);
++
++    expect(await screen.findByLabelText("Текст сообщения")).toHaveValue(body);
++    expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(1);
++  });
++
+   it("tells that the letter did not go, in a window that stays until closed", async () => {
+     answerWith(DESK, ["GlobalAdmin"]);
+-    fakeApi.on("POST /api/v1/users/account-1/resend-invitation", () =>
++    fakeApi.on(RESEND_ROUTE, () =>
+       Response.json({
+         id: "account-1",
+         email: "invited@test.local",
+@@ -606,11 +671,8 @@ describe("an invitation sent again from the desk (AC-39, AC-40)", () => {
+     const user = userEvent.setup();
+     renderDesk();
+ 
+-    await user.click(
+-      await screen.findByRole("button", {
+-        name: "Отправить приглашение повторно",
+-      }),
+-    );
++    await openResend(user);
++    await confirmResend(user);
+ 
+     expect(
+       (await screen.findAllByText("Письмо не отправлено"))[0],
+@@ -619,27 +681,20 @@ describe("an invitation sent again from the desk (AC-39, AC-40)", () => {
+ 
+   it("rereads the desk after the request is refused, and does not retry by itself", async () => {
+     answerWith(DESK, ["GlobalAdmin"]);
+-    fakeApi.on("POST /api/v1/users/account-1/resend-invitation", () =>
+-      problem(412),
+-    );
++    fakeApi.on(RESEND_ROUTE, () => problem(412));
+     const user = userEvent.setup();
+     renderDesk();
+-    await screen.findByRole("button", {
+-      name: "Отправить приглашение повторно",
+-    });
++    await screen.findByRole("button", { name: RESEND_LABEL });
+     const readsBefore = fakeApi.calls("GET /api/v1/desk").length;
+ 
+-    await user.click(
+-      screen.getByRole("button", { name: "Отправить приглашение повторно" }),
+-    );
++    await openResend(user);
++    await confirmResend(user);
+ 
+     await waitFor(() =>
+       expect(fakeApi.calls("GET /api/v1/desk").length).toBeGreaterThan(
+         readsBefore,
+       ),
+     );
+-    expect(
+-      fakeApi.calls("POST /api/v1/users/account-1/resend-invitation"),
+-    ).toHaveLength(1);
++    expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(1);
+   });
+ });
+diff --git a/web/src/features/desk/useResendInvitation.ts b/web/src/features/desk/useResendInvitation.ts
+index e333c84c..e2a82621 100644
+--- a/web/src/features/desk/useResendInvitation.ts
++++ b/web/src/features/desk/useResendInvitation.ts
+@@ -85,14 +85,12 @@ export function useResendInvitation(): InvitationResend {
+   return {
+     send: (invitation) => {
+       if (!canSend || resend.isPending || prepared) return;
+-      if (!isManual) {
+-        resend.mutate(invitation);
+-        return;
+-      }
+       modal.confirm({
+-        title: "Создать новое приглашение?",
++        title: isManual
++          ? "Создать новое приглашение?"
++          : "Отправить приглашение повторно?",
+         content: "Если прежняя ссылка ещё действует, она перестанет работать.",
+-        okText: "Создать ссылку",
++        okText: isManual ? "Создать ссылку" : "Отправить",
+         cancelText: "Отмена",
+         ...destructiveConfirm(false, {}, true),
+         onOk: () => resend.mutateAsync(invitation).catch(() => undefined),
+diff --git a/web/src/features/users/UserListPage.tsx b/web/src/features/users/UserListPage.tsx
+index 8ccc0ed6..aad48ccb 100644
+--- a/web/src/features/users/UserListPage.tsx
++++ b/web/src/features/users/UserListPage.tsx
+@@ -232,6 +232,20 @@ export function UserListPage() {
+           onRetry={() => void mailSettings.refetch()}
+         />
+       )}
++      {!canSend &&
++        !mailSettings.isError &&
++        data?.items.some((user) => !user.isBlocked) && (
++          <Typography.Text
++            role="status"
++            style={{
++              color: token.colorTextTertiary,
++              fontSize: token.fontSizeSM,
++              lineHeight: token.lineHeightSM,
++            }}
++          >
++            {unavailableMailLabel}
++          </Typography.Text>
++        )}
+       <Table<UserResponse>
+         data-tour="users-table"
+         rowKey="id"
+diff --git a/web/src/features/users/useSendUserMail.ts b/web/src/features/users/useSendUserMail.ts
+index 73515c30..f7e27583 100644
+--- a/web/src/features/users/useSendUserMail.ts
++++ b/web/src/features/users/useSendUserMail.ts
+@@ -95,16 +95,16 @@ export function useSendUserMail() {
+   return {
+     sendMail: (user: UserResponse) => {
+       if (!canSend || send.isPending || prepared) return;
+-      if (!isManual) {
+-        send.mutate(user);
+-        return;
+-      }
+       modal.confirm({
+         title: user.isInvited
+-          ? "Создать новое приглашение?"
+-          : "Создать ссылку для сброса пароля?",
++          ? isManual
++            ? "Создать новое приглашение?"
++            : "Отправить приглашение повторно?"
++          : isManual
++            ? "Создать ссылку для сброса пароля?"
++            : "Отправить ссылку для сброса пароля?",
+         content: "Если прежняя ссылка ещё действует, она перестанет работать.",
+-        okText: "Создать ссылку",
++        okText: isManual ? "Создать ссылку" : "Отправить",
+         cancelText: "Отмена",
+         ...destructiveConfirm(false, {}, true),
+         onOk: () => send.mutateAsync(user).catch(() => undefined),
+diff --git a/web/src/features/users/userMail.test.tsx b/web/src/features/users/userMail.test.tsx
+index a6010e81..032cd246 100644
+--- a/web/src/features/users/userMail.test.tsx
++++ b/web/src/features/users/userMail.test.tsx
+@@ -1,4 +1,11 @@
+-import { act, render, screen, waitFor, within } from "@testing-library/react";
++import {
++  act,
++  fireEvent,
++  render,
++  screen,
++  waitFor,
++  within,
++} from "@testing-library/react";
+ import userEvent from "@testing-library/user-event";
+ import { beforeEach, describe, expect, it } from "vitest";
+ import { queryClient } from "../../api/queryClient";
+@@ -38,6 +45,7 @@ const RESET_LINK = /Отправить ссылку для сброса паро
+ const OLD_RESET = /Сбросить пароль/;
+ const MAIL_NOT_SENT = /Почтовый сервер не принял письмо/;
+ const MAIL_SETTINGS = "GET /api/v1/mail-settings";
++const LOADING_DELIVERY = "Уточняем режим доставки…";
+ 
+ function serveUsers() {
+   fakeApi.on("GET /api/v1/users", () =>
+@@ -72,6 +80,11 @@ async function openMenuOf(
+   );
+ }
+ 
++async function confirmSend(user: ReturnType<typeof userEvent.setup>) {
++  const confirm = within(await screen.findByRole("dialog"));
++  await user.click(confirm.getByRole("button", { name: "Отправить" }));
++}
++
+ const rowOf = (row: UserResponse) =>
+   within(screen.getByText(row.email).closest("tr") as HTMLElement);
+ 
+@@ -184,6 +197,7 @@ describe("row menu (AC-6, AC-9, AC-11)", () => {
+ 
+       await openMenuOf(user, row);
+       await user.click(await screen.findByRole("menuitem", { name: item }));
++      await confirmSend(user);
+ 
+       expect(await screen.findByText(sentText)).toBeInTheDocument();
+       const [request] = fakeApi.calls(`POST /api/v1/users/${row.id}/${action}`);
+@@ -195,6 +209,52 @@ describe("row menu (AC-6, AC-9, AC-11)", () => {
+     },
+   );
+ 
++  it.each([
++    ["resend-invitation", INVITED, RESEND, "accept-invitation"],
++    ["send-password-reset", ACTIVE, RESET_LINK, "reset-password"],
++  ] as const)(
++    "%s confirms and handles a manual response with cached SMTP enabled (AC-3, AC-5, AC-8)",
++    async (action, row, item, destination) => {
++      queryClient.setQueryData(["mail-settings"], { smtpEnabled: true });
++      fakeApi.on(MAIL_SETTINGS, () => Response.json({ smtpEnabled: false }));
++      const route = `POST /api/v1/users/${row.id}/${action}`;
++      const body = `https://kalibr.test/${destination}#token=prepared`;
++      fakeApi.on(route, () =>
++        Response.json({
++          ...row,
++          preparedMail: { recipient: row.email, subject: "Новая ссылка", body },
++        }),
++      );
++      await openUsers();
++      const user = userEvent.setup();
++
++      await openMenuOf(user, row);
++      await user.click(await screen.findByRole("menuitem", { name: item }));
++      expect(fakeApi.calls(MAIL_SETTINGS)).toHaveLength(0);
++      expect(fakeApi.calls(route)).toHaveLength(0);
++      const dialog = await screen.findByRole("dialog");
++      const confirm = within(dialog);
++      expect(
++        confirm.getByText(/прежняя ссылка.*перестанет работать/),
++      ).toBeInTheDocument();
++      await user.click(confirm.getByRole("button", { name: "Отмена" }));
++      await waitFor(() => {
++        fireEvent.animationEnd(dialog);
++        fireEvent.transitionEnd(dialog);
++        expect(screen.queryByRole("dialog")).toBeNull();
++      });
++      expect(fakeApi.calls(route)).toHaveLength(0);
++
++      await openMenuOf(user, row);
++      await user.click(await screen.findByRole("menuitem", { name: item }));
++      expect(fakeApi.calls(route)).toHaveLength(0);
++      await confirmSend(user);
++
++      expect(await screen.findByLabelText("Текст сообщения")).toHaveValue(body);
++      expect(fakeApi.calls(route)).toHaveLength(1);
++    },
++  );
++
+   it.each([
+     ["resend-invitation", INVITED, "Создать приглашение", "accept-invitation"],
+     [
+@@ -220,10 +280,14 @@ describe("row menu (AC-6, AC-9, AC-11)", () => {
+       await openUsers();
+       const user = userEvent.setup();
+ 
++      const loading = await screen.findByText(LOADING_DELIVERY, {
++        selector: '[role="status"]',
++      });
++      expect(loading).toBeVisible();
+       await openMenuOf(user, row);
+-      const pending = await screen.findByText(
+-        /Уточняем режим доставки|Отправить приглашение повторно|Отправить ссылку для сброса пароля/,
+-      );
++      const pending = await screen.findByText(LOADING_DELIVERY, {
++        ignore: '[role="status"]',
++      });
+       await user.click(pending);
+       expect(fakeApi.calls(route)).toHaveLength(0);
+ 
+@@ -231,6 +295,7 @@ describe("row menu (AC-6, AC-9, AC-11)", () => {
+         settings.resolve(Response.json({ smtpEnabled: false })),
+       );
+       const manualAction = await screen.findByText(label, { exact: true });
++      expect(loading).not.toBeInTheDocument();
+       await user.click(manualAction);
+       const confirm = within(await screen.findByRole("dialog"));
+       expect(
+@@ -264,6 +329,7 @@ describe("row menu (AC-6, AC-9, AC-11)", () => {
+ 
+     await openMenuOf(user, INVITED);
+     await user.click(await screen.findByRole("menuitem", { name: RESEND }));
++    await confirmSend(user);
+ 
+     expect(await screen.findByText("Отправка письма…")).toBeInTheDocument();
+     await openMenuOf(user, INVITED);
+@@ -290,6 +356,7 @@ describe("row menu (AC-6, AC-9, AC-11)", () => {
+ 
+     await openMenuOf(user, INVITED);
+     await user.click(await screen.findByRole("menuitem", { name: RESEND }));
++    await confirmSend(user);
+ 
+     expect(await screen.findByText(MAIL_NOT_SENT)).toBeInTheDocument();
+     expect(
+@@ -306,6 +373,7 @@ describe("row menu (AC-6, AC-9, AC-11)", () => {
+ 
+     await openMenuOf(user, INVITED);
+     await user.click(await screen.findByRole("menuitem", { name: RESEND }));
++    await confirmSend(user);
+ 
+     expect(
+       await screen.findByText(/Данные изменены другим пользователем/),
