@@ -232,6 +232,20 @@ export function UserListPage() {
           onRetry={() => void mailSettings.refetch()}
         />
       )}
+      {!canSend &&
+        !mailSettings.isError &&
+        data?.items.some((user) => !user.isBlocked) && (
+          <Typography.Text
+            role="status"
+            style={{
+              color: token.colorTextTertiary,
+              fontSize: token.fontSizeSM,
+              lineHeight: token.lineHeightSM,
+            }}
+          >
+            {unavailableMailLabel}
+          </Typography.Text>
+        )}
       <Table<UserResponse>
         data-tour="users-table"
         rowKey="id"

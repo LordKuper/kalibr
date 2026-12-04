@@ -95,16 +95,16 @@ export function useSendUserMail() {
   return {
     sendMail: (user: UserResponse) => {
       if (!canSend || send.isPending || prepared) return;
-      if (!isManual) {
-        send.mutate(user);
-        return;
-      }
       modal.confirm({
         title: user.isInvited
-          ? "Создать новое приглашение?"
-          : "Создать ссылку для сброса пароля?",
+          ? isManual
+            ? "Создать новое приглашение?"
+            : "Отправить приглашение повторно?"
+          : isManual
+            ? "Создать ссылку для сброса пароля?"
+            : "Отправить ссылку для сброса пароля?",
         content: "Если прежняя ссылка ещё действует, она перестанет работать.",
-        okText: "Создать ссылку",
+        okText: isManual ? "Создать ссылку" : "Отправить",
         cancelText: "Отмена",
         ...destructiveConfirm(false, {}, true),
         onOk: () => send.mutateAsync(user).catch(() => undefined),

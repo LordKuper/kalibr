@@ -85,14 +85,12 @@ export function useResendInvitation(): InvitationResend {
   return {
     send: (invitation) => {
       if (!canSend || resend.isPending || prepared) return;
-      if (!isManual) {
-        resend.mutate(invitation);
-        return;
-      }
       modal.confirm({
-        title: "Создать новое приглашение?",
+        title: isManual
+          ? "Создать новое приглашение?"
+          : "Отправить приглашение повторно?",
         content: "Если прежняя ссылка ещё действует, она перестанет работать.",
-        okText: "Создать ссылку",
+        okText: isManual ? "Создать ссылку" : "Отправить",
         cancelText: "Отмена",
         ...destructiveConfirm(false, {}, true),
         onOk: () => resend.mutateAsync(invitation).catch(() => undefined),

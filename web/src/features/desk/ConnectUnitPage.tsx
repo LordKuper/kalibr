@@ -1,5 +1,13 @@
 import { type UseQueryResult, useQuery } from "@tanstack/react-query";
-import { Button, Card, Flex, Skeleton, Tag, Typography } from "antd";
+import {
+  theme as antdTheme,
+  Button,
+  Card,
+  Flex,
+  Skeleton,
+  Tag,
+  Typography,
+} from "antd";
 import { type ReactNode, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { ErrorAlert } from "../../app/ErrorAlert";
@@ -176,10 +184,14 @@ interface SetupRowsProps {
 }
 
 function SetupRows({ unitId, data, resend }: SetupRowsProps) {
+  const { token } = antdTheme.useToken();
   const [dialog, setDialog] = useState<Dialog>(null);
   const confirmBlock = useBlockUser();
   const unit = { id: unitId, name: data.unit.at(-1)?.name ?? "" };
   const gaps = data.rows.filter((row) => row.status === "Missing").length;
+  const hasInvitedAccount =
+    data.headAccount?.state === "Invited" ||
+    data.hr?.account?.state === "Invited";
   const close = () => setDialog(null);
   const open = (target: Dialog, label: string) => (
     <Button onClick={() => setDialog(target)}>{label}</Button>
@@ -317,15 +329,25 @@ function SetupRows({ unitId, data, resend }: SetupRowsProps) {
           text={missingText(data.rows)}
         />
       )}
-      {resend.mailSettings.error &&
-        (data.headAccount?.state === "Invited" ||
-          data.hr?.account?.state === "Invited") && (
-          <ErrorAlert
-            title="Не удалось загрузить параметры доставки"
-            error={resend.mailSettings.error}
-            onRetry={() => void resend.mailSettings.refetch()}
-          />
-        )}
+      {resend.mailSettings.error && hasInvitedAccount && (
+        <ErrorAlert
+          title="Не удалось загрузить параметры доставки"
+          error={resend.mailSettings.error}
+          onRetry={() => void resend.mailSettings.refetch()}
+        />
+      )}
+      {!resend.canSend && !resend.mailSettings.isError && hasInvitedAccount && (
+        <Typography.Text
+          role="status"
+          style={{
+            color: token.colorTextTertiary,
+            fontSize: token.fontSizeSM,
+            lineHeight: token.lineHeightSM,
+          }}
+        >
+          {resend.resendLabel}
+        </Typography.Text>
+      )}
       <Card size="small" data-tour="connect-rows">
         <Flex vertical>
           {data.rows.map((row, index) => {
