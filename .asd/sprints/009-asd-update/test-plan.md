@@ -67,6 +67,15 @@ responsibility:
 
 ## Suite run
 
+Контрольный прогон записи 9 после добавления регрессии создания и перевыпуска. Node 24.15.0.
+
+- Command: `npm --prefix web test -- --maxWorkers=6 src/app src/features/auth src/features/career src/features/desk src/features/org-import src/features/org-structure src/features/positions src/features/promotion src/features/users`.
+- Scope: impacted
+- Scope evidence: дельта меняет подключение подразделения, общую форму пользователя и повторную выдачу с рабочего стола. Проверены прямые потребители в `desk` и `users`, оболочка SPA и все области, использующие общий guard и `AppModal`. Серверные контракты и общий тестовый запуск вне дельты. HEAD и чистые пути к коду, тестам, OpenAPI и заглушкам совпали до и после прогона.
+- Result: pass — 889 из 889 тестов в 84 файлах, exit 0. Сбоев и пропусков нет. В выводе были сообщения jsdom о `getComputedStyle` с псевдоэлементами.
+- Lint / build: pass — `npm --prefix web run lint`, `dotnet build Kalibr.slnx --tl:off` и `npm --prefix web run build` завершились с кодом 0. Сборка .NET без предупреждений и ошибок.
+- HEAD: 8d33ffae600d049725f2e7b1cdfc038b55bc5c64
+
 Контрольный прогон записи 8 после добавления регрессии D-2, Node 24.15.0.
 
 - Command: `npm --prefix web test -- --maxWorkers=6 src/app src/features/auth src/features/career src/features/desk src/features/org-import src/features/org-structure src/features/positions src/features/promotion src/features/users`.
