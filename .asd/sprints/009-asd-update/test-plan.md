@@ -61,6 +61,7 @@ responsibility:
 |---|---|---|---|---|
 | AC-3, AC-5 · Первое приглашение руководителю или HR из подразделения | Между чтением строки и созданием аккаунта может измениться назначение или источник HR. | HTTP с PostgreSQL и SMTP-приёмником | none | Два случая `ACreateWaitingForAUnitAssignmentChange` воспроизводят смену назначения под блокировкой дерева и проверяют 412, отсутствие аккаунта, токена и письма. `CreateForTheCurrentUnitAssignment_IssuesAUsableLink` проверяет верный и неверный источник HR и погашение новой ручной ссылки. Fail-first зафиксирован в записи 11. |
 | AC-3, AC-5 · Контекст создания и ответ 412 в форме | Неполный контекст или неверная роль могут пройти проверку. После отказа форма может потерять адрес или позволить повторить запрос для прежнего получателя. | HTTP-контракт и компонентный тест | none | `UnitCreateValidatesContextRolesAndAdministratorAccess` проверяет роли, доступ и неполный контекст. Варианты `reloads setup after a rejected $who invitation and keeps the stale address` проверяют query, повторное чтение, сохранение адреса и блокировку повторной отправки. Прежнее создание без query покрыто в `UnitInvitationRaceTests`, в разделе «Пользователи» и в сценарии приёма сотрудника. |
+| AC-3, AC-5, user-management AC-47 · Удаление подразделения при открытой форме | Адрес и имя сотрудника теряются после 404 или остаётся доступной выдача для прежней строки. | Компонентный тест | add | Моки ответов различают 404 при перечитывании после 412 и 404 до POST. Проверяются заблокированные действия, подтверждение выхода и сохранение черновика после ошибки повторного чтения. Сценарий 401/403 проверяет очистку адреса и пустую форму после восстановления. Существующая матрица 401/403/404 проверяет очистку подготовленной ссылки и отсутствие старых данных без черновика. |
 
 ## Removed tests
 
@@ -71,8 +72,19 @@ responsibility:
 
 | Test | Gap proof | Regression proof |
 |---|---|---|
+| `ConnectUnitPage.test.tsx: keeps the $who draft after 412 and a deleted-unit reread` | `412\|404` в `ConnectUnitPage.test.tsx`: прежние тесты перечитывали успешный ответ после 412 или проверяли 404 после подготовки текста. Последовательность 412 → 404 с открытым черновиком не проверялась. | fail-first на `e370658c`: `npm --prefix web test -- --maxWorkers=2 src/features/desk/ConnectUnitPage.test.tsx -t 'deleted-unit reread\|background 404 before POST'` → exit 1. Варианты руководителя и HR оба упали на отсутствии поля E-mail после 404. Запусков: 2 для общего фильтра. |
+| `ConnectUnitPage.test.tsx: blocks a draft and stale actions on a background 404 before POST` | `404` в `ConnectUnitPage.test.tsx`: не было случая фонового ответа 404 до отправки с последующей ошибкой чтения и изменением получателя. | fail-first на `e370658c`: `npm --prefix web test -- --maxWorkers=2 src/features/desk/ConnectUnitPage.test.tsx -t 'deleted-unit reread\|background 404 before POST'` → exit 1. Повторный запуск упал на отсутствии поля E-mail после фонового 404. Первый запуск исчерпал лимит ожидания сетевых повторов 500. Запусков: 2 для общего фильтра. |
 
 ## Suite run
+
+Проверка находки 1 ревью 08 после исправления `b0be38da`.
+
+- Command: `npm --prefix web test -- --maxWorkers=4 src/app/leaveGuard.test.tsx src/app/AppModalLeave.test.tsx src/app/AppModal.test.tsx src/app/authFlow.test.tsx src/features/desk/ConnectUnitPage.test.tsx src/features/desk/OnboardEmployeePage.test.tsx src/features/desk/DeskPage.test.tsx src/features/users/userMail.test.tsx src/features/promotion/RatingMessagesPage.test.tsx` и `dotnet test --project tests/Kalibr.Tests/Kalibr.Tests.csproj -c Release --no-build --filter-class 'Kalibr.Tests.UnitInvitationRaceTests' --filter-class 'Kalibr.Tests.UnitDeletionTests'`.
+- Scope: impacted
+- Scope evidence: проверены форма черновика и потребители защиты переходов, серверные гонки первого приглашения и перевыпуска, удаление подразделения. До и после обоих прогонов HEAD совпал, пути `src`, `web`, `tests`, `openapi` и `.asd/project/stubs.md` чисты с учётом неотслеживаемых файлов.
+- Result: pass — 128 веб-тестов в 9 файлах за 51 с и 19 серверных тестов за 42 с, оба exit 0. Пропусков и сбоев нет. В выводе веб-раннера были сообщения jsdom о `getComputedStyle` с псевдоэлементами и сообщения Ant Design об устаревших свойствах модального окна.
+- Lint / build: pass — `npm --prefix web run lint`, `npm --prefix web run build`, `npm --prefix web run check:api` и `dotnet build Kalibr.slnx --tl:off -c Release` завершились с кодом 0. .NET: 0 предупреждений, 0 ошибок.
+- HEAD: f6abd0ec88a4b47ebafc7067350c540770f07ff8
 
 Контрольный прогон записи 12 на ожидаемом HEAD. Перед каждым набором `suite-git-check` подтвердил чистоту путей и версию; веб-набор запускался под Node 24.15.0.
 
