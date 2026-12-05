@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<!--
+responsibility:
+  owns: html shell wrap for all asd user-facing html docs
+  excludes: doc content, doc-specific structure
+  delegates_to: fragment templates (t_prd, t_adr, t_ux-spec, t_concept, t_stack, t_design-system, t_accessibility, t_retrospective)
+-->
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="generator" content="ASD workflow">
+  <meta name="doc-type" content="Retrospective">
+  <meta name="subsystem" content="sprint">
+  <meta name="sprint-id" content="009-asd-update">
+  <meta name="status" content="final">
+  <meta name="updated" content="2026-12-05">
+  <meta name="responsibility" content="Анализ хода спринта и предложения">
+  <meta name="provenance" content="original">
+  <meta name="source" content="">
+  <title>Ретроспектива спринта 009</title>
+  <link rel="stylesheet" href="design/mockups/html-assets/tokens.css" data-asd-asset="tokens">
+  <link rel="stylesheet" href="design/mockups/html-assets/styles.css" data-asd-asset="styles">
+  
+</head>
+<body>
+  <div class="layout">
+    <nav class="toc"><strong>Содержание</strong><ol><li><a href="#outcome">Итог</a></li><li><a href="#analysis">Анализ</a></li><li><a href="#actions">Действия</a></li><li><a href="#systemic-proposals">Предложения</a></li><li><a href="#duration">Длительность</a></li></ol></nav>
+    <div class="content">
+      <header>
+        <div class="badges">
+          <span>Retrospective</span>
+          <span>sprint</span>
+          <span class="status-final">final</span>
+          <!-- provenance badge omitted when provenance == original -->
+          <span class="provenance-original">original</span>
+        </div>
+        <h1>Ретроспектива спринта 009</h1>
+        <div class="stats"></div>
+      </header>
+      <main><section id="outcome" class="hero"><h2>Итог</h2><p class="lede">Проанализированы 7 записей; выявлен дефект генератора и одно системное предложение.</p></section><section id="analysis"><h2>Анализ</h2><table><thead><tr><th>Запись</th><th>Причина</th><th>Сторона</th></tr></thead><tbody><tr id="F-1"><td><a href="#F-1">F-1</a></td><td>Внешний провайдер отклонил выполнение из-за состояния учётной записи.</td><td>asd</td></tr>
+<tr id="F-2"><td><a href="#F-2">F-2</a></td><td>Автоматическая проверка прервала вывод ревизора; повтор выполнен.</td><td>asd</td></tr>
+<tr id="F-3"><td><a href="#F-3">F-3</a></td><td>Dispatch не вернул сигнал завершения после записи коммита.</td><td>asd</td></tr>
+<tr id="F-4"><td><a href="#F-4">F-4</a></td><td>Первый манифест не включил сегменты плана тестов; повтор выполнен с полным набором.</td><td>asd</td></tr>
+<tr id="F-5"><td><a href="#F-5">F-5</a></td><td>Генератор не разворачивал ссылки на составные токены.</td><td>asd</td></tr>
+<tr id="F-6"><td><a href="#F-6">F-6</a></td><td>Роли scout не был доступен инструмент чтения.</td><td>asd</td></tr>
+<tr id="F-7"><td><a href="#F-7">F-7</a></td><td>Интервал scope не содержит вложенных записей; точная причина неизвестна.</td><td>asd</td></tr></tbody></table></section><section id="actions"><h2>Действия</h2><table><thead><tr><th>Запись</th><th>Правило</th><th>Сторона</th><th>Место</th></tr></thead><tbody><tr id="A-1"><td><a href="#F-1">F-1</a></td><td>covered by: external-review.md, Outcome contract</td><td>asd</td><td><code>existing rule</code></td></tr>
+<tr id="A-2"><td><a href="#F-2">F-2</a></td><td>covered by: agent-protocol.md, failed dispatch recovery</td><td>asd</td><td><code>existing rule</code></td></tr>
+<tr id="A-3"><td><a href="#F-3">F-3</a></td><td>covered by: sprint-lifecycle.md, Creator dispatch recovery</td><td>asd</td><td><code>existing rule</code></td></tr>
+<tr id="A-4"><td><a href="#F-4">F-4</a></td><td>covered by: artifact-layout.md, Test plan</td><td>asd</td><td><code>existing rule</code></td></tr>
+<tr id="A-5"><td><a href="#F-5">F-5</a></td><td>Разворачивать составные ссылки токенов в свойства до проверки CSS.</td><td>asd</td><td><code>upstream ASD: .asd/skills/asd-design-system/html-assets.js</code></td></tr>
+<tr id="A-6"><td><a href="#F-6">F-6</a></td><td>covered by: providers.md, Semantic operations (Codex file-read tool)</td><td>asd</td><td><code>existing rule</code></td></tr>
+<tr id="A-7"><td><a href="#F-7">F-7</a></td><td>covered by: sprint-lifecycle.md, Operation timing</td><td>asd</td><td><code>existing rule</code></td></tr></tbody></table></section><section id="systemic-proposals"><h2>Системные предложения</h2><table><thead><tr><th>Предложение</th><th>Сторона</th><th>Место</th><th>Ожидаемая экономия</th></tr></thead><tbody><tr id="P-1"><td>covered by: sprint-lifecycle.md, Operation timing</td><td>asd</td><td><code>existing rule</code></td><td>До 18 045 с ошибки измерения; фактическая экономия работы не подтверждена.</td></tr><tr id="P-2"><td>Проверять сценарии смены назначения и потери подготовленного текста до первого ревью.</td><td>consumer</td><td><code>.asd/project/reliability-checklist.md</code></td><td>Потенциально до 632 + 398 + 373 с повторных операций; не гарантия.</td></tr></tbody></table></section><section id="duration"><h2>Длительность</h2><h3>Сводка</h3><table><thead><tr><th>Показатель</th><th>Ключ</th><th>Время</th></tr></thead><tbody><tr><td>Время всего</td><td>—</td><td>81 378 с</td></tr>
+<tr><td>Работа</td><td>—</td><td>60 475 с</td></tr>
+<tr><td>Ожидание пользователя</td><td>—</td><td>20 904 с</td></tr>
+<tr><td>Не распределено</td><td>—</td><td>0 с</td></tr>
+<tr><td>Фаза</td><td>scope</td><td>11775 с</td></tr>
+<tr><td>Фаза</td><td>audit</td><td>148 с</td></tr>
+<tr><td>Фаза</td><td>plan</td><td>1045 с</td></tr>
+<tr><td>Фаза</td><td>impl</td><td>14933 с</td></tr>
+<tr><td>Фаза</td><td>impl-test</td><td>29446 с</td></tr>
+<tr><td>Фаза</td><td>impl-review</td><td>5334 с</td></tr>
+<tr><td>Фаза</td><td>design-promote</td><td>18649 с</td></tr>
+<tr><td>Фаза</td><td>cleanup</td><td>48 с</td></tr>
+<tr><td>Вид операции</td><td>phase</td><td>81378 с</td></tr>
+<tr><td>Вид операции</td><td>user-wait</td><td>20904 с</td></tr>
+<tr><td>Вид операции</td><td>dispatch</td><td>46591 с</td></tr>
+<tr><td>Вид операции</td><td>suite</td><td>24466 с</td></tr>
+<tr><td>Вид операции</td><td>external-review</td><td>116 с</td></tr>
+<tr><td>Вид операции</td><td>review-iteration</td><td>5094 с</td></tr>
+<tr><td>Повторные входы</td><td>32</td><td>25 258 с</td></tr>
+<tr><td>Повторные ревью</td><td>8</td><td>4 557 с</td></tr>
+<tr><td>Полный набор</td><td>медиана прошлых спринтов / текущий</td><td>680 / 448 с</td></tr></tbody></table><h3>Долгие операции</h3><table><thead><tr><th>Операция</th><th>Секунды</th><th>Превышение</th><th>Причина</th><th>Предложение</th></tr></thead><tbody><tr><td>entry1-author-mut-api-2</td><td>18 076</td><td>18 045</td><td>Причина по журналу не установлена; интервал может включать ожидание</td><td><a href="#P-1">P-1</a></td></tr>
+<tr><td>task-3-dispatch</td><td>975</td><td>632</td><td>Реализация нескольких сценариев оценки и безопасной выдачи</td><td><a href="#P-2">P-2</a></td></tr>
+<tr><td>review-fix iter-07</td><td>749</td><td>406</td><td>Исполнитель не завершил dispatch; потребовалось восстановление (F-3)</td><td><a href="#A-3">A-3</a></td></tr>
+<tr><td>review-fix iter-05</td><td>741</td><td>398</td><td>Исправление нескольких сценариев и проверка гонок</td><td><a href="#P-2">P-2</a></td></tr>
+<tr><td>combined iter-06</td><td>716</td><td>373</td><td>Повторная проверка изменённых сценариев</td><td><a href="#P-2">P-2</a></td></tr></tbody></table><h3>Ожидания пользователя</h3><table><thead><tr><th>Решение</th><th>Секунды</th><th>Можно было избежать</th><th>Причина</th></tr></thead><tbody><tr><td>Хранение токена</td><td>690</td><td>нет</td><td>Архитектурная альтернатива</td></tr>
+<tr><td>Привилегированные учётные записи</td><td>2315</td><td>нет</td><td>Изменение области и риска</td></tr>
+<tr><td>Исключение для генератора</td><td>17899</td><td>нет</td><td>Защищённая инфраструктура</td></tr></tbody></table></section></main>
+      <footer>by ASD | 2026-12-05 | sprint 009-asd-update</footer>
+    </div>
+  </div>
+</body>
+</html>
