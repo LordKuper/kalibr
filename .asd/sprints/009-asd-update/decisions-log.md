@@ -82,6 +82,11 @@ A decision whose value must survive this sprint's archival is ALSO written into 
 - 2026-12-05 — route impl-test entry 4: standard, dispatch HEAD 004e5040.
 - 2026-12-05 — route impl-test entry 4 gate: runner, dispatch HEAD 0c2cc2f1.
 - 2026-12-05 — impl-review wave-1/iter-03: combined CONCERNS, замечание 1 о подтверждении после ухода со страницы направлено в impl review-fix.
+- 2026-12-05 — route review-fix wave-1/iter-03: standard, dispatch HEAD dfb0eeb3; risk change: security, change: authentication.
+- 2026-12-05 — review-fix wave-1/iter-03: выявлен соседний случай потери одноразового ответа при уходе после POST; asd-advisor подтвердил существенность для AC-3/5/10 и рекомендует существующий leave guard с явным сообщением о потере ссылки, без хранения секрета вне экрана. Исправление в принятом объёме.
+- 2026-12-05 — route review-fix wave-1/iter-03 navigation: escalated, dispatch HEAD fc95eda5; risk change: security, change: broad-reasoning.
+- 2026-12-05 — route review-fix wave-1/iter-03 tests: standard, dispatch HEAD 0b93977b.
+- 2026-12-05 — impl fix for wave-1/iter-03: finding 1 и связанная потеря ответа исправлены fc95eda5, 0b93977b, d72c6df0; тесты 37d9a925, протокол d04d5b53. Web 407/407, lint/build green; fail-first 10+1, новых дефектов нет.
 - 2026-12-04 — impl-test entry 2: impacted set green (584 backend, 339 web), 1/0 tests
 - 2026-12-04 — impl-test entry 3: impacted set green (156 backend, 19 web), AC-11
 - 2026-12-04 — impl-test entry 4: impacted set green (298 web), 0/0 tests
