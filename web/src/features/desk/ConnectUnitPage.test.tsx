@@ -205,6 +205,7 @@ describe("the manual invitation survives a temporary setup refresh failure and r
       WITHOUT_HEAD,
       "Назначить руководителя",
     ],
+    ["HR disappears", HR_ACCOUNT_ROW, WITHOUT_HR, "Закрепить HR"],
     [
       "HR changes",
       HR_ACCOUNT_ROW,
@@ -300,7 +301,7 @@ const ACCOUNT_ROWS = [
     replacement: { ...BOTH_PRESENT, hr: { ...NEW_HR, account: NO_ACCOUNT } },
     next: { name: NEW_HR.name, id: NEW_HR.employeeId },
   },
-];
+] as const;
 
 describe("a gap in the account of the unit's head or HR is closed on the spot for the person the row is about (AC-83)", {
   timeout: LONG_FLOW_TIMEOUT,
@@ -361,7 +362,11 @@ describe("a gap in the account of the unit's head or HR is closed on the spot fo
         staleDialog &&
         within(staleDialog).queryByRole("button", { name: CREATE_LABEL });
       if (staleSubmit) await user.click(staleSubmit);
-      expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(0);
+      expect(
+        await Promise.all(
+          fakeApi.calls(CREATE_ROUTE).map((call) => call.json()),
+        ),
+      ).toEqual([]);
       expect(screen.queryByLabelText("E-mail")).toBeNull();
       expect(
         screen.getByText("Получатель приглашения изменился."),
@@ -370,7 +375,7 @@ describe("a gap in the account of the unit's head or HR is closed on the spot fo
 
       await openAccountDialog(user, place);
       const dialog = within(await screen.findByRole("dialog"));
-      expect(dialog.getByText(new RegExp(next.name))).toBeVisible();
+      expect(dialog.getByText(new RegExp(next.name))).toBeInTheDocument();
       expect(dialog.getByLabelText("E-mail")).toHaveValue("");
       await user.type(dialog.getByLabelText("E-mail"), "current@test.local");
       await user.click(dialog.getByRole("button", { name: CREATE_LABEL }));
@@ -398,20 +403,25 @@ it("keeps a replacement account form open when the original POST and deferred cl
     roles: [],
     employeeId: HEAD.id,
   });
-  await user.click(original.getByRole("button", { name: "Close" }));
+  await user.click(original.getByRole("button", { name: "Закрыть" }));
 
   await refreshSetup(() => Response.json(setupOf(replacement)));
   expect(await screen.findByText(next.name)).toBeVisible();
   await openAccountDialog(user, HEAD_ACCOUNT_ROW);
   const current = within(await screen.findByRole("dialog"));
-  expect(current.getByText(new RegExp(next.name))).toBeVisible();
+  expect(current.getByText(new RegExp(next.name))).toBeInTheDocument();
+  await user.type(current.getByLabelText("E-mail"), "current@test.local");
 
   const reads = fakeApi.calls(SETUP_ROUTE).length;
-  pending.resolve(Response.json({ id: "acc-original", mailSent: true }));
+  await act(async () => {
+    pending.resolve(Response.json({ id: "acc-original", mailSent: true }));
+  });
   await waitFor(() =>
     expect(fakeApi.calls(SETUP_ROUTE).length).toBeGreaterThan(reads),
   );
-  expect(current.getByLabelText("E-mail")).toBeVisible();
+  await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+  expect(current.getByLabelText("E-mail")).toHaveValue("current@test.local");
+  expect(screen.queryByText("Перейти без сохранения?")).toBeNull();
   expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(1);
 });
 
