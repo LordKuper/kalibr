@@ -644,9 +644,10 @@ it("keeps a stale address when issuance fails and clears it when unit access is 
   expect(await screen.findByText(next.name)).toBeVisible();
   pending.resolve(problem(409));
   expect(await form.findByText("Учётная запись не создана")).toBeVisible();
+  await waitFor(() => expect(form.getByLabelText("E-mail")).toBeEnabled());
   expect(form.getByLabelText("E-mail")).toHaveValue("original@test.local");
   expect(
-    await form.findByRole("button", { name: CREATE_LABEL }),
+    form.getByRole("button", { name: new RegExp(CREATE_LABEL) }),
   ).toBeDisabled();
 
   await refreshSetup(() => problem(403));
