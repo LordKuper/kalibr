@@ -18,7 +18,11 @@ const SENDING_KEY = "desk-resend-invitation";
 
 /** What the desk needs to send invitations again. */
 export interface InvitationResend {
-  send: (invitation: DeskInvitation) => void;
+  /** Confirm a replacement, optionally checking that the source still points to this invitation. */
+  send: (
+    invitation: DeskInvitation,
+    isCurrent?: () => Promise<boolean>,
+  ) => void;
   /** The account a send is running for; every other send waits until it ends. */
   sendingAccountId: string | null;
   isManual: boolean;
@@ -96,7 +100,7 @@ export function useResendInvitation(
   });
 
   return {
-    send: (invitation) => {
+    send: (invitation, isCurrent) => {
       if (
         !canSend ||
         resend.isPending ||
@@ -105,6 +109,9 @@ export function useResendInvitation(
         canIssue?.() === false
       )
         return;
+      const releaseConfirmation = () => {
+        if (confirmation.current === dialog) confirmation.current = null;
+      };
       const dialog = modal.confirm({
         title: isManual
           ? "Создать новое приглашение?"
@@ -113,15 +120,25 @@ export function useResendInvitation(
         okText: isManual ? "Создать ссылку" : "Отправить",
         cancelText: "Отмена",
         ...destructiveConfirm(false, {}, true),
-        onOk: () => {
+        onOk: async () => {
           if (confirmation.current !== dialog || canIssue?.() === false) return;
+          if (isCurrent) {
+            const current = await isCurrent();
+            if (confirmation.current !== dialog || canIssue?.() === false)
+              return;
+            if (!current) {
+              message.warning(
+                "Проверьте текущего получателя и откройте приглашение заново из нужной строки.",
+              );
+              return;
+            }
+          }
           return prepareMail(() => resend.mutateAsync(invitation)).catch(
             () => undefined,
           );
         },
-        afterClose: () => {
-          if (confirmation.current === dialog) confirmation.current = null;
-        },
+        onCancel: releaseConfirmation,
+        afterClose: releaseConfirmation,
       });
       confirmation.current = dialog;
     },

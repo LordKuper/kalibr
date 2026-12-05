@@ -1,7 +1,7 @@
 import { Typography } from "antd";
 import type { ComponentProps } from "react";
 import { AppModal } from "../../app/AppModal";
-import type { useMailPreparation } from "../../app/leaveGuard";
+import { useLeaveGuard, type useMailPreparation } from "../../app/leaveGuard";
 import { useMailSettings } from "../../app/useMailSettings";
 import type { PreparedAccountMail } from "../users/usersApi";
 import { useMailReport } from "../users/useSendUserMail";
@@ -20,6 +20,7 @@ interface AccountModalProps {
   employee: { id: string; fullName: string };
   /** An HR's account gets the role «HR», without which the assignment does not act. */
   addressee: AccountAddressee;
+  recipientChanged: boolean;
   prepareMail: ReturnType<typeof useMailPreparation>;
   submitAvailability: ComponentProps<
     typeof CreateAccountForm
@@ -33,6 +34,7 @@ interface AccountModalProps {
 export function AccountModal({
   employee,
   addressee,
+  recipientChanged,
   prepareMail,
   submitAvailability,
   onPrepared,
@@ -40,6 +42,7 @@ export function AccountModal({
   onClose,
 }: AccountModalProps) {
   const reportMail = useMailReport();
+  const { confirmLeave } = useLeaveGuard();
   const { data: settings } = useMailSettings();
   const isHr = addressee === "hr";
 
@@ -52,7 +55,9 @@ export function AccountModal({
       footer={null}
     >
       <Typography.Paragraph>
-        {`У ${employee.fullName} нет учётной записи. Она будет создана ${isHr ? "с ролью «HR» и " : ""}с приглашением и привязана к сотруднику.`}
+        {recipientChanged
+          ? `Черновик для сотрудника ${employee.fullName}.`
+          : `У ${employee.fullName} нет учётной записи. Она будет создана ${isHr ? "с ролью «HR» и " : ""}с приглашением и привязана к сотруднику.`}
       </Typography.Paragraph>
       <CreateAccountForm
         employeeId={employee.id}
@@ -75,7 +80,11 @@ export function AccountModal({
             "Учётная запись создана, приглашение отправлено",
           );
         }}
-        onCancel={onClose}
+        onCancel={() => {
+          if (recipientChanged)
+            confirmLeave(onClose, { isCurrent: isCloseCurrent });
+          else onClose();
+        }}
       />
     </AppModal>
   );

@@ -41,6 +41,22 @@ interface AccountRecipient {
   employee: { id: string; fullName: string };
 }
 
+function accountTarget(data: UnitSetup, row: AccountRow) {
+  if (row === "HeadAccount") {
+    return {
+      employee: data.head,
+      account: data.headAccount,
+      hrUnitId: undefined,
+    };
+  }
+  const { hr } = data;
+  return {
+    employee: hr && { id: hr.employeeId, fullName: hr.name },
+    account: hr?.account,
+    hrUnitId: hr?.orgUnitId,
+  };
+}
+
 interface RowContent {
   value: ReactNode;
   note?: string;
@@ -125,7 +141,12 @@ function ConnectUnit({ unitId }: { unitId?: string }) {
       unitId={unitId}
       data={access ? setup.data : undefined}
       error={setup.error}
-      onRetry={() => void setup.refetch()}
+      readSetup={async () => {
+        const result = await setup.refetch();
+        return result.isSuccess && result.fetchStatus === "idle"
+          ? result.data
+          : undefined;
+      }}
     />
   );
 }
@@ -134,16 +155,17 @@ interface ConnectUnitViewProps {
   unitId?: string;
   data?: UnitSetup;
   error: Error | null;
-  onRetry: () => void;
+  readSetup: () => Promise<UnitSetup | undefined>;
 }
 
 function ConnectUnitView({
   unitId,
   data,
   error,
-  onRetry,
+  readSetup,
 }: ConnectUnitViewProps) {
   const navigate = useNavigate();
+  const onRetry = () => void readSetup();
   const { isPreparingMail } = useLeaveGuard();
   const prepareMail = useMailPreparation();
   const canIssueOnScreen = useRef(false);
@@ -155,7 +177,6 @@ function ConnectUnitView({
     recipient: AccountRecipient;
     isPrepared: boolean;
   }>();
-  const [recipientChanged, setRecipientChanged] = useState(false);
   const [prepared, setPrepared] = useState<{
     recipient: AccountRecipient;
     mail: PreparedAccountMail;
@@ -185,15 +206,8 @@ function ConnectUnitView({
   const recipient = accountDialog?.isPrepared ? undefined : dialogRecipient;
   const currentEmployeeId =
     recipient?.addressee === "head" ? data?.head?.id : data?.hr?.employeeId;
-  if (
-    recipient &&
-    !error &&
-    data &&
-    recipient.employee.id !== currentEmployeeId
-  ) {
-    setAccountDialog(undefined);
-    setRecipientChanged(true);
-  }
+  const recipientChanged =
+    !!recipient && !!data && recipient.employee.id !== currentEmployeeId;
 
   function closeAccount(target: AccountRecipient) {
     setAccountDialog((current) =>
@@ -261,22 +275,16 @@ function ConnectUnitView({
               onRetry={onRetry}
             />
           )}
-          {recipientChanged && (
-            <CompactAlert
-              type="warning"
-              lead="Получатель приглашения изменился."
-              text="Чтобы создать учётную запись, откройте форму заново из нужной строки."
-            />
-          )}
           <SetupRows
             unitId={unitId}
             data={data}
+            readSetup={readSetup}
             resend={resend}
             isCurrent={!error}
             isInvitationBlocked={invitationStatus !== undefined}
             onOpenAccount={(next) => {
-              setRecipientChanged(false);
-              setAccountDialog({ recipient: next, isPrepared: false });
+              if (!recipient)
+                setAccountDialog({ recipient: next, isPrepared: false });
             }}
           />
         </>
@@ -285,14 +293,19 @@ function ConnectUnitView({
         <AccountModal
           key={recipient.employee.id}
           {...recipient}
+          recipientChanged={recipientChanged}
           submitAvailability={{
-            disabledReason: error
-              ? "Обновите данные подразделения, чтобы выдать приглашение."
-              : creatingFor !== recipient
-                ? invitationStatus
-                : undefined,
+            disabledReason: recipientChanged
+              ? "Получатель приглашения изменился. Закройте форму и откройте её заново из нужной строки."
+              : error
+                ? "Обновите данные подразделения, чтобы выдать приглашение."
+                : creatingFor !== recipient
+                  ? invitationStatus
+                  : undefined,
             canSubmit: () =>
-              activeRecipient.current === recipient && canIssueInvitation(),
+              !recipientChanged &&
+              activeRecipient.current === recipient &&
+              canIssueInvitation(),
           }}
           prepareMail={async (issue) => {
             setCreatingFor(recipient);
@@ -332,6 +345,7 @@ function ConnectUnitView({
 interface SetupRowsProps {
   unitId: string;
   data: UnitSetup;
+  readSetup: () => Promise<UnitSetup | undefined>;
   resend: InvitationResend;
   isCurrent: boolean;
   isInvitationBlocked: boolean;
@@ -341,6 +355,7 @@ interface SetupRowsProps {
 function SetupRows({
   unitId,
   data,
+  readSetup,
   resend,
   isCurrent,
   isInvitationBlocked,
@@ -359,14 +374,13 @@ function SetupRows({
     <Button onClick={() => setDialog(target)}>{label}</Button>
   );
 
-  function accountAction(row: AccountRow, account: Account | null): ReactNode {
+  function accountAction(
+    row: AccountRow,
+    { employee, account, hrUnitId }: ReturnType<typeof accountTarget>,
+  ): ReactNode {
     if (!account) return null;
     if (account.state === "None") {
       const addressee = row === "HeadAccount" ? "head" : "hr";
-      const employee =
-        addressee === "head"
-          ? data.head
-          : data.hr && { id: data.hr.employeeId, fullName: data.hr.name };
       return (
         employee && (
           <Button onClick={() => onOpenAccount({ addressee, employee })}>
@@ -379,12 +393,25 @@ function SetupRows({
     }
     if (account.id === null || account.version === null) return null;
     const { id, email, version } = account;
-    if (account.state === "Invited") {
+    if (account.state === "Invited" && employee) {
       return (
         <Button
           disabled={!resend.canSend || isInvitationBlocked}
           loading={resend.sendingAccountId === id}
-          onClick={() => resend.send({ accountId: id, version })}
+          onClick={() =>
+            resend.send({ accountId: id, version }, async () => {
+              const latest = await readSetup();
+              if (!latest) return false;
+              const current = accountTarget(latest, row);
+              return (
+                current.employee?.id === employee.id &&
+                current.hrUnitId === hrUnitId &&
+                current.account?.state === "Invited" &&
+                current.account.id === id &&
+                current.account.version === version
+              );
+            })
+          }
         >
           {resend.resendLabel}
         </Button>
@@ -464,13 +491,13 @@ function SetupRows({
             };
       case "HeadAccount":
       case "HrAccount": {
-        const account =
-          row.row === "HeadAccount" ? data.headAccount : data.hr?.account;
+        const target = accountTarget(data, row.row);
+        const { account } = target;
         return {
           value: account?.email
             ? `${account.email} — ${ACCOUNT_STATES[account.state]}`
             : "Нет учётной записи",
-          action: accountAction(row.row, account ?? null),
+          action: accountAction(row.row, target),
         };
       }
       case "Hr":
