@@ -106,6 +106,7 @@ A decision whose value must survive this sprint's archival is ALSO written into 
 - 2026-12-05 — route test-fix D-2: standard, dispatch HEAD 162b02e5; risk change: security.
 - 2026-12-05 — impl test-fix: defect D-2 resolved in aa96e05b; Release build 0 ошибок/предупреждений, EF, npm lint/build/check:api green. Регрессионный прогон — impl-test.
 - 2026-12-05 — route impl-test entry 9: standard, dispatch HEAD 4f9acc8b.
+- 2026-12-05 — impl-review wave-1/iter-06: combined CONCERNS, замечания 1–2 о смене назначения направлены в impl review-fix. Critical reach: проверены потребители useResendInvitation в ConnectUnit и Desk, обе строки руководителя и HR, привязка формы к employeeId и общий guard; задача — не выдавать по устаревшему назначению и не терять незавершённый ввод без согласия.
 - 2026-12-04 — impl-test entry 2: impacted set green (584 backend, 339 web), 1/0 tests
 - 2026-12-04 — impl-test entry 3: impacted set green (156 backend, 19 web), AC-11
 - 2026-12-04 — impl-test entry 4: impacted set green (298 web), 0/0 tests

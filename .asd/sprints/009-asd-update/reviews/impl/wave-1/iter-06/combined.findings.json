@@ -1,0 +1,1 @@
+[{"id":"1","severity":"critical","location":"`web/src/features/desk/ConnectUnitPage.tsx:150`, `web/src/features/desk/ConnectUnitPage.tsx:387`, `web/src/features/desk/useResendInvitation.ts:116` (AC-3, AC-5, Task 4)"},{"id":"2","severity":"critical","location":"`web/src/features/desk/ConnectUnitPage.tsx:185`, `web/src/features/desk/ConnectUnitPage.test.tsx:508` (AC-3, Task 4)"}]

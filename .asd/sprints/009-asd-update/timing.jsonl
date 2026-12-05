@@ -325,3 +325,7 @@
 {"op":"close","id":"asd-tester impl-test#9","kind":"dispatch","parent":"impl-test#9","start":"2026-12-05T01:55:25.994Z","end":"2026-12-05T02:02:33.775Z","outcome":"done","attrs":{"agent":"asd-tester","tier":"standard","model":"gpt-6.2-sol","context_bytes":70778}}
 {"op":"close","id":"impl-test#9","kind":"phase","parent":null,"start":"2026-12-05T01:55:15.905Z","end":"2026-12-05T02:02:34.183Z","outcome":"done","attrs":{}}
 {"op":"open","id":"impl-review#6","kind":"phase","parent":null,"start":"2026-12-05T02:02:34.183Z","attrs":{}}
+{"op":"open","id":"impl-review wave-1/iter-06","kind":"review-iteration","parent":"impl-review#6","start":"2026-12-05T02:02:58.231Z","attrs":{"wave":"1","iteration":"6"}}
+{"op":"open","id":"combined wave-1/iter-06","kind":"dispatch","parent":"impl-review wave-1/iter-06","start":"2026-12-05T02:02:58.283Z","attrs":{"agent":"asd-reviewer-combined","tier":"standard","model":"gpt-6.2-sol","context_bytes":79172}}
+{"op":"close","id":"combined wave-1/iter-06","kind":"dispatch","parent":"impl-review wave-1/iter-06","start":"2026-12-05T02:02:58.283Z","end":"2026-12-05T02:14:54.037Z","outcome":"done","attrs":{"agent":"asd-reviewer-combined","tier":"standard","model":"gpt-6.2-sol","context_bytes":79172}}
+{"op":"close","id":"impl-review wave-1/iter-06","kind":"review-iteration","parent":"impl-review#6","start":"2026-12-05T02:02:58.231Z","end":"2026-12-05T02:15:05.872Z","outcome":"done","attrs":{"wave":"1","iteration":"6"}}
