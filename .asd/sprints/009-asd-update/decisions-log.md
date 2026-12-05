@@ -112,6 +112,8 @@ A decision whose value must survive this sprint's archival is ALSO written into 
 - 2026-12-05 — review-fix wave-1/iter-06: asd-advisor подтвердил гонку смены назначения между GET и POST; сервер блокирует только учётную запись, поэтому If-Match не выявляет изменение подразделения. Проверка актуального назначения под блокировками tree→account — устранение замечания 1 в принятом объёме. route review-fix wave-1/iter-06 race: escalated, dispatch HEAD 279aa76a; risk change: security, change: broad-reasoning.
 - 2026-12-05 — impl fix for wave-1/iter-06: findings 1–2 и гонка GET→POST исправлены 279aa76a и 3dcf27aa; тесты 44c4d121, 346e6ef2, evidence 99d518a9. Web 409/409, backend 91/91, lint green; fail-first 9 UI и 3 backend.
 - 2026-12-05 — route impl-test entry 10: standard, dispatch HEAD e02fe867.
+- 2026-12-05 — route test-fix D-3: standard, dispatch HEAD da02414d; обычное UI исправление в рамках существующего AC-47.
+- 2026-12-05 — impl test-fix: defect D-3 resolved in 96913285; Release build 0 ошибок/предупреждений, EF, npm lint/build/check:api green. Регрессионный прогон — impl-test.
 - 2026-12-04 — impl-test entry 2: impacted set green (584 backend, 339 web), 1/0 tests
 - 2026-12-04 — impl-test entry 3: impacted set green (156 backend, 19 web), AC-11
 - 2026-12-04 — impl-test entry 4: impacted set green (298 web), 0/0 tests
