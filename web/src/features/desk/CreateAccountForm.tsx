@@ -20,6 +20,7 @@ interface CreateAccountFormProps {
   /** The roles the account gets; none, the role «Пользователь», when omitted. */
   roles?: UserRole[];
   assignment?: UnitInvitationQuery;
+  isUnitMissing?: boolean;
   prepareMail: ReturnType<typeof useMailPreparation>;
   submitLabel: string;
   submitAvailability?: ComponentProps<typeof UserForm>["submitAvailability"];
@@ -38,6 +39,7 @@ export function CreateAccountForm({
   employeeId,
   roles,
   assignment,
+  isUnitMissing,
   prepareMail,
   submitLabel,
   submitAvailability,
@@ -91,9 +93,11 @@ export function CreateAccountForm({
         lockedTo={{ employeeId, roles }}
         submitLabel={submitLabel}
         submitAvailability={
-          recipientChanged
+          isUnitMissing || recipientChanged
             ? {
-                disabledReason: INVITATION_RECIPIENT_CHANGED,
+                disabledReason: isUnitMissing
+                  ? "Подразделение удалено. Приглашение выдать нельзя."
+                  : INVITATION_RECIPIENT_CHANGED,
                 canSubmit: () => false,
               }
             : submitAvailability

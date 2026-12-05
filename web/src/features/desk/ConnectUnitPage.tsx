@@ -8,7 +8,14 @@ import {
   Tag,
   Typography,
 } from "antd";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import {
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useNavigate, useParams } from "react-router";
 import { ApiError } from "../../api/ApiError";
 import { ErrorAlert } from "../../app/ErrorAlert";
@@ -40,6 +47,11 @@ type Dialog = "head" | "hr" | "positions" | null;
 interface AccountRecipient {
   assignment: UnitInvitationQuery;
   employee: { id: string; fullName: string };
+}
+
+interface AccountDialog {
+  recipient: AccountRecipient;
+  isPrepared: boolean;
 }
 
 function accountTarget(data: UnitSetup, row: AccountRow) {
@@ -129,19 +141,31 @@ function ConnectUnit({ unitId }: { unitId?: string }) {
     ...unitSetupQuery(unitId ?? ""),
     enabled: unitId !== undefined,
   });
-  const [lastAccess, setLastAccess] = useState<boolean>();
-  const accessDenied =
-    setup.error instanceof ApiError &&
-    [401, 403, 404].includes(setup.error.status);
-  const access = accessDenied ? false : setup.isSuccess || lastAccess;
-  if (access !== lastAccess) setLastAccess(access);
+  const [lastAvailability, setLastAvailability] = useState<
+    "available" | "missing" | "denied"
+  >();
+  const [accountDialog, setAccountDialog] = useState<AccountDialog>();
+  const status = setup.error instanceof ApiError ? setup.error.status : null;
+  let availability = lastAvailability;
+  if (setup.isSuccess) availability = "available";
+  if (status === 404) availability = "missing";
+  if (status === 401 || status === 403) availability = "denied";
+  if (availability !== lastAvailability) setLastAvailability(availability);
+
+  const isUnitMissing = availability === "missing";
+  const hasDraft = accountDialog?.isPrepared === false;
+  const resetView = availability === "denied" || (isUnitMissing && !hasDraft);
+  if (resetView && accountDialog) setAccountDialog(undefined);
 
   return (
     <ConnectUnitView
-      key={access === false ? "unavailable" : "available"}
+      key={resetView ? "unavailable" : "available"}
       unitId={unitId}
-      data={access ? setup.data : undefined}
+      data={availability === "available" ? setup.data : undefined}
       error={setup.error}
+      isUnitMissing={isUnitMissing}
+      accountDialog={accountDialog}
+      setAccountDialog={setAccountDialog}
       readSetup={async () => {
         const result = await setup.refetch();
         return result.isSuccess && result.fetchStatus === "idle"
@@ -156,6 +180,9 @@ interface ConnectUnitViewProps {
   unitId?: string;
   data?: UnitSetup;
   error: Error | null;
+  isUnitMissing: boolean;
+  accountDialog?: AccountDialog;
+  setAccountDialog: Dispatch<SetStateAction<AccountDialog | undefined>>;
   readSetup: () => Promise<UnitSetup | undefined>;
 }
 
@@ -163,6 +190,9 @@ function ConnectUnitView({
   unitId,
   data,
   error,
+  isUnitMissing,
+  accountDialog,
+  setAccountDialog,
   readSetup,
 }: ConnectUnitViewProps) {
   const navigate = useNavigate();
@@ -172,18 +202,16 @@ function ConnectUnitView({
   const canIssueOnScreen = useRef(false);
   const canIssueInvitation = () =>
     canIssueOnScreen.current && !isPreparingMail();
-  const resend = useResendInvitation(canIssueInvitation);
   const [creatingFor, setCreatingFor] = useState<AccountRecipient>();
-  const [accountDialog, setAccountDialog] = useState<{
-    recipient: AccountRecipient;
-    isPrepared: boolean;
-  }>();
   const [prepared, setPrepared] = useState<{
     recipient: AccountRecipient;
     mail: PreparedAccountMail;
   }>();
   const dialogRecipient = accountDialog?.recipient;
   const activeRecipient = useRef<AccountRecipient>(undefined);
+  const resend = useResendInvitation(
+    () => !activeRecipient.current && canIssueInvitation(),
+  );
   useLayoutEffect(() => {
     activeRecipient.current = dialogRecipient;
     return () => {
@@ -234,7 +262,8 @@ function ConnectUnitView({
         </Typography.Text>
         <div className="context-select">
           <OrgUnitSelect
-            value={unitId}
+            value={isUnitMissing ? undefined : unitId}
+            excludedSubtreeRoot={isUnitMissing ? unitId : undefined}
             placeholder="Выберите подразделение"
             disabled={resend.sendingAccountId !== null}
             onChange={(id) => id && void navigate(deskPaths.connectUnitOf(id))}
@@ -289,9 +318,9 @@ function ConnectUnitView({
             readSetup={readSetup}
             resend={resend}
             isCurrent={!error}
-            isInvitationBlocked={invitationStatus !== undefined}
+            isInvitationBlocked={invitationStatus !== undefined || !!recipient}
             onOpenAccount={(next) => {
-              if (!recipient)
+              if (!activeRecipient.current && canIssueInvitation())
                 setAccountDialog({ recipient: next, isPrepared: false });
             }}
           />
@@ -301,6 +330,7 @@ function ConnectUnitView({
         <AccountModal
           key={recipient.employee.id}
           {...recipient}
+          isUnitMissing={isUnitMissing}
           recipientChanged={recipientChanged}
           submitAvailability={{
             disabledReason: recipientChanged
@@ -325,6 +355,7 @@ function ConnectUnitView({
           }}
           isCloseCurrent={() => activeRecipient.current === recipient}
           onPrepared={(issued) => {
+            if (activeRecipient.current !== recipient) return;
             setAccountDialog((current) =>
               current?.recipient === recipient
                 ? { recipient, isPrepared: true }

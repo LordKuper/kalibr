@@ -17,6 +17,7 @@ interface AccountModalProps {
   /** The employee the account is created for and bound to. */
   employee: { id: string; fullName: string };
   assignment: UnitInvitationQuery;
+  isUnitMissing: boolean;
   recipientChanged: boolean;
   prepareMail: ReturnType<typeof useMailPreparation>;
   submitAvailability: ComponentProps<
@@ -31,6 +32,7 @@ interface AccountModalProps {
 export function AccountModal({
   employee,
   assignment,
+  isUnitMissing,
   recipientChanged,
   prepareMail,
   submitAvailability,
@@ -51,7 +53,7 @@ export function AccountModal({
       footer={null}
     >
       <Typography.Paragraph>
-        {recipientChanged
+        {isUnitMissing || recipientChanged
           ? `Черновик для сотрудника ${employee.fullName}.`
           : `У ${employee.fullName} нет учётной записи. Она будет создана ${isHr ? "с ролью «HR» и " : ""}с приглашением и привязана к сотруднику.`}
       </Typography.Paragraph>
@@ -59,6 +61,7 @@ export function AccountModal({
         employeeId={employee.id}
         roles={isHr ? ["Hr"] : undefined}
         assignment={assignment}
+        isUnitMissing={isUnitMissing}
         prepareMail={prepareMail}
         submitAvailability={submitAvailability}
         submitLabel={
