@@ -17,6 +17,7 @@ responsibility:
 | 5 | 8c5a8f4a | delta since entry 4 |
 | 6 | c06302c6 | delta since entry 5 |
 | 7 | ab36d8d7 | delta since entry 6 |
+| 8 |  | delta since entry 7 |
 
 До выбора новых проверок запущены существующие серверный и веб-наборы на `d782a17ef3ca1715731264330386229686e35bfa`. Платформа, управление пользователями, продвижение, рабочий стол, OpenAPI и общие компоненты SPA затронуты одновременно. После применения исключений consumer-review в diff 158 файлов, среди которых есть изменения от обновления ASD. Прогоны использовали рабочие команды проекта, веб-набор запускался под Node 24.15.0 и npm 11.12.1. Для следующего полного прогона запускать сервер и веб по очереди.
 
@@ -32,6 +33,8 @@ responsibility:
 
 В записи 7 предварительный прогон `npm --prefix web test -- --maxWorkers=6 src/app src/features/auth src/features/career src/features/desk src/features/org-import src/features/org-structure src/features/positions src/features/promotion src/features/users` на `e13c2b2a5d03a0d40a0ab856f3db6e2c63df3958` прошёл: 878 из 878 в 84 файлах, exit 0. HEAD совпал до и после прогона, пути к коду, тестам, OpenAPI и заглушкам были чисты с учётом неотслеживаемых файлов. Потребители общего guard и тесты подключения вошли в набор. Раннер вывел сообщения jsdom о `getComputedStyle` с псевдоэлементами.
 
+В записи 8 предварительный прогон `npm --prefix web test -- --maxWorkers=6 src/app src/features/auth src/features/career src/features/desk src/features/org-import src/features/org-structure src/features/positions src/features/promotion src/features/users` на `031630469e9667456568a98df247a7c2a3caa7c6` прошёл, 887 из 887 тестов в 84 файлах, exit 0. HEAD совпал до и после прогона, пути к коду, тестам, OpenAPI и заглушкам были чисты с учётом неотслеживаемых файлов. Использован Node 24.15.0. В выводе были сообщения jsdom о `getComputedStyle` с псевдоэлементами.
+
 ## Area runs
 
 | Stage | Area | Command | Relevant paths | State | HEAD | Result |
@@ -44,11 +47,9 @@ responsibility:
 
 | Change | Material risk | Chosen check | Decision | Reason |
 |---|---|---|---|---|
-| AC-3, AC-5, AC-10 · Выбор цели при открытом предупреждении | «Вперёд» после «Назад» заменяет заблокированную цель. Уход может открыть первую страницу или оставить блокировку после отмены. | Компонентный через маршрутизатор | none | Сценарий `uses the last history target when deciding whether to lose prepared text` в `leaveGuard.test.tsx` проверяет обе кнопки одного предупреждения и переход к последней цели под StrictMode. На прежнем коде тест открывал предыдущую страницу. Действующие проверки общей защиты охватывают формы, сохранение, закрытие окон и истечение сессии. |
-| AC-3, AC-5 · Фоновое перечитывание «Подключить подразделение» после создания приглашения | Временный сбой лишает администратора единственного текста. Отказ в доступе оставляет кэшированные данные и ссылку на экране. | Компонентный через клиент API приложения | none | Сценарии `ConnectUnitPage.test.tsx` проверяют копирование текста и скрытие действий при 500, удаление текста и данных при 401, 403 и 404, сохранение закрытого состояния после следующего 500 и возврат действий без старого текста после успешного чтения. Все четыре случая падали на прежнем коде. Команды и сбои сохранены в сегменте записи 6. |
-| AC-3, AC-5 · Получатель при фоновом перечитывании | После 500 и нового назначения форма может передать адрес прежнего сотрудника с ID нового. | Компонентный через клиент API | add | Для руководителя и HR тест проверяет сохранение ввода на 500, отсутствие POST при смене ID, объяснение при закрытии формы и запрос с новым адресом и ID после повторного открытия. У существующего теста мастера добавлена проверка ID в POST. |
-| AC-3, AC-5 · Выданное приглашение и закрытие формы | Свежие данные могут убрать получателя из списка, а отложенное закрытие прежнего окна может затронуть новое. | Компонентный через клиент API | add | Проверены копирование после снятия руководителя и HR и замены HR, завершение старого POST и отложенного закрытия после открытия новой формы, а также сохранение подтверждения для исходного приглашения. Действующие проверки уже охватывают 401, 403, 404 и переход к другому подразделению. |
-| AC-3, AC-5, AC-10 · Повторная навигация в истории | Прежний диалог может подавить новое предупреждение или подтвердить устаревшую цель перехода. | Компонентный через маршрутизатор | add | Проверены новая попытка до завершения анимации после «Остаться» и клик «Уйти» в том же цикле React, что и переход «Вперёд». |
+| AC-3, AC-5, AC-10 · Повторный переход по истории | После отмены или смены цели теряется следующее предупреждение либо выполняется прежний переход. | Компонентный через маршрутизатор | none | Действующие сценарии в `leaveGuard.test.tsx` проверяют повторную попытку до конца анимации и нажатие «Уйти» до отрисовки новой цели. Оба падали на прежнем коде, см. запись 7. Потребители общего механизма проверены в затронутом наборе. |
+| AC-3, AC-5 · Одна выдача при смене назначения | Старый адрес уходит с ID нового сотрудника, выданный текст пропадает, отложенное закрытие мешает новой форме. | Компонентный через клиент API | none | `ConnectUnitPage.test.tsx` покрывает замену руководителя и HR, сохранение и копирование текста после перечитывания, отложенное закрытие исходной и защиту новой формы. Запрос мастера проверен по ID в `OnboardEmployeePage.test.tsx`. |
+| AC-3, AC-5 · Две выдачи при смене назначения | Поздний ответ первого POST стирает уже показанное одноразовое приглашение второго сотрудника. | Компонентный через клиент API | add | Действующая проверка новой формы завершается одним POST в SMTP-режиме. Адресная диагностика с двумя ответами без SMTP воспроизвела потерю текста, D-2. |
 
 ## Removed tests
 
@@ -59,14 +60,20 @@ responsibility:
 
 | Test | Gap proof | Regression proof |
 |---|---|---|
-| `ConnectUnitPage.test.tsx: discards the $who draft only when refresh replaces its recipient` | Исходный набор на `102c96af` → exit 0. Он сохранял прежнего получателя при смене статуса запроса и не пытался отправить старый адрес после изменения назначения. | Fail-first `102c96af`, адресный прогон ниже → exit 1. В обоих случаях POST содержал `previous@test.local` и новый ID, у HR с ролью `Hr`. |
-| `ConnectUnitPage.test.tsx: keeps the same copyable text when the %s on a successful refresh` | Исходный набор на `102c96af` → exit 0. Существующие проверки не удаляли назначение после выдачи текста при успешном чтении. | Fail-first `102c96af`, адресный прогон ниже → exit 1, поле «Текст сообщения» исчезло при снятии руководителя и HR. Вариант замены HR прошёл и закрепляет совместимость. |
-| `ConnectUnitPage.test.tsx: keeps a replacement account form open when the original POST and deferred close finish` | Поиск по сценариям `ConnectUnitPage.test.tsx` не нашёл завершения POST и закрытия после открытия формы для другого сотрудника. | Fail-first `e03cd621`, адресный прогон ниже → exit 1. Завершение старого POST после ввода адреса в новой форме показывало лишнее «Перейти без сохранения?». |
-| `ConnectUnitPage.test.tsx: asks before a deferred close discards the original dialog's prepared mail` | Поиск по сценариям `ConnectUnitPage.test.tsx` и `AppModalLeave.test.tsx` не нашёл подтверждения закрытия, начатого в форме и продолженного после выдачи текста тому же получателю. | n/a — совместимость ветки без смены получателя: «Остаться» оставляет тот же текст, «Уйти» закрывает его. |
-| `leaveGuard.test.tsx: asks about a new history move while the canceled warning is closing` | Исходный набор на `102c96af` → exit 0. Действующий сценарий завершал закрытие предупреждения до новой попытки. | Fail-first `102c96af`, адресный прогон ниже → exit 1, новое предупреждение не появилось. |
-| `leaveGuard.test.tsx: confirms the newest blocked history location even before React renders it` | Исходный набор на `102c96af` → exit 0. Действующий сценарий дожидался рендера после «Вперёд» перед нажатием «Уйти». | Fail-first `102c96af`, адресный прогон ниже → exit 1, открылся `/older` вместо `/other`. |
+| `ConnectUnitPage.test.tsx: waits for the first invitation to be handled before issuing another (AC-3, AC-5)` | Предварительный набор прошёл 887 из 887 на прежней реализации. Сценарий замены получателя в `ConnectUnitPage.test.tsx` завершает единственный POST с SMTP; он не пытается выдать второе приглашение без SMTP до обработки первого. Диагностика D-2 воспроизвела потерю текста. | Fail-first `npm --prefix web test -- --maxWorkers=2 src/features/desk/ConnectUnitPage.test.tsx -t "waits for the first invitation"` → exit 1, 1 сбой, 20 тестов вне фильтра. `waits for the first invitation to be handled before issuing another (AC-3, AC-5)`: `AssertionError: expected [ …(2) ] to have a length of 1 but got 2`. |
 
 ## Suite run
+
+Контрольный прогон записи 8 после добавления регрессии D-2, Node 24.15.0.
+
+- Command: `npm --prefix web test -- --maxWorkers=6 src/app src/features/auth src/features/career src/features/desk src/features/org-import src/features/org-structure src/features/positions src/features/promotion src/features/users`.
+- Scope: impacted
+- Scope evidence: дельта затрагивает общий механизм ухода и окна SPA. Проверены оболочка и все перечисленные группы потребителей, в том числе подключение подразделения, мастер приёма сотрудника, пользователи и круговая оценка.
+- Result: fail — 887 из 888 тестов, 83 из 84 файлов, exit 1. Первый и единственный сбой `waits for the first invitation to be handled before issuing another (AC-3, AC-5)`: `AssertionError: expected [ …(2) ] to have a length of 1 but got 2`.
+- Lint / build: pass — `npm --prefix web run lint`, `dotnet build Kalibr.slnx --tl:off` и `npm --prefix web run build` завершились с кодом 0. Сборка .NET без предупреждений и ошибок.
+- HEAD:
+
+Исходный HEAD `031630469e9667456568a98df247a7c2a3caa7c6` совпал до и после прогона. Регрессионный тест ещё не был закоммичен. После уточнения шага закрытия окна адресный повтор дал тот же сбой до этого шага.
 
 Контрольный прогон записи 7 на ожидаемом HEAD. Перед запуском `suite-git-check` подтвердил `19e482fb315591c6f61bd5126b2f8c7a7cc78321`; тесты запускались с Node 24.15.0. Код и тесты не менялись после предварительного прогона записи 7.
 
@@ -217,6 +224,9 @@ responsibility:
 | ID | Entry | Location | Symptom | Failing test | Status | Fix commit |
 |---|---|---|---|---|---|---|
 | D-1 | 5 | `web/src/app/leaveGuard.tsx` | После 401 экран входа показан, предупреждение о потере одноразового текста остаётся доступным. Первый сбой: `AssertionError: expected [ …(2) ] to not include <div role="dialog" …(5)>…(1)</div>` | `authFlow.test.tsx: dismisses the one-time draft warning when a session expires (AC-3, AC-5)` | fixed | `88d560f1` |
+| D-2 | 8 | `web/src/features/desk/ConnectUnitPage.tsx` | После смены руководителя отправлены два POST. Ответ нового POST первым показал своё приглашение, поздний ответ исходного POST заменил его без подтверждения. Первый сбой постоянной проверки: `AssertionError: expected [ …(2) ] to have a length of 1 but got 2`. | `ConnectUnitPage.test.tsx: waits for the first invitation to be handled before issuing another (AC-3, AC-5)` | pending | |
+
+Диагностика D-2: `npm --prefix web test -- --maxWorkers=2 src/features/desk/ConnectUnitPage.concurrent.tmp.test.tsx -t "preserves the displayed invitation"` → exit 1, 1 сбой, 20 тестов вне фильтра. Два управляемых ответа подтвердили отправку для двух разных сотрудников. После завершения второго POST тест дождался текста `#token=replacement`, после завершения первого получил `#token=test-only`. Временный файл удалён. При проверке исправления нужно сохранить ввод новой формы при закрытии окна скопированного приглашения. Общая защита может запросить подтверждение из-за правок в новой форме. Регрессия учитывает оба варианта закрытия и проверяет отправку её первоначального адреса.
 
 Предварительный прогон выявил расхождения в тестовых таблицах, фикстурах и ожидаемых формулировках. Два сбоя первого адресного прогона относились к новой тестовой настройке и исправлены. В адресных проверках отклонений реализации от критериев приёмки не выявлено.
 

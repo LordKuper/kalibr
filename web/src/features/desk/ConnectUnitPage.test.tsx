@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { deskQueryKey, queryClient } from "../../api/queryClient";
 import { deferred, fakeApi, problem } from "../../test/fakeApi";
 import {
+  dialogOf,
   findConfirmation,
   finishClosing,
   MAIL_LOSS,
@@ -196,6 +197,79 @@ describe("the manual invitation survives a temporary setup refresh failure and r
     await user.click(screen.getByRole("button", { name: "Копировать текст" }));
     expect(await navigator.clipboard.readText()).toBe(mail.body);
     expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(1);
+  });
+
+  it("waits for the first invitation to be handled before issuing another (AC-3, AC-5)", async () => {
+    const pending = deferred<Response>();
+    const replacementMail = {
+      ...mail,
+      recipient: "replacement@test.local",
+      body: "https://kalibr.test/accept-invitation#token=replacement",
+    };
+    fakeApi.on(CREATE_ROUTE, () => pending.promise);
+    const user = renderPage();
+    const openHeadForm = async () => {
+      const buttons = await screen.findAllByRole("button", {
+        name: prepareLabel,
+      });
+      await user.click(buttons[HEAD_ACCOUNT_ROW] as HTMLElement);
+      return within(await screen.findByRole("dialog"));
+    };
+
+    const original = await openHeadForm();
+    await user.type(original.getByLabelText("E-mail"), mail.recipient);
+    await user.click(original.getByRole("button", { name: prepareLabel }));
+    expect(await createdBody()).toMatchObject({ employeeId: HEAD.id });
+
+    fakeApi.on(CREATE_ROUTE, () =>
+      Response.json({ id: "replacement", preparedMail: replacementMail }),
+    );
+    await refreshSetup(() =>
+      Response.json(setupOf({ ...BOTH_PRESENT, head: NEW_HEAD })),
+    );
+    expect(await screen.findByText(NEW_HEAD.fullName)).toBeVisible();
+    const replacement = await openHeadForm();
+    await user.type(
+      replacement.getByLabelText("E-mail"),
+      replacementMail.recipient,
+    );
+    const submit = replacement.getByRole("button", { name: prepareLabel });
+    await user.click(submit);
+    expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(1);
+
+    await act(async () => {
+      pending.resolve(
+        Response.json({ ...INVITED_HEAD_ACCOUNT, preparedMail: mail }),
+      );
+    });
+    const firstMessage = await screen.findByLabelText(messageLabel);
+    expect(firstMessage).toHaveValue(mail.body);
+    expect(submit).toBeDisabled();
+    const invitation = within(dialogOf(firstMessage));
+    await user.click(
+      invitation.getByRole("button", { name: "Копировать текст" }),
+    );
+    expect(await navigator.clipboard.readText()).toBe(mail.body);
+    await user.click(invitation.getByText("Закрыть", { exact: true }));
+    const confirmClose = await waitFor(() => {
+      if (!screen.queryByLabelText(messageLabel)) return null;
+      return screen.getByRole("button", { name: "Перейти без сохранения" });
+    });
+    if (confirmClose) await user.click(confirmClose);
+    await waitFor(() => {
+      expect(screen.queryByLabelText(messageLabel)).toBeNull();
+      expect(submit).toBeEnabled();
+    });
+
+    await user.click(submit);
+    expect(await screen.findByLabelText(messageLabel)).toHaveValue(
+      replacementMail.body,
+    );
+    expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(2);
+    expect(await fakeApi.calls(CREATE_ROUTE)[1]?.json()).toMatchObject({
+      email: replacementMail.recipient,
+      employeeId: NEW_HEAD.id,
+    });
   });
 
   it("asks before a deferred close discards the original dialog's prepared mail (AC-3, AC-5)", async () => {
