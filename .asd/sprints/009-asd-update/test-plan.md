@@ -151,3 +151,15 @@ responsibility:
 | D-1 | 5 | `web/src/app/leaveGuard.tsx` | После 401 экран входа показан, предупреждение о потере одноразового текста остаётся доступным. Первый сбой: `AssertionError: expected [ …(2) ] to not include <div role="dialog" …(5)>…(1)</div>` | `authFlow.test.tsx: dismisses the one-time draft warning when a session expires (AC-3, AC-5)` | fixed | `88d560f1` |
 
 Предварительный прогон выявил расхождения в тестовых таблицах, фикстурах и ожидаемых формулировках. Два сбоя первого адресного прогона относились к новой тестовой настройке и исправлены. В адресных проверках отклонений реализации от критериев приёмки не выявлено.
+
+Контрольный прогон записи 6. Перед запуском `suite-git-check` подтвердил ожидаемый HEAD; тестовый набор запускался с Node 24.15.0.
+
+- Command: `npm --prefix web test -- --maxWorkers=6 src/app src/features/auth src/features/career src/features/desk src/features/org-import src/features/org-structure src/features/positions src/features/promotion src/features/users`.
+- Scope: impacted
+- Scope evidence: проверены оболочка и перечисленные затронутые области SPA, включая переход на вход при истечении сессии с открытым предупреждением о потере одноразового текста. Серверные тесты и остальные веб-модули эта дельта не затрагивает.
+- Result: pass — 873 из 873 тестов в 84 файлах, exit 0. Сбоев и пропусков нет. В выводе были сообщения jsdom о `getComputedStyle` с псевдоэлементами.
+- Lint / build: pass — `npm --prefix web run lint`, `dotnet build Kalibr.slnx --tl:off` и `npm --prefix web run build` завершились с кодом 0. Сборка .NET без предупреждений и ошибок.
+- Smoke: skipped — в `commands.yaml` команда `smoke` не задана.
+- Allowance: проверен сценарий очистки предупреждения после 401 и перехода на вход (AC-3, AC-5); существующие тесты оболочки и выдачи ссылок прогнаны совместно.
+- HEAD: fcad9f8bb1f72255f21caaa9e82077f6b996f23c
+- Line delta: tests +1066/−45 (net 1021); other +7420/−3931 (net 3489).
