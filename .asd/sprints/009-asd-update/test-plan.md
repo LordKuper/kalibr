@@ -46,6 +46,9 @@ responsibility:
 |---|---|---|---|---|
 | AC-3, AC-5, AC-10 · Выбор цели при открытом предупреждении | «Вперёд» после «Назад» заменяет заблокированную цель. Уход может открыть первую страницу или оставить блокировку после отмены. | Компонентный через маршрутизатор | none | Сценарий `uses the last history target when deciding whether to lose prepared text` в `leaveGuard.test.tsx` проверяет обе кнопки одного предупреждения и переход к последней цели под StrictMode. На прежнем коде тест открывал предыдущую страницу. Действующие проверки общей защиты охватывают формы, сохранение, закрытие окон и истечение сессии. |
 | AC-3, AC-5 · Фоновое перечитывание «Подключить подразделение» после создания приглашения | Временный сбой лишает администратора единственного текста. Отказ в доступе оставляет кэшированные данные и ссылку на экране. | Компонентный через клиент API приложения | none | Сценарии `ConnectUnitPage.test.tsx` проверяют копирование текста и скрытие действий при 500, удаление текста и данных при 401, 403 и 404, сохранение закрытого состояния после следующего 500 и возврат действий без старого текста после успешного чтения. Все четыре случая падали на прежнем коде. Команды и сбои сохранены в сегменте записи 6. |
+| AC-3, AC-5 · Получатель при фоновом перечитывании | После 500 и нового назначения форма может передать адрес прежнего сотрудника с ID нового. | Компонентный через клиент API | add | Для руководителя и HR тест проверяет сохранение ввода на 500, отсутствие POST при смене ID, объяснение при закрытии формы и запрос с новым адресом и ID после повторного открытия. У существующего теста мастера добавлена проверка ID в POST. |
+| AC-3, AC-5 · Выданное приглашение и закрытие формы | Свежие данные могут убрать получателя из списка, а отложенное закрытие прежнего окна может затронуть новое. | Компонентный через клиент API | add | Проверены копирование после снятия руководителя и HR и замены HR, завершение старого POST и отложенного закрытия после открытия новой формы. Действующие проверки уже охватывают 401, 403, 404 и переход к другому подразделению. |
+| AC-3, AC-5, AC-10 · Повторная навигация в истории | Прежний диалог может подавить новое предупреждение или подтвердить устаревшую цель перехода. | Компонентный через маршрутизатор | add | Проверены новая попытка до завершения анимации после «Остаться» и клик «Уйти» в том же цикле React, что и переход «Вперёд». |
 
 ## Removed tests
 
@@ -56,6 +59,11 @@ responsibility:
 
 | Test | Gap proof | Regression proof |
 |---|---|---|
+| `ConnectUnitPage.test.tsx: discards the $who draft only when refresh replaces its recipient` | Исходный набор на `102c96af` → exit 0. Он сохранял прежнего получателя при смене статуса запроса и не пытался отправить старый адрес после изменения назначения. | Fail-first `102c96af`, адресный прогон ниже → exit 1. В обоих случаях POST содержал `previous@test.local` и новый ID, у HR с ролью `Hr`. |
+| `ConnectUnitPage.test.tsx: keeps the same copyable text when the %s on a successful refresh` | Исходный набор на `102c96af` → exit 0. Существующие проверки не удаляли назначение после выдачи текста при успешном чтении. | Fail-first `102c96af`, адресный прогон ниже → exit 1, поле «Текст сообщения» исчезло при снятии руководителя и HR. Вариант замены HR прошёл и закрепляет совместимость. |
+| `ConnectUnitPage.test.tsx: keeps a replacement account form open when the original POST and deferred close finish` | Поиск по сценариям `ConnectUnitPage.test.tsx` не нашёл завершения POST и закрытия после открытия формы для другого сотрудника. | Fail-first `e03cd621`, адресный прогон ниже → exit 1. Завершение старого POST после ввода адреса в новой форме показывало лишнее «Перейти без сохранения?». |
+| `leaveGuard.test.tsx: asks about a new history move while the canceled warning is closing` | Исходный набор на `102c96af` → exit 0. Действующий сценарий завершал закрытие предупреждения до новой попытки. | Fail-first `102c96af`, адресный прогон ниже → exit 1, новое предупреждение не появилось. |
+| `leaveGuard.test.tsx: confirms the newest blocked history location even before React renders it` | Исходный набор на `102c96af` → exit 0. Действующий сценарий дожидался рендера после «Вперёд» перед нажатием «Уйти». | Fail-first `102c96af`, адресный прогон ниже → exit 1, открылся `/older` вместо `/other`. |
 
 ## Suite run
 
@@ -166,6 +174,33 @@ responsibility:
 - Result: pass — 83 из 83 в 6 файлах, exit 0. Сбоев и пропусков нет. В выводе были сообщения jsdom о `getComputedStyle` с псевдоэлементами.
 - Lint / build: pass — `npm --prefix web run lint` и `npm --prefix web run build` завершились с кодом 0.
 - HEAD: 3155035bf52f1775cbbb73f5a3a03a7a6874d3e4
+
+Проверка замечаний wave-1/iter-05 на исходном коде `102c96af` в отдельном рабочем дереве с новыми сценариями. Этот прогон не используется как проверка текущего HEAD.
+
+- Command: `npm --prefix web test -- --maxWorkers=2 src/app/leaveGuard.test.tsx src/features/desk/ConnectUnitPage.test.tsx -t 'discards the|keeps the same copyable text|new history move while|newest blocked history location'`.
+- Scope: named
+- Result: fail — 6 падений, 1 пройденный сценарий, 27 вне фильтра, exit 1. Первый сбой: `AssertionError: expected [] to have a length of 1 but got +0`.
+
+Проверка исходного набора wave-1/iter-05 в отдельном рабочем дереве на `102c96af`. Она подтверждает разницу с новыми сценариями.
+
+- Command: `npm --prefix web test -- --maxWorkers=4 src/app/leaveGuard.test.tsx src/app/AppModalLeave.test.tsx src/app/authFlow.test.tsx src/features/desk/ConnectUnitPage.test.tsx src/features/desk/OnboardEmployeePage.test.tsx src/features/desk/DeskPage.test.tsx src/features/users/userMail.test.tsx src/features/promotion/RatingMessagesPage.test.tsx`.
+- Scope: impacted
+- Result: pass — 98 из 98 в 8 файлах, exit 0.
+
+Перепроверка wave-1/iter-05 до исправления отложенного закрытия. HEAD совпал до и после прогона, пути рабочего кода, тестов, OpenAPI и заглушек были чисты с учётом неотслеживаемых файлов.
+
+- Command: `npm --prefix web test -- --maxWorkers=4 src/app/leaveGuard.test.tsx src/app/AppModalLeave.test.tsx src/app/authFlow.test.tsx src/features/desk/ConnectUnitPage.test.tsx src/features/desk/OnboardEmployeePage.test.tsx src/features/desk/DeskPage.test.tsx src/features/users/userMail.test.tsx src/features/promotion/RatingMessagesPage.test.tsx`.
+- Scope: impacted
+- Result: fail — 105 из 106 в 8 файлах, exit 1. Первый сбой: `TestingLibraryElementError: Found multiple elements with the text: Перейти без сохранения?`. Оба элемента принадлежат одному неожиданному предупреждению после завершения прежнего POST.
+- Lint / build: pass — `npm --prefix web run lint`, `dotnet build Kalibr.slnx --tl:off` и `npm --prefix web run build` завершились с кодом 0.
+- HEAD: 48912aee8be32ad064437a825e30d2abf903201e
+
+Адресное воспроизведение лишнего предупреждения после завершения прежнего POST. HEAD совпал до и после прогона, пути рабочего кода, тестов, OpenAPI и заглушек были чисты с учётом неотслеживаемых файлов.
+
+- Command: `npm --prefix web test -- --maxWorkers=2 src/features/desk/ConnectUnitPage.test.tsx -t 'original POST and deferred close'`.
+- Scope: named
+- Result: fail — 1 падение, 18 вне фильтра, exit 1. Первый сбой: `AssertionError: expected [ Array(2) ] to have a length of +0 but got 2`.
+- HEAD: e03cd62198027a90df44ff61cb0498def3258e3f
 
 ## Defects
 
