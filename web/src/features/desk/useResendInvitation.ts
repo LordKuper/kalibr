@@ -14,12 +14,14 @@ import { type PreparedAccountMail, usersQueryKey } from "../users/usersApi";
 
 type DeskInvitation = components["schemas"]["DeskInvitation"];
 
+export interface UnitInvitationQuery {
+  unitId: string;
+  row: NonNullable<components["schemas"]["InvitationAssignmentRow"]>;
+  sourceUnitId?: string;
+}
+
 interface UnitInvitationAssignment {
-  query: {
-    unitId: string;
-    row: NonNullable<components["schemas"]["InvitationAssignmentRow"]>;
-    sourceUnitId?: string;
-  };
+  query: UnitInvitationQuery;
   isCurrent: () => Promise<boolean>;
 }
 
@@ -76,7 +78,7 @@ export function useResendInvitation(
       query,
     }: {
       invitation: DeskInvitation;
-      query?: UnitInvitationAssignment["query"];
+      query?: UnitInvitationQuery;
     }) => {
       const account = unwrap(
         await api.POST("/api/v1/users/{id}/resend-invitation", {

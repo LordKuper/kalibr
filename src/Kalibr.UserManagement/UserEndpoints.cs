@@ -17,8 +17,8 @@ namespace Kalibr.UserManagement;
 /// so that no account is ever bound to or unblocked with an employee who is being dismissed; those that could remove an administrator
 /// also lock the active administrators, after it.
 /// A new account has no password and receives a link to set one. Administrators never set passwords: they give a registered account
-/// a password reset link instead, which leaves its password as it is. Repeated invitations and reset links lock the account row; a repeat
-/// from the unit view first takes the shared tree lock to check that the assignment shown there still matches the account.
+/// a password reset link instead, which leaves its password as it is. Initial and repeated invitations from the unit view check the
+/// assignment under the tree lock. Repeated invitations and reset links lock the account row after any tree lock.
 /// Once the change commits, the response reports the SMTP result or provides a message for manual delivery.
 /// Accounts are never deleted: blocking ends them. Blocking and a change of roles or employee end the account's sessions.
 /// The HR role stays while the account's employee is the responsible HR of any unit, checked under the same tree lock that assigning an HR takes.
@@ -51,7 +51,8 @@ internal static class UserEndpoints
         administrators.MapGet("/{id:guid}", GetAsync).WithName("GetUser").ProducesETag()
             .ProducesProblem(StatusCodes.Status404NotFound);
         administrators.MapPost(string.Empty, CreateAsync).WithName("CreateUser").ProducesETag()
-            .ProducesProblem(StatusCodes.Status409Conflict);
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status412PreconditionFailed);
         administrators.MapPut("/{id:guid}", UpdateAsync).WithName("UpdateUser").ProducesETag()
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
@@ -148,9 +149,11 @@ internal static class UserEndpoints
 
     private static async Task<Results<Created<UserResponse>, ValidationProblem, ProblemHttpResult>> CreateAsync(
         CreateUserRequest request,
+        [AsParameters] UnitInvitationQuery assignment,
         UserManager<AppUser> users,
         AppDbContext context,
         IEmployeeDirectory employees,
+        IHrAssignments hrAssignments,
         IAuditWriter audit,
         AccountMail mail,
         IOptions<AccountLinkOptions> links,
@@ -158,16 +161,27 @@ internal static class UserEndpoints
         HttpResponse response,
         CancellationToken cancellationToken)
     {
-        var errors = request.Validate();
+        if (assignment.Validate() is { } assignmentProblem)
+        {
+            return Rejection.Invalid(string.Empty, assignmentProblem);
+        }
+
+        var errors = request.Validate(assignment.Row);
         if (errors.Count > 0)
         {
             return TypedResults.ValidationProblem(errors);
         }
 
         await using var transaction = await employees.BeginExclusiveAsync(cancellationToken);
+        if (assignment.UnitId is { } unitId
+            && !await MatchesInvitationAssignmentAsync(unitId, request.EmployeeId, assignment, employees, hrAssignments, cancellationToken))
+        {
+            return InvitationRecipientChanged();
+        }
+
         if (request.EmployeeId is { } employeeId)
         {
-            if (await employees.ProblemAsync(employeeId, cancellationToken) is { } problem)
+            if (assignment.UnitId is null && await employees.ProblemAsync(employeeId, cancellationToken) is { } problem)
             {
                 return Rejection.Invalid("employeeId", problem);
             }
@@ -204,7 +218,7 @@ internal static class UserEndpoints
     /// </summary>
     private static async Task<Results<Ok<UserResponse>, NotFound, ProblemHttpResult>> ResendInvitationAsync(
         Guid id,
-        [AsParameters] ResendInvitationQuery assignment,
+        [AsParameters] UnitInvitationQuery assignment,
         IfMatch ifMatch,
         UserManager<AppUser> users,
         AppDbContext context,
@@ -236,12 +250,9 @@ internal static class UserEndpoints
         }
 
         if (assignment.UnitId is { } unitId
-            && (user.EmployeeId is not { } employeeId
-                || !await MatchesInvitationAssignmentAsync(unitId, employeeId, assignment, employees, hrAssignments, cancellationToken)))
+            && !await MatchesInvitationAssignmentAsync(unitId, user.EmployeeId, assignment, employees, hrAssignments, cancellationToken))
         {
-            return TypedResults.Problem(
-                detail: "Получатель приглашения изменился. Откройте приглашение заново из нужной строки.",
-                statusCode: StatusCodes.Status412PreconditionFailed);
+            return InvitationRecipientChanged();
         }
 
         if (!user.IsInvited || user.IsBlocked)
@@ -268,14 +279,25 @@ internal static class UserEndpoints
 
     private static async Task<bool> MatchesInvitationAssignmentAsync(
         Guid unitId,
-        Guid employeeId,
-        ResendInvitationQuery assignment,
+        Guid? assignedEmployeeId,
+        UnitInvitationQuery assignment,
         IEmployeeDirectory employees,
         IHrAssignments hrAssignments,
-        CancellationToken cancellationToken) => assignment.Row == InvitationAssignmentRow.Head
+        CancellationToken cancellationToken)
+    {
+        if (assignedEmployeeId is not { } employeeId || await employees.FindAsync(employeeId, cancellationToken) is not { IsActive: true })
+        {
+            return false;
+        }
+
+        return assignment.Row == InvitationAssignmentRow.Head
             ? (await employees.FindUnitAsync(unitId, cancellationToken))?.HeadEmployeeId == employeeId
-                && await employees.FindAsync(employeeId, cancellationToken) is { IsActive: true }
             : await hrAssignments.MatchesNearestAsync(unitId, assignment.SourceUnitId ?? unitId, employeeId, cancellationToken);
+    }
+
+    private static ProblemHttpResult InvitationRecipientChanged() => TypedResults.Problem(
+        detail: "Получатель приглашения изменился или теперь указан в другом подразделении. Откройте приглашение заново из нужной строки.",
+        statusCode: StatusCodes.Status412PreconditionFailed);
 
     private static async Task<Results<Ok<UserResponse>, NotFound, ValidationProblem, ProblemHttpResult>> UpdateAsync(
         Guid id,

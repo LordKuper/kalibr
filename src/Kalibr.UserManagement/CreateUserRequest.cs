@@ -17,12 +17,23 @@ internal sealed record CreateUserRequest
     /// <summary>
     /// Checks the fields that need no lookup.
     /// </summary>
+    /// <param name="row">The unit row the invitation is for, or <see langword="null"/> for general account creation.</param>
     /// <returns>The problems found by field name; empty when the request is valid.</returns>
-    public Dictionary<string, string[]> Validate()
+    public Dictionary<string, string[]> Validate(InvitationAssignmentRow? row)
     {
         var errors = new Dictionary<string, string[]>();
         CredentialChecks.CheckEmail(errors, "email", Email);
         EmployeeBinding.CheckRoles(errors, Roles);
+        if (row == InvitationAssignmentRow.Head && Roles is { Count: > 0 })
+        {
+            errors["roles"] = ["Для приглашения руководителя из подразделения оставьте список ролей пустым."];
+        }
+
+        if (row == InvitationAssignmentRow.Hr && (Roles is not { Count: > 0 } || Roles.Any(role => role != UserRole.Hr)))
+        {
+            errors["roles"] = ["Для приглашения ответственного HR из подразделения укажите только роль «HR»."];
+        }
+
         return errors;
     }
 }

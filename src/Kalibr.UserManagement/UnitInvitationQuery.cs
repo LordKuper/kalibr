@@ -11,8 +11,8 @@ internal enum InvitationAssignmentRow
     Hr,
 }
 
-/// <summary>The unit view's assignment, omitted for invitations opened directly on an account.</summary>
-internal sealed record ResendInvitationQuery(
+/// <summary>The unit view's assignment, omitted when issuing an invitation outside that view.</summary>
+internal sealed record UnitInvitationQuery(
     [FromQuery(Name = "unitId")] Guid? UnitId = null,
     [FromQuery(Name = "row")] InvitationAssignmentRow? Row = null,
     [FromQuery(Name = "sourceUnitId")] Guid? SourceUnitId = null)

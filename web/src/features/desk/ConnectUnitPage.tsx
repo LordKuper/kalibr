@@ -19,15 +19,16 @@ import { UnitPositionsModal } from "../org-structure/UnitPositionsModal";
 import { PreparedAccountMailModal } from "../users/PreparedAccountMailModal";
 import { useBlockUser } from "../users/useBlockUser";
 import type { PreparedAccountMail } from "../users/usersApi";
-import { type AccountAddressee, AccountModal } from "./AccountModal";
+import { AccountModal } from "./AccountModal";
 import { AssignHeadModal } from "./AssignHeadModal";
 import { type UnitSetup, unitSetupQuery } from "./deskApi";
-import { deskPaths } from "./deskTexts";
+import { deskPaths, INVITATION_RECIPIENT_CHANGED } from "./deskTexts";
 import { LinkButton } from "./LinkButton";
 import { CompactAlert, ContextLine } from "./ScenarioContext";
 import { LoadFailure, ScenarioPage } from "./ScenarioPage";
 import {
   type InvitationResend,
+  type UnitInvitationQuery,
   useResendInvitation,
 } from "./useResendInvitation";
 
@@ -37,7 +38,7 @@ type AccountRow = "HeadAccount" | "HrAccount";
 type Dialog = "head" | "hr" | "positions" | null;
 
 interface AccountRecipient {
-  addressee: AccountAddressee;
+  assignment: UnitInvitationQuery;
   employee: { id: string; fullName: string };
 }
 
@@ -205,9 +206,16 @@ function ConnectUnitView({
       : undefined;
   const recipient = accountDialog?.isPrepared ? undefined : dialogRecipient;
   const currentEmployeeId =
-    recipient?.addressee === "head" ? data?.head?.id : data?.hr?.employeeId;
+    recipient?.assignment.row === "Head"
+      ? data?.head?.id
+      : data?.hr?.employeeId;
   const recipientChanged =
-    !!recipient && !!data && recipient.employee.id !== currentEmployeeId;
+    !!recipient &&
+    !!data &&
+    (recipient.employee.id !== currentEmployeeId ||
+      (recipient.assignment.row === "Hr" &&
+        (recipient.assignment.sourceUnitId ?? recipient.assignment.unitId) !==
+          data.hr?.orgUnitId));
 
   function closeAccount(target: AccountRecipient) {
     setAccountDialog((current) =>
@@ -296,7 +304,7 @@ function ConnectUnitView({
           recipientChanged={recipientChanged}
           submitAvailability={{
             disabledReason: recipientChanged
-              ? "Получатель приглашения изменился. Закройте форму и откройте её заново из нужной строки."
+              ? INVITATION_RECIPIENT_CHANGED
               : error
                 ? "Обновите данные подразделения, чтобы выдать приглашение."
                 : creatingFor !== recipient
@@ -379,11 +387,15 @@ function SetupRows({
     { employee, account, hrUnitId }: ReturnType<typeof accountTarget>,
   ): ReactNode {
     if (!account) return null;
+    const assignment: UnitInvitationQuery = {
+      unitId,
+      row: row === "HeadAccount" ? "Head" : "Hr",
+      sourceUnitId: hrUnitId === unitId ? undefined : hrUnitId,
+    };
     if (account.state === "None") {
-      const addressee = row === "HeadAccount" ? "head" : "hr";
       return (
         employee && (
-          <Button onClick={() => onOpenAccount({ addressee, employee })}>
+          <Button onClick={() => onOpenAccount({ assignment, employee })}>
             {resend.isManual
               ? "Создать и подготовить приглашение"
               : "Создать и отправить приглашение"}
@@ -402,11 +414,7 @@ function SetupRows({
             resend.send(
               { accountId: id, version },
               {
-                query: {
-                  unitId,
-                  row: row === "HeadAccount" ? "Head" : "Hr",
-                  sourceUnitId: hrUnitId === unitId ? undefined : hrUnitId,
-                },
+                query: assignment,
                 isCurrent: async () => {
                   const latest = await readSetup();
                   if (!latest) return false;

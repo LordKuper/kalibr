@@ -7450,7 +7450,11 @@ export interface operations {
     };
     CreateUser: {
         parameters: {
-            query?: never;
+            query?: {
+                unitId?: string;
+                row?: components["schemas"]["InvitationAssignmentRow"];
+                sourceUnitId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -7501,6 +7505,15 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
                 headers: {
                     [name: string]: unknown;
                 };
