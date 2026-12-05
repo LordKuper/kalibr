@@ -37,6 +37,9 @@ responsibility:
 |---|---|---|---|---|
 | AC-3, AC-5, AC-8 · Подтверждение замены ссылки при устаревшем кэше SMTP | Приглашение или сброс пароля отзывает прежнюю ссылку до согласия отправителя | Компонентный | none | Два варианта в `userMail.test.tsx` и сценарий в `DeskPage.test.tsx` на прежнем коде обнаружили POST при первом клике. В текущем коде они проверяют предупреждение, отмену без POST, один POST после подтверждения и показ черновика из ручного ответа. Подключение подразделения использует тот же хук повторной отправки и отдельно проверяет открытие диалога в обоих режимах. |
 | AC-3, AC-5 · Ожидание режима доставки | Действие недоступно, а пользователь не видит причину | Компонентный | none | Четыре действующих сценария в `userMail.test.tsx`, `DeskPage.test.tsx` и `ConnectUnitPage.test.tsx` на прежнем коде не нашли видимый `role="status"`. На текущем коде они проверяют видимость текста, отсутствие POST до ответа и исчезновение пояснения после загрузки. |
+| AC-3, AC-5, AC-8 · Уход до подтверждения перевыпуска | Подтверждение на следующем экране запускает POST и отзывает ссылку | Компонентный | keep | Расширены действующие сценарии устаревшего кэша SMTP для приглашения и сброса пароля в `userMail.test.tsx`, для рабочего стола в `DeskPage.test.tsx`. Back закрывает диалог перевыпуска без POST. На рабочем столе независимо открытый диалог сохраняется. Сохранены ветки отмены и явного подтверждения. |
+| AC-3, AC-5, AC-10 · Выдача и потеря одноразового текста | Переход либо закрытие до ответа или до показа текста делает его недоступным. Пагинация либо сбой буфера обмена ошибочно снимают защиту | Компонентный | add | Проведены переходы реальным роутером при открытом подтверждении, до завершения POST и после отображения текста. Проверены отложенное локальное закрытие, Escape, переход мастера, смена подразделения, `beforeunload`, удачное и отклонённое копирование, `mailto:`, несколько страниц и отсутствие действующего секрета. |
+| AC-61 · Общий guard несохранённых форм | Закрытие одной операции снимает защиту данных второй формы или открывает второе предупреждение | Компонентный | keep | Сохранены действующие проверки обычного сохранения, переходов Back/Forward, закрытия формы и браузерного предупреждения. В `leaveGuard.test.tsx` две формы регистрируют правки. Переход ждёт первую и спрашивает один раз, когда во второй остаются правки. |
 
 ## Removed tests
 
@@ -47,6 +50,13 @@ responsibility:
 
 | Test | Gap proof | Regression proof |
 |---|---|---|
+| `userMail.test.tsx: holds Back during account mail issuance and handles a %s response` | `rg -n 'navigate\(-1\)\|beforeunload' web/src/features/users/userMail.test.tsx` на `dfb0eeb3` не нашёл перехода при отложенной выдаче. Существующий сценарий ожидания проверял только блокировку повторной отправки. | Fail-first A → exit 1 для `holds Back during account mail issuance and handles a manual response`, `…a SMTP response` и `…a error response`. Во всех трёх Back преждевременно показал предыдущую страницу. Runs: 1. |
+| `userMail.test.tsx: warns before Escape and footer close until the invitation is copied successfully` | `rg -n 'Escape\|clipboard\|beforeunload' web/src/features/users/userMail.test.tsx` на `dfb0eeb3` не нашёл проверки защиты черновика после создания пользователя. | Fail-first A → exit 1 для `warns before Escape and footer close until the invitation is copied successfully`. Браузер позволил выгрузить страницу после отклонённого копирования. Runs: 1. |
+| `userMail.test.tsx: rechecks a close requested during account creation when the manual draft arrives` | `rg -n 'Escape\|deferred' web/src/features/users/userMail.test.tsx` на `0b93977b` не нашёл запроса закрытия окна во время POST создания. | Fail-first B → exit 1 для `rechecks a close requested during account creation when the manual draft arrives`. Черновик получен, предупреждение о его потере после ранее запрошенного закрытия отсутствовало. Runs: 1. |
+| `ConnectUnitPage.test.tsx: closes confirmation on unit change and guards a live invitation when changing units` | `rg -n 'navigate\(' web/src/features/desk/ConnectUnitPage.test.tsx` на `dfb0eeb3` не нашёл смены подразделения во время перевыпуска. | Fail-first A → exit 1 для `closes confirmation on unit change and guards a live invitation when changing units`. Диалог предыдущего подразделения остался доступен после перехода. Runs: 1. |
+| `OnboardEmployeePage.test.tsx: keeps the invitation between wizard steps and asks before starting another employee` | `rg -n 'preparedMail\|Текст сообщения' web/src/features/desk/OnboardEmployeePage.test.tsx` на `dfb0eeb3` не нашёл защиты ручного приглашения в мастере. | Fail-first A → exit 1 для `keeps the invitation between wizard steps and asks before starting another employee`. Подготовленный текст не включил браузерную защиту. Runs: 1. |
+| `RatingMessagesPage.test.tsx: holds Back until the first preparation returns and protects uncopied messages across pages`, `allows leaving a %s message without a temporary link that still works` | `rg -n 'navigate\(-1\)\|beforeunload\|PROMOTION_PAGE_SIZE\|истекла' web/src/features/promotion/RatingMessagesPage.test.tsx` на `dfb0eeb3` не нашёл проверок ухода до ответа, защиты текста на другой странице, зарегистрированной либо истёкшей выдачи. | Fail-first A → exit 1 для `holds Back until the first preparation returns and protects uncopied messages across pages`. Back ушёл со сводки до ответа. Два случая без действующего секрета проверяют границу новой защиты. Runs: 1. |
+| `leaveGuard.test.tsx: uses one warning for a second unsaved form after the first form saves` | `rg -n 'useLeaveGuard\(' web/src/app/leaveGuard.test.tsx` на `dfb0eeb3` нашёл один регистратор состояния формы. Проверки оставшихся правок другой формы во время завершения первой не было. | n/a. Сценарий проверяет совместимость изменённого общего guard с обычными формами. |
 
 ## Suite run
 
@@ -112,6 +122,21 @@ responsibility:
 - Allowance: проверки подтверждают отмену повторной отправки без POST и отправку после явного согласия, а также видимое объяснение ожидания режима доставки (AC-3, AC-5, AC-8).
 - HEAD: 0c2cc2f18bada87f74c681b5a07f51721428824e
 - Line delta: tests +1066/−45 (net 1021); other +7420/−3931 (net 3489).
+
+Адресные прогоны fail-first выполнены теми же тестами в изолированных снимках исходников.
+
+- A, `dfb0eeb3`: `npm --prefix web test -- src/features/users/userMail.test.tsx src/features/desk/DeskPage.test.tsx src/features/desk/ConnectUnitPage.test.tsx src/features/desk/OnboardEmployeePage.test.tsx src/features/promotion/RatingMessagesPage.test.tsx -t 'cached SMTP|unit change|holds Back|warns before Escape|keeps the invitation'` → exit 1, 10 ожидаемых сбоев. Помимо строк таблицы, три расширенных варианта `confirms and handles a manual response with cached SMTP enabled` (Users: приглашение и восстановление, Desk: приглашение) на Back оставили подтверждение доступным.
+- B, `0b93977b`: `npm --prefix web test -- src/features/users/userMail.test.tsx -t 'rechecks a close'` → exit 1, один ожидаемый сбой.
+
+Контрольный прогон после ревью wave-1/iter-03. HEAD совпал до и после прогона. Пути к рабочему коду, тестам, OpenAPI и заглушкам, включая неотслеживаемые файлы, были чисты.
+
+- Command: `npm --prefix web test -- src/app src/features/users src/features/desk src/features/promotion`
+- Scope: impacted
+- Scope evidence: дельта затрагивает общий guard и модальные окна, выдачу ссылок администратора, рабочий стол, мастер подключения и сводку круговой оценки. Выбраны общие и затронутые области SPA. Сервер, OpenAPI и общий запуск тестов не изменились.
+- Result: pass — 407 из 407 тестов в 41 файле, exit 0. Сбоев и пропусков нет. В выводе были сообщения jsdom о `getComputedStyle` с псевдоэлементами.
+- Lint / build: pass — `npm --prefix web run lint` и `npm --prefix web run build` завершились с кодом 0.
+- Allowance: тесты проверяют два момента ухода при выдаче, отдельный запрос закрытия, несколько непереданных ссылок и совместимость общего guard с действующими формами. Расширенные сценарии проверки отмены и подтверждения продолжают использовать прежние фикстуры.
+- HEAD: 37d9a925202311ce95a6035830f768cafa57c137
 
 ## Defects
 
