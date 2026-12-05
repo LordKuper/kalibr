@@ -465,7 +465,6 @@ const ACCOUNT_ROWS = [
     replacement: { ...BOTH_PRESENT, head: NEW_HEAD },
     next: { name: NEW_HEAD.fullName, id: NEW_HEAD.id },
     previousName: HEAD.fullName,
-    dismiss: "Отмена",
   },
   {
     who: "HR",
@@ -476,7 +475,6 @@ const ACCOUNT_ROWS = [
     replacement: { ...BOTH_PRESENT, hr: { ...NEW_HR, account: NO_ACCOUNT } },
     next: { name: NEW_HR.name, id: NEW_HR.employeeId },
     previousName: HR.name,
-    dismiss: "Закрыть",
   },
 ] as const;
 
@@ -517,8 +515,8 @@ describe("a gap in the account of the unit's head or HR is closed on the spot fo
   );
 
   it.each(ACCOUNT_ROWS)(
-    "keeps the stale $who draft until the administrator confirms discarding it (AC-3, AC-5)",
-    async ({ place, sent, replacement, next, previousName, dismiss }) => {
+    "guards closing the stale $who draft and honors explicit Cancel (AC-3, AC-5, AC-47)",
+    async ({ place, sent, replacement, next, previousName }) => {
       serve();
       const user = renderPage();
       await openAccountDialog(user, place);
@@ -545,8 +543,7 @@ describe("a gap in the account of the unit's head or HR is closed on the spot fo
       expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(0);
       expect(stale.getByText(/Получатель приглашения изменился/)).toBeVisible();
 
-      const close = stale.getByRole("button", { name: dismiss });
-      await user.click(close);
+      await user.click(stale.getByRole("button", { name: "Закрыть" }));
       const warning = await findConfirmation("Перейти без сохранения?");
       await user.click(
         within(warning).getByRole("button", { name: "Остаться" }),
@@ -554,13 +551,9 @@ describe("a gap in the account of the unit's head or HR is closed on the spot fo
       await finishClosing(warning);
       expect(stale.getByLabelText("E-mail")).toHaveValue(previousAddress);
 
-      await user.click(close);
-      const discard = await findConfirmation("Перейти без сохранения?");
-      await user.click(
-        within(discard).getByRole("button", { name: "Перейти без сохранения" }),
-      );
-      await finishClosing(discard);
+      await user.click(stale.getByRole("button", { name: "Отмена" }));
       await finishClosing(staleDialog);
+      expect(screen.queryByText("Перейти без сохранения?")).toBeNull();
 
       await openAccountDialog(user, place);
       const dialog = within(await screen.findByRole("dialog"));
