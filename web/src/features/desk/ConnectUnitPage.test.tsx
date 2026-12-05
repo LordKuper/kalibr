@@ -544,7 +544,10 @@ describe("a gap in the account of the unit's head or HR is closed on the spot fo
       const submit = form.getByRole("button", { name: CREATE_LABEL });
       await user.click(submit);
 
-      expect(await createdBody()).toEqual({ email: "stale@test.local", ...sent });
+      expect(await createdBody()).toEqual({
+        email: "stale@test.local",
+        ...sent,
+      });
       await waitFor(() =>
         expect(fakeApi.calls(SETUP_ROUTE)).toHaveLength(reads + 1),
       );
