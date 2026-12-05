@@ -11,7 +11,7 @@ import {
   useReducer,
   useRef,
 } from "react";
-import { useBlocker } from "react-router";
+import { type Blocker, useBlocker } from "react-router";
 import { LOGIN_PATH } from "./featureContract";
 
 /** What a screen or dialog tells the guard about its edits. */
@@ -38,6 +38,14 @@ interface LeaveGuard {
 }
 
 type GuardEntry = LeaveEdits & { isPreparingMail?: boolean };
+type RouterChoice = "proceed" | "reset";
+
+/** A blocked location can reach the router before React commits its new blocker. */
+interface BlockedNavigation {
+  locationKey: string;
+  previousBlocker: Blocker | undefined;
+  choice?: RouterChoice;
+}
 
 const NO_GUARD: LeaveGuard = {
   setEdits: () => {},
@@ -81,6 +89,8 @@ export function LeaveGuardProvider({ children }: { children: ReactNode }) {
   } | null>(null);
   const pendingLocalLeave = useRef<(() => void) | null>(null);
   const isPassed = useRef(false);
+  const committedBlocker = useRef<Blocker>(undefined);
+  const pendingNavigation = useRef<BlockedNavigation | null>(null);
 
   useLayoutEffect(
     () => () => {
@@ -152,10 +162,12 @@ export function LeaveGuardProvider({ children }: { children: ReactNode }) {
         ),
         onOk: () => {
           if (openDialog.current?.instance !== instance) return;
+          openDialog.current = null;
           return onLeave();
         },
         onCancel: () => {
           if (openDialog.current?.instance !== instance) return;
+          openDialog.current = null;
           return onStay?.();
         },
         afterClose: () => {
@@ -199,28 +211,66 @@ export function LeaveGuardProvider({ children }: { children: ReactNode }) {
     ) {
       return false;
     }
-    return (
+    const shouldBlock =
       hasPreparedMail() ||
       isPreparingMail() ||
-      (!passed && (isUnsaved() || isSaving()))
-    );
+      (!passed && (isUnsaved() || isSaving()));
+    if (shouldBlock) {
+      pendingNavigation.current = {
+        locationKey: nextLocation.key,
+        previousBlocker: committedBlocker.current,
+      };
+    }
+    return shouldBlock;
   });
-  const currentBlocker = useRef(blocker);
   useLayoutEffect(() => {
-    currentBlocker.current = blocker;
+    committedBlocker.current = blocker;
   }, [blocker]);
+
+  const latestBlock = useCallback(() => {
+    const current = committedBlocker.current;
+    const pending = pendingNavigation.current;
+    if (
+      current?.state === "blocked" &&
+      pending &&
+      current !== pending.previousBlocker &&
+      current.location.key === pending.locationKey
+    ) {
+      return current;
+    }
+    return undefined;
+  }, []);
+
+  const choose = useCallback(
+    (choice: RouterChoice) => {
+      const pending = pendingNavigation.current;
+      if (!pending) return;
+      const latest = latestBlock();
+      if (latest) {
+        pendingNavigation.current = null;
+        latest[choice]();
+      } else {
+        pending.choice = choice;
+      }
+    },
+    [latestBlock],
+  );
 
   useEffect(() => {
     if (isSavingNow || isSaving()) return;
     const leave = pendingLocalLeave.current;
     pendingLocalLeave.current = null;
     if (blocker.state === "blocked") {
-      ask(
-        () => currentBlocker.current.proceed?.(),
-        () => currentBlocker.current.reset?.(),
-      );
+      if (!latestBlock()) return;
+      const choice = pendingNavigation.current?.choice;
+      if (choice) choose(choice);
+      else
+        ask(
+          () => choose("proceed"),
+          () => choose("reset"),
+        );
     } else leave?.();
-  }, [ask, blocker, isSaving, isSavingNow]);
+  }, [ask, blocker, choose, isSaving, isSavingNow, latestBlock]);
 
   useLayoutEffect(() => {
     if (!isGuarded) return;
