@@ -280,7 +280,7 @@ describe("the scenario that takes an employee on", {
     expect(surname()).toHaveValue("Ивановова");
   });
 
-  it("holds the steps, «Назад», «Пропустить» and the e-mail while the account is being created (AC-187)", async () => {
+  it("binds the account to the newly created employee and holds the steps and email during issuance (AC-187, AC-3, AC-5)", async () => {
     serve();
     const created = deferred<Response>();
     fakeApi.on(CREATE_ACCOUNT_ROUTE, () => created.promise);
@@ -293,6 +293,11 @@ describe("the scenario that takes an employee on", {
     await waitFor(() =>
       expect(fakeApi.calls(CREATE_ACCOUNT_ROUTE)).toHaveLength(1),
     );
+    expect(await fakeApi.calls(CREATE_ACCOUNT_ROUTE)[0]?.json()).toEqual({
+      employeeId: "e1",
+      email: "new@test.local",
+      roles: [],
+    });
     expect(screen.getByRole("button", { name: "Назад" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Пропустить" })).toBeDisabled();
     expect(screen.getByLabelText("E-mail")).toBeDisabled();

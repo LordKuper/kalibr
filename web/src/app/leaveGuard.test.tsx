@@ -4,6 +4,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
@@ -212,6 +213,43 @@ describe("the guard against losing edits (AC-61)", () => {
 
     await changeBlockedTarget();
     await user.click(screen.getByRole("button", { name: "Уйти" }));
+    expect(await screen.findByText("Другая страница")).toBeVisible();
+  });
+
+  it("asks about a new history move while the canceled warning is closing (AC-3, AC-5, AC-10)", async () => {
+    const { router, user } = renderGuarded(true);
+    await user.click(screen.getByRole("button", { name: "подготовить текст" }));
+    await act(() => router.navigate(-1));
+    const first = await findConfirmation(MAIL_LOSS);
+    await user.click(within(first).getByRole("button", { name: STAY }));
+    expect(router.state.location.pathname).toBe("/");
+
+    await act(() => router.navigate(1));
+    const current = await waitFor(() => {
+      const dialogs = screen
+        .getAllByRole("dialog")
+        .filter((dialog) => dialog !== first);
+      expect(dialogs).toHaveLength(1);
+      return dialogs[0] as HTMLElement;
+    });
+    await finishClosing(first);
+    await user.click(within(current).getByRole("button", { name: "Уйти" }));
+    expect(await screen.findByText("Другая страница")).toBeVisible();
+  });
+
+  it("confirms the newest blocked history location even before React renders it (AC-3, AC-5, AC-10)", async () => {
+    const { router, user } = renderGuarded(true);
+    await user.click(screen.getByRole("button", { name: "подготовить текст" }));
+    await act(() => router.navigate(-1));
+    const warning = await findConfirmation(MAIL_LOSS);
+    const leave = within(warning).getByRole("button", { name: "Уйти" });
+
+    await act(() => {
+      void router.navigate(1);
+      fireEvent.click(leave);
+    });
+
+    expect(router.state.location.pathname).toBe("/other");
     expect(await screen.findByText("Другая страница")).toBeVisible();
   });
 

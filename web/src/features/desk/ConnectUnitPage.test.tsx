@@ -74,6 +74,13 @@ const WITHOUT_HR: SetupRows = {
     { row: "Positions", status: "Ready" },
   ],
 };
+const NEW_HEAD = { id: "e-head-new", fullName: "Сидоров Пётр Иванович" };
+const NEW_HR = { ...HR, employeeId: "e-hr-new", name: "Кузнецова Анна" };
+
+function refreshSetup(reply: () => Response | Promise<Response>) {
+  fakeApi.on(SETUP_ROUTE, reply);
+  return act(() => queryClient.invalidateQueries({ queryKey: deskQueryKey }));
+}
 
 function setupOf(rows: SetupRows) {
   return {
@@ -155,6 +162,7 @@ describe("the manual invitation survives a temporary setup refresh failure and r
 
   async function createWithRefresh(
     refresh: () => Response | Promise<Response>,
+    place = HEAD_ACCOUNT_ROW,
   ) {
     fakeApi.on(CREATE_ROUTE, () => {
       fakeApi.on(SETUP_ROUTE, refresh);
@@ -164,7 +172,7 @@ describe("the manual invitation survives a temporary setup refresh failure and r
     const buttons = await screen.findAllByRole("button", {
       name: prepareLabel,
     });
-    await user.click(buttons[HEAD_ACCOUNT_ROW] as HTMLElement);
+    await user.click(buttons[place] as HTMLElement);
     await user.type(await screen.findByLabelText("E-mail"), mail.recipient);
     await user.click(
       within(screen.getByRole("dialog")).getByRole("button", {
@@ -189,6 +197,41 @@ describe("the manual invitation survives a temporary setup refresh failure and r
     expect(await navigator.clipboard.readText()).toBe(mail.body);
     expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(1);
   });
+
+  it.each([
+    [
+      "head disappears",
+      HEAD_ACCOUNT_ROW,
+      WITHOUT_HEAD,
+      "Назначить руководителя",
+    ],
+    [
+      "HR changes",
+      HR_ACCOUNT_ROW,
+      {
+        ...BOTH_PRESENT,
+        hr: { ...NEW_HR, account: NO_ACCOUNT },
+      },
+      NEW_HR.name,
+    ],
+  ] as const)(
+    "keeps the same copyable text when the %s on a successful refresh (AC-3)",
+    async (_, place, rows, refreshedText) => {
+      const refresh = deferred<Response>();
+      const user = await createWithRefresh(() => refresh.promise, place);
+      expect(await screen.findByLabelText(messageLabel)).toHaveValue(mail.body);
+
+      refresh.resolve(Response.json(setupOf(rows)));
+
+      expect(await screen.findByText(refreshedText)).toBeVisible();
+      expect(screen.getByLabelText(messageLabel)).toHaveValue(mail.body);
+      await user.click(
+        screen.getByRole("button", { name: "Копировать текст" }),
+      );
+      expect(await navigator.clipboard.readText()).toBe(mail.body);
+      expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(1);
+    },
+  );
 
   it.each([
     [401, loadFailure],
@@ -245,6 +288,8 @@ const ACCOUNT_ROWS = [
     title: "Учётная запись руководителя",
     intro: `У ${HEAD.fullName} нет учётной записи. Она будет создана с приглашением и привязана к сотруднику.`,
     sent: { roles: [], employeeId: HEAD.id },
+    replacement: { ...BOTH_PRESENT, head: NEW_HEAD },
+    next: { name: NEW_HEAD.fullName, id: NEW_HEAD.id },
   },
   {
     who: "HR",
@@ -252,6 +297,8 @@ const ACCOUNT_ROWS = [
     title: "Учётная запись HR",
     intro: `У ${HR.name} нет учётной записи. Она будет создана с ролью «HR» и с приглашением и привязана к сотруднику.`,
     sent: { roles: ["Hr"], employeeId: HR.employeeId },
+    replacement: { ...BOTH_PRESENT, hr: { ...NEW_HR, account: NO_ACCOUNT } },
+    next: { name: NEW_HR.name, id: NEW_HR.employeeId },
   },
 ];
 
@@ -290,6 +337,82 @@ describe("a gap in the account of the unit's head or HR is closed on the spot fo
       expect(await createdBody()).toEqual({ email: "who@test.local", ...sent });
     },
   );
+
+  it.each(ACCOUNT_ROWS)(
+    "discards the $who draft only when refresh replaces its recipient (AC-3, AC-5)",
+    async ({ place, sent, replacement, next }) => {
+      serve();
+      const user = renderPage();
+      await openAccountDialog(user, place);
+      const previousAddress = "previous@test.local";
+      await user.type(await screen.findByLabelText("E-mail"), previousAddress);
+
+      await refreshSetup(() => problem(500));
+
+      expect(
+        await screen.findByText("Не удалось обновить данные подразделения"),
+      ).toBeVisible();
+      expect(screen.getByLabelText("E-mail")).toHaveValue(previousAddress);
+
+      await refreshSetup(() => Response.json(setupOf(replacement)));
+      expect(await screen.findByText(next.name)).toBeVisible();
+      const staleDialog = screen.queryByRole("dialog");
+      const staleSubmit =
+        staleDialog &&
+        within(staleDialog).queryByRole("button", { name: CREATE_LABEL });
+      if (staleSubmit) await user.click(staleSubmit);
+      expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(0);
+      expect(screen.queryByLabelText("E-mail")).toBeNull();
+      expect(
+        screen.getByText("Получатель приглашения изменился."),
+      ).toBeVisible();
+      expect(screen.getByText(/откройте форму заново/)).toBeVisible();
+
+      await openAccountDialog(user, place);
+      const dialog = within(await screen.findByRole("dialog"));
+      expect(dialog.getByText(new RegExp(next.name))).toBeVisible();
+      expect(dialog.getByLabelText("E-mail")).toHaveValue("");
+      await user.type(dialog.getByLabelText("E-mail"), "current@test.local");
+      await user.click(dialog.getByRole("button", { name: CREATE_LABEL }));
+      expect(await createdBody()).toEqual({
+        email: "current@test.local",
+        roles: sent.roles,
+        employeeId: next.id,
+      });
+    },
+  );
+});
+
+it("keeps a replacement account form open when the original POST and deferred close finish (AC-3, AC-5)", async () => {
+  serve();
+  const pending = deferred<Response>();
+  const { replacement, next } = ACCOUNT_ROWS[HEAD_ACCOUNT_ROW];
+  fakeApi.on(CREATE_ROUTE, () => pending.promise);
+  const user = renderPage();
+  await openAccountDialog(user, HEAD_ACCOUNT_ROW);
+  const original = within(await screen.findByRole("dialog"));
+  await user.type(original.getByLabelText("E-mail"), "original@test.local");
+  await user.click(original.getByRole("button", { name: CREATE_LABEL }));
+  expect(await createdBody()).toEqual({
+    email: "original@test.local",
+    roles: [],
+    employeeId: HEAD.id,
+  });
+  await user.click(original.getByRole("button", { name: "Close" }));
+
+  await refreshSetup(() => Response.json(setupOf(replacement)));
+  expect(await screen.findByText(next.name)).toBeVisible();
+  await openAccountDialog(user, HEAD_ACCOUNT_ROW);
+  const current = within(await screen.findByRole("dialog"));
+  expect(current.getByText(new RegExp(next.name))).toBeVisible();
+
+  const reads = fakeApi.calls(SETUP_ROUTE).length;
+  pending.resolve(Response.json({ id: "acc-original", mailSent: true }));
+  await waitFor(() =>
+    expect(fakeApi.calls(SETUP_ROUTE).length).toBeGreaterThan(reads),
+  );
+  expect(current.getByLabelText("E-mail")).toBeVisible();
+  expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(1);
 });
 
 const ONE_PRESENT = [
