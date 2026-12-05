@@ -4368,6 +4368,29 @@
             }
           },
           {
+            "name": "unitId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "row",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/InvitationAssignmentRow"
+            }
+          },
+          {
+            "name": "sourceUnitId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
             "name": "If-Match",
             "in": "header",
             "description": "The strong entity tag of the version being modified, as returned in the ETag header of the resource.",
@@ -19527,6 +19550,13 @@
             ]
           }
         }
+      },
+      "InvitationAssignmentRow": {
+        "enum": [
+          "Head",
+          "Hr",
+          null
+        ]
       },
       "JsonElement": { },
       "LegalEntityRequest": {

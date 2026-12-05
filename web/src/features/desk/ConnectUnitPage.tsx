@@ -399,18 +399,28 @@ function SetupRows({
           disabled={!resend.canSend || isInvitationBlocked}
           loading={resend.sendingAccountId === id}
           onClick={() =>
-            resend.send({ accountId: id, version }, async () => {
-              const latest = await readSetup();
-              if (!latest) return false;
-              const current = accountTarget(latest, row);
-              return (
-                current.employee?.id === employee.id &&
-                current.hrUnitId === hrUnitId &&
-                current.account?.state === "Invited" &&
-                current.account.id === id &&
-                current.account.version === version
-              );
-            })
+            resend.send(
+              { accountId: id, version },
+              {
+                query: {
+                  unitId,
+                  row: row === "HeadAccount" ? "Head" : "Hr",
+                  sourceUnitId: hrUnitId === unitId ? undefined : hrUnitId,
+                },
+                isCurrent: async () => {
+                  const latest = await readSetup();
+                  if (!latest) return false;
+                  const current = accountTarget(latest, row);
+                  return (
+                    current.employee?.id === employee.id &&
+                    current.hrUnitId === hrUnitId &&
+                    current.account?.state === "Invited" &&
+                    current.account.id === id &&
+                    current.account.version === version
+                  );
+                },
+              },
+            )
           }
         >
           {resend.resendLabel}

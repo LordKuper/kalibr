@@ -14,14 +14,23 @@ import { type PreparedAccountMail, usersQueryKey } from "../users/usersApi";
 
 type DeskInvitation = components["schemas"]["DeskInvitation"];
 
+interface UnitInvitationAssignment {
+  query: {
+    unitId: string;
+    row: NonNullable<components["schemas"]["InvitationAssignmentRow"]>;
+    sourceUnitId?: string;
+  };
+  isCurrent: () => Promise<boolean>;
+}
+
 const SENDING_KEY = "desk-resend-invitation";
 
 /** What the desk needs to send invitations again. */
 export interface InvitationResend {
-  /** Confirm a replacement, optionally checking that the source still points to this invitation. */
+  /** Confirm a replacement, checking the assignment as well when opened from a unit. */
   send: (
     invitation: DeskInvitation,
-    isCurrent?: () => Promise<boolean>,
+    assignment?: UnitInvitationAssignment,
   ) => void;
   /** The account a send is running for; every other send waits until it ends. */
   sendingAccountId: string | null;
@@ -62,11 +71,18 @@ export function useResendInvitation(
     [],
   );
   const resend = useMutation({
-    mutationFn: async (invitation: DeskInvitation) => {
+    mutationFn: async ({
+      invitation,
+      query,
+    }: {
+      invitation: DeskInvitation;
+      query?: UnitInvitationAssignment["query"];
+    }) => {
       const account = unwrap(
         await api.POST("/api/v1/users/{id}/resend-invitation", {
           params: {
             path: { id: invitation.accountId },
+            query,
             header: { "If-Match": ifMatchOf(invitation.version) },
           },
         }),
@@ -100,7 +116,7 @@ export function useResendInvitation(
   });
 
   return {
-    send: (invitation, isCurrent) => {
+    send: (invitation, assignment) => {
       if (
         !canSend ||
         resend.isPending ||
@@ -122,8 +138,8 @@ export function useResendInvitation(
         ...destructiveConfirm(false, {}, true),
         onOk: async () => {
           if (confirmation.current !== dialog || canIssue?.() === false) return;
-          if (isCurrent) {
-            const current = await isCurrent();
+          if (assignment) {
+            const current = await assignment.isCurrent();
             if (confirmation.current !== dialog || canIssue?.() === false)
               return;
             if (!current) {
@@ -133,9 +149,9 @@ export function useResendInvitation(
               return;
             }
           }
-          return prepareMail(() => resend.mutateAsync(invitation)).catch(
-            () => undefined,
-          );
+          return prepareMail(() =>
+            resend.mutateAsync({ invitation, query: assignment?.query }),
+          ).catch(() => undefined);
         },
         onCancel: releaseConfirmation,
         afterClose: releaseConfirmation,
@@ -143,7 +159,7 @@ export function useResendInvitation(
       confirmation.current = dialog;
     },
     sendingAccountId: resend.isPending
-      ? (resend.variables?.accountId ?? null)
+      ? (resend.variables?.invitation.accountId ?? null)
       : null,
     isManual,
     canSend,

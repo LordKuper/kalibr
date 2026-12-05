@@ -8,6 +8,17 @@ namespace Kalibr.Platform;
 public interface IHrAssignments
 {
     /// <summary>
+    /// Checks the employee and source of a unit's nearest HR assignment, including assignments whose account cannot act.
+    /// A caller acting on the answer holds the organization tree lock until it commits.
+    /// </summary>
+    /// <param name="unitId">The unit the assignment applies to.</param>
+    /// <param name="sourceUnitId">The unit that owns the assignment, which may be an ancestor.</param>
+    /// <param name="employeeId">The employee expected in the assignment.</param>
+    /// <param name="cancellationToken">Cancels the lookup.</param>
+    /// <returns>Whether both the source and employee match.</returns>
+    Task<bool> MatchesNearestAsync(Guid unitId, Guid sourceUnitId, Guid employeeId, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Names the units of any status the employee is assigned to as responsible HR.
     /// </summary>
     /// <param name="employeeId">The employee.</param>

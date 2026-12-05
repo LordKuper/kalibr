@@ -3236,6 +3236,8 @@ export interface components {
             employees: string[];
             suggested: null | string;
         };
+        /** @enum {unknown} */
+        InvitationAssignmentRow: "Head" | "Hr" | null;
         JsonElement: unknown;
         LegalEntityRequest: {
             name: string;
@@ -7835,7 +7837,11 @@ export interface operations {
     };
     ResendUserInvitation: {
         parameters: {
-            query?: never;
+            query?: {
+                unitId?: string;
+                row?: components["schemas"]["InvitationAssignmentRow"];
+                sourceUnitId?: string;
+            };
             header: {
                 /** @description The strong entity tag of the version being modified, as returned in the ETag header of the resource. */
                 "If-Match": string;

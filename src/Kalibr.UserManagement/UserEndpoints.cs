@@ -17,7 +17,8 @@ namespace Kalibr.UserManagement;
 /// so that no account is ever bound to or unblocked with an employee who is being dismissed; those that could remove an administrator
 /// also lock the active administrators, after it.
 /// A new account has no password and receives a link to set one. Administrators never set passwords: they give a registered account
-/// a password reset link instead, which leaves its password as it is. A repeated invitation and a reset link lock only the account row.
+/// a password reset link instead, which leaves its password as it is. Repeated invitations and reset links lock the account row; a repeat
+/// from the unit view first takes the shared tree lock to check that the assignment shown there still matches the account.
 /// Once the change commits, the response reports the SMTP result or provides a message for manual delivery.
 /// Accounts are never deleted: blocking ends them. Blocking and a change of roles or employee end the account's sessions.
 /// The HR role stays while the account's employee is the responsible HR of any unit, checked under the same tree lock that assigning an HR takes.
@@ -203,21 +204,44 @@ internal static class UserEndpoints
     /// </summary>
     private static async Task<Results<Ok<UserResponse>, NotFound, ProblemHttpResult>> ResendInvitationAsync(
         Guid id,
+        [AsParameters] ResendInvitationQuery assignment,
         IfMatch ifMatch,
         UserManager<AppUser> users,
         AppDbContext context,
         IEmployeeDirectory employees,
+        IHrAssignments hrAssignments,
         AccountMail mail,
         IOptions<AccountLinkOptions> links,
         TimeProvider time,
         HttpResponse response,
         CancellationToken cancellationToken)
     {
-        await using var transaction = await context.BeginAccountLockAsync(id, cancellationToken);
+        if (assignment.Validate() is { } problem)
+        {
+            return TypedResults.Problem(detail: problem, statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        await using var transaction = assignment.UnitId is null
+            ? await context.BeginAccountLockAsync(id, cancellationToken)
+            : await employees.BeginSharedAsync(cancellationToken);
+        if (assignment.UnitId is not null)
+        {
+            await context.LockAccountAsync(id, cancellationToken);
+        }
+
         var user = await users.FindByIdAsync(id.ToString());
         if (user is null)
         {
             return TypedResults.NotFound();
+        }
+
+        if (assignment.UnitId is { } unitId
+            && (user.EmployeeId is not { } employeeId
+                || !await MatchesInvitationAssignmentAsync(unitId, employeeId, assignment, employees, hrAssignments, cancellationToken)))
+        {
+            return TypedResults.Problem(
+                detail: "Получатель приглашения изменился. Откройте приглашение заново из нужной строки.",
+                statusCode: StatusCodes.Status412PreconditionFailed);
         }
 
         if (!user.IsInvited || user.IsBlocked)
@@ -241,6 +265,17 @@ internal static class UserEndpoints
         await transaction.CommitAsync(cancellationToken);
         return TypedResults.Ok(await RespondInvitationAsync(user, token, isRepeat: true, mail, users, employees, response, cancellationToken));
     }
+
+    private static async Task<bool> MatchesInvitationAssignmentAsync(
+        Guid unitId,
+        Guid employeeId,
+        ResendInvitationQuery assignment,
+        IEmployeeDirectory employees,
+        IHrAssignments hrAssignments,
+        CancellationToken cancellationToken) => assignment.Row == InvitationAssignmentRow.Head
+            ? (await employees.FindUnitAsync(unitId, cancellationToken))?.HeadEmployeeId == employeeId
+                && await employees.FindAsync(employeeId, cancellationToken) is { IsActive: true }
+            : await hrAssignments.MatchesNearestAsync(unitId, assignment.SourceUnitId ?? unitId, employeeId, cancellationToken);
 
     private static async Task<Results<Ok<UserResponse>, NotFound, ValidationProblem, ProblemHttpResult>> UpdateAsync(
         Guid id,
