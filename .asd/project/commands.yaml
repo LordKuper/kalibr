@@ -13,7 +13,7 @@ custom:
   ef-restore: "dotnet tool restore"
   ef-migration-add: "dotnet ef migrations add --project src/Kalibr.Platform --startup-project src/Kalibr.Api"
   ef-pending-changes: "dotnet ef migrations has-pending-model-changes --project src/Kalibr.Platform --startup-project src/Kalibr.Api"
-  designmd-install: "npm install @google/design.md"
+  designmd-install: "npm install --no-save @google/design.md"
   designmd-lint: "node_modules\\.bin\\design.md.cmd lint docs\\ux\\DESIGN.md"
   designmd-diff: "node_modules\\.bin\\design.md.cmd diff"
   designmd-export: "node_modules\\.bin\\design.md.cmd export --format json-tailwind docs\\ux\\DESIGN.md"

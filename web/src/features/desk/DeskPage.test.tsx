@@ -1,10 +1,24 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { App } from "antd";
+import { MemoryRouter, Outlet } from "react-router";
 import { beforeEach, describe, expect, it } from "vitest";
 import { queryClient } from "../../api/queryClient";
 import { Providers } from "../../app/Providers";
-import { fakeApi, problem } from "../../test/fakeApi";
+import { deferred, fakeApi, problem } from "../../test/fakeApi";
+import {
+  findConfirmation,
+  finishClosing,
+  finishOpening,
+  renderGuardedRoutes,
+} from "../../test/guardedRoutes";
 import { DeskPage } from "./DeskPage";
 import type { Desk, DeskGroup, DeskItem, DeskKind } from "./deskApi";
 
@@ -20,6 +34,8 @@ const ACCOUNT = {
 };
 const SHOW_MORE_STEP = 20;
 const FIRST_ITEMS = 10;
+const MAIL_SETTINGS = "GET /api/v1/mail-settings";
+const LOADING_DELIVERY = "Уточняем режим доставки…";
 
 function item(
   group: DeskGroup,
@@ -82,8 +98,26 @@ function renderDesk() {
   );
 }
 
+function WithIndependentDialog() {
+  const { modal } = App.useApp();
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() =>
+          modal.info({ title: "Независимый диалог", okText: "Понятно" })
+        }
+      >
+        Открыть независимый диалог
+      </button>
+      <Outlet />
+    </>
+  );
+}
+
 beforeEach(() => {
   queryClient.clear();
+  fakeApi.on(MAIL_SETTINGS, () => Response.json({ smtpEnabled: true }));
 });
 
 describe("the desk page (AC-2…AC-9)", () => {
@@ -516,6 +550,8 @@ describe("the columns of a group (AC-7, AC-8, AC-160)", () => {
 });
 
 describe("an invitation sent again from the desk (AC-39, AC-40)", () => {
+  const RESEND_ROUTE = "POST /api/v1/users/account-1/resend-invitation";
+  const RESEND_LABEL = "Отправить приглашение повторно";
   const INVITED: DeskItem = {
     object: {
       type: "UserAccount",
@@ -537,9 +573,40 @@ describe("an invitation sent again from the desk (AC-39, AC-40)", () => {
     ],
   };
 
-  it("sends it with the account version the desk read, and reports that the letter went", async () => {
+  async function openResend(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole("button", { name: RESEND_LABEL }));
+  }
+
+  async function confirmResend(user: ReturnType<typeof userEvent.setup>) {
+    const confirm = within(await screen.findByRole("dialog"));
+    await user.click(confirm.getByRole("button", { name: "Отправить" }));
+  }
+
+  it("restores manual invitation preparation when delivery settings are retried (AC-3, AC-5)", async () => {
     answerWith(DESK, ["GlobalAdmin"]);
-    fakeApi.on("POST /api/v1/users/account-1/resend-invitation", () =>
+    fakeApi.on(MAIL_SETTINGS, () => problem(503));
+    const user = userEvent.setup();
+    renderDesk();
+
+    const unavailable = await screen.findByRole("button", {
+      name: "Выдача ссылки недоступна",
+    });
+    expect(unavailable).toBeDisabled();
+    await user.click(unavailable);
+    expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(0);
+
+    fakeApi.on(MAIL_SETTINGS, () => Response.json({ smtpEnabled: false }));
+    await user.click(screen.getByRole("button", { name: "Повторить" }));
+    expect(
+      await screen.findByRole("button", { name: "Создать приглашение" }),
+    ).toBeEnabled();
+  });
+
+  it("explains the loading delivery mode, then sends with the account version and reports delivery", async () => {
+    answerWith(DESK, ["GlobalAdmin"]);
+    const settings = deferred<Response>();
+    fakeApi.on(MAIL_SETTINGS, () => settings.promise);
+    fakeApi.on(RESEND_ROUTE, () =>
       Response.json({
         id: "account-1",
         email: "invited@test.local",
@@ -549,27 +616,107 @@ describe("an invitation sent again from the desk (AC-39, AC-40)", () => {
     const user = userEvent.setup();
     renderDesk();
 
-    await user.click(
-      await screen.findByRole("button", {
-        name: "Отправить приглашение повторно",
-      }),
-    );
+    const loading = await screen.findByText(LOADING_DELIVERY, {
+      selector: '[role="status"]',
+    });
+    expect(loading).toBeVisible();
+    const unavailable = screen.getByRole("button", { name: LOADING_DELIVERY });
+    expect(unavailable).toBeDisabled();
+    await user.click(unavailable);
+    expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(0);
+
+    settings.resolve(Response.json({ smtpEnabled: true }));
+    await openResend(user);
+    expect(loading).not.toBeInTheDocument();
+    await confirmResend(user);
 
     expect(
       await screen.findByText(
         "Приглашение отправлено повторно: invited@test.local",
       ),
     ).toBeInTheDocument();
-    const sent = fakeApi.calls(
-      "POST /api/v1/users/account-1/resend-invitation",
-    );
+    const sent = fakeApi.calls(RESEND_ROUTE);
     expect(sent).toHaveLength(1);
     expect(sent[0]?.headers.get("If-Match")).toBe('"7"');
   });
 
+  it("confirms and handles a manual response with cached SMTP enabled (AC-3, AC-5, AC-8)", async () => {
+    answerWith(DESK, ["GlobalAdmin"]);
+    queryClient.setQueryData(["mail-settings"], { smtpEnabled: true });
+    fakeApi.on(MAIL_SETTINGS, () => Response.json({ smtpEnabled: false }));
+    const body = "https://kalibr.test/accept-invitation#token=prepared";
+    fakeApi.on(RESEND_ROUTE, () =>
+      Response.json({
+        id: INVITED.object.id,
+        email: INVITED.object.name,
+        mailSent: null,
+        preparedMail: {
+          recipient: INVITED.object.name,
+          subject: "Приглашение",
+          body,
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    const { router } = renderGuardedRoutes(
+      [
+        {
+          element: <WithIndependentDialog />,
+          children: [
+            { path: "/", element: <h1>Предыдущая страница</h1> },
+            { path: "/desk", element: <DeskPage /> },
+          ],
+        },
+      ],
+      ["/", "/desk"],
+    );
+
+    await openResend(user);
+    expect(fakeApi.calls(MAIL_SETTINGS)).toHaveLength(0);
+    expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(0);
+    const dialog = await screen.findByRole("dialog");
+    const confirm = within(dialog);
+    expect(
+      confirm.getByText(/прежняя ссылка.*перестанет работать/),
+    ).toBeInTheDocument();
+    await user.click(confirm.getByRole("button", { name: "Отмена" }));
+    await waitFor(() => {
+      fireEvent.animationEnd(dialog);
+      fireEvent.transitionEnd(dialog);
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(0);
+
+    await openResend(user);
+    const abandoned = await screen.findByRole("dialog");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Открыть независимый диалог" }),
+    );
+    const independent = await findConfirmation("Независимый диалог");
+    await act(() => router.navigate(-1));
+    expect(
+      screen.getByRole("heading", { name: "Предыдущая страница" }),
+    ).toBeVisible();
+    await finishClosing(abandoned);
+    await finishOpening(independent);
+    expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(0);
+    await user.click(
+      within(independent).getByRole("button", { name: "Понятно" }),
+    );
+    await finishClosing(independent);
+
+    await act(() => router.navigate(1));
+    await openResend(user);
+    expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(0);
+    await confirmResend(user);
+
+    expect(await screen.findByLabelText("Текст сообщения")).toHaveValue(body);
+    expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(1);
+  });
+
   it("tells that the letter did not go, in a window that stays until closed", async () => {
     answerWith(DESK, ["GlobalAdmin"]);
-    fakeApi.on("POST /api/v1/users/account-1/resend-invitation", () =>
+    fakeApi.on(RESEND_ROUTE, () =>
       Response.json({
         id: "account-1",
         email: "invited@test.local",
@@ -579,11 +726,8 @@ describe("an invitation sent again from the desk (AC-39, AC-40)", () => {
     const user = userEvent.setup();
     renderDesk();
 
-    await user.click(
-      await screen.findByRole("button", {
-        name: "Отправить приглашение повторно",
-      }),
-    );
+    await openResend(user);
+    await confirmResend(user);
 
     expect(
       (await screen.findAllByText("Письмо не отправлено"))[0],
@@ -592,27 +736,20 @@ describe("an invitation sent again from the desk (AC-39, AC-40)", () => {
 
   it("rereads the desk after the request is refused, and does not retry by itself", async () => {
     answerWith(DESK, ["GlobalAdmin"]);
-    fakeApi.on("POST /api/v1/users/account-1/resend-invitation", () =>
-      problem(412),
-    );
+    fakeApi.on(RESEND_ROUTE, () => problem(412));
     const user = userEvent.setup();
     renderDesk();
-    await screen.findByRole("button", {
-      name: "Отправить приглашение повторно",
-    });
+    await screen.findByRole("button", { name: RESEND_LABEL });
     const readsBefore = fakeApi.calls("GET /api/v1/desk").length;
 
-    await user.click(
-      screen.getByRole("button", { name: "Отправить приглашение повторно" }),
-    );
+    await openResend(user);
+    await confirmResend(user);
 
     await waitFor(() =>
       expect(fakeApi.calls("GET /api/v1/desk").length).toBeGreaterThan(
         readsBefore,
       ),
     );
-    expect(
-      fakeApi.calls("POST /api/v1/users/account-1/resend-invitation"),
-    ).toHaveLength(1);
+    expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(1);
   });
 });

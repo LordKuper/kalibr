@@ -1,0 +1,543 @@
+diff --git a/.asd/sprints/009-asd-update/test-plan.entry-12.md b/.asd/sprints/009-asd-update/test-plan.entry-12.md
+new file mode 100644
+index 00000000..ad0adda9
+--- /dev/null
++++ b/.asd/sprints/009-asd-update/test-plan.entry-12.md
+@@ -0,0 +1,21 @@
++# План тестирования — спринт 009, запись 12
++
++## Risk → check decisions
++
++| Change | Material risk | Chosen check | Decision | Reason |
++|---|---|---|---|---|
++| AC-3, AC-5 · Первое приглашение руководителю или HR из подразделения | Между чтением строки и созданием аккаунта может измениться назначение или источник HR. | HTTP с PostgreSQL и SMTP-приёмником | none | Два случая `ACreateWaitingForAUnitAssignmentChange` воспроизводят смену назначения под блокировкой дерева и проверяют 412, отсутствие аккаунта, токена и письма. `CreateForTheCurrentUnitAssignment_IssuesAUsableLink` проверяет верный и неверный источник HR и погашение новой ручной ссылки. Fail-first зафиксирован в записи 11. |
++| AC-3, AC-5 · Контекст создания и ответ 412 в форме | Неполный контекст или неверная роль могут пройти проверку. После отказа форма может потерять адрес или позволить повторить запрос для прежнего получателя. | HTTP-контракт и компонентный тест | none | `UnitCreateValidatesContextRolesAndAdministratorAccess` проверяет роли, доступ и неполный контекст. Варианты `reloads setup after a rejected $who invitation and keeps the stale address` проверяют query, повторное чтение, сохранение адреса и блокировку повторной отправки. Прежнее создание без query покрыто в `UnitInvitationRaceTests`, в разделе «Пользователи» и в сценарии приёма сотрудника. |
++| AC-3, AC-5, user-management AC-47 · Удаление подразделения при открытой форме | Адрес и имя сотрудника теряются после 404 или остаётся доступной выдача для прежней строки. | Компонентный тест | add | Моки ответов различают 404 при перечитывании после 412 и 404 до POST. Проверяются заблокированные действия, подтверждение выхода и сохранение черновика после ошибки повторного чтения. Сценарий 401/403 проверяет очистку адреса и пустую форму после восстановления. Существующая матрица 401/403/404 проверяет очистку подготовленной ссылки и отсутствие старых данных без черновика. |
++
++## Removed tests
++
++| Test | Reason | In change scope |
++|---|---|---|
++
++## Added tests
++
++| Test | Gap proof | Regression proof |
++|---|---|---|
++| `ConnectUnitPage.test.tsx: keeps the $who draft after 412 and a deleted-unit reread` | `412\|404` в `ConnectUnitPage.test.tsx`: прежние тесты перечитывали успешный ответ после 412 или проверяли 404 после подготовки текста. Последовательность 412 → 404 с открытым черновиком не проверялась. | fail-first на `e370658c`: `npm --prefix web test -- --maxWorkers=2 src/features/desk/ConnectUnitPage.test.tsx -t 'deleted-unit reread\|background 404 before POST'` → exit 1. Варианты руководителя и HR оба упали на отсутствии поля E-mail после 404. Запусков: 2 для общего фильтра. |
++| `ConnectUnitPage.test.tsx: blocks a draft and stale actions on a background 404 before POST` | `404` в `ConnectUnitPage.test.tsx`: не было случая фонового ответа 404 до отправки с последующей ошибкой чтения и изменением получателя. | fail-first на `e370658c`: `npm --prefix web test -- --maxWorkers=2 src/features/desk/ConnectUnitPage.test.tsx -t 'deleted-unit reread\|background 404 before POST'` → exit 1. Повторный запуск упал на отсутствии поля E-mail после фонового 404. Первый запуск исчерпал лимит ожидания сетевых повторов 500. Запусков: 2 для общего фильтра. |
+diff --git a/.asd/sprints/009-asd-update/test-plan.md b/.asd/sprints/009-asd-update/test-plan.md
+index f57b98cf..4f6e8ce2 100644
+--- a/.asd/sprints/009-asd-update/test-plan.md
++++ b/.asd/sprints/009-asd-update/test-plan.md
+@@ -22,6 +22,7 @@ responsibility:
+ | 10 | b5095c70 | delta since entry 9 |
+ | 11 | e4527747 | delta since entry 10 |
+ | 12 | fb566130 | delta since entry 11 |
++| 13 | dc5cc521 | delta since entry 12 |
+ 
+ До выбора новых проверок запущены существующие серверный и веб-наборы на `d782a17ef3ca1715731264330386229686e35bfa`. Платформа, управление пользователями, продвижение, рабочий стол, OpenAPI и общие компоненты SPA затронуты одновременно. После применения исключений consumer-review в diff 158 файлов, среди которых есть изменения от обновления ASD. Прогоны использовали рабочие команды проекта, веб-набор запускался под Node 24.15.0 и npm 11.12.1. Для следующего полного прогона запускать сервер и веб по очереди.
+ 
+@@ -47,6 +48,8 @@ responsibility:
+ 
+ В записи 12 предварительный прогон на `921dbcf5a78d424f42d1bf5165a7b91a48064f8b` прошёл, 342 из 342 серверных тестов и 638 из 638 веб-тестов в 61 файле. Оба раннера завершились с кодом 0. Серверный набор включал первое создание и перевыпуск, активацию ссылки, права и HTTP-контракт, операции с аккаунтами, оргдерево и HR. Веб-набор `npm --prefix web test -- --maxWorkers=6 src/app src/features/auth src/features/desk src/features/org-import src/features/org-structure src/features/promotion src/features/users` запущен на Node 24.15.0. В выводе были сообщения jsdom о `getComputedStyle` с псевдоэлементами. HEAD совпал до и после обоих прогонов. Пути к коду, тестам, OpenAPI и заглушкам были чисты с учётом неотслеживаемых файлов.
+ 
++В записи 13 предварительный прогон `npm --prefix web test -- --maxWorkers=6 src/app src/features/auth src/features/career src/features/desk src/features/org-import src/features/org-structure src/features/positions src/features/promotion src/features/users` на `0ba0700688245a7265d742bfd4aec9ded428b191` прошёл, 902 из 902 тестов в 84 файлах, exit 0. HEAD совпал до и после прогона. Пути к коду, тестам, OpenAPI и заглушкам были чисты с учётом неотслеживаемых файлов. Использован Node 24.15.0. В выводе были сообщения jsdom о `getComputedStyle` с псевдоэлементами.
++
+ ## Area runs
+ 
+ | Stage | Area | Command | Relevant paths | State | HEAD | Result |
+@@ -59,8 +62,7 @@ responsibility:
+ 
+ | Change | Material risk | Chosen check | Decision | Reason |
+ |---|---|---|---|---|
+-| AC-3, AC-5 · Первое приглашение руководителю или HR из подразделения | Между чтением строки и созданием аккаунта может измениться назначение или источник HR. | HTTP с PostgreSQL и SMTP-приёмником | none | Два случая `ACreateWaitingForAUnitAssignmentChange` воспроизводят смену назначения под блокировкой дерева и проверяют 412, отсутствие аккаунта, токена и письма. `CreateForTheCurrentUnitAssignment_IssuesAUsableLink` проверяет верный и неверный источник HR и погашение новой ручной ссылки. Fail-first зафиксирован в записи 11. |
+-| AC-3, AC-5 · Контекст создания и ответ 412 в форме | Неполный контекст или неверная роль могут пройти проверку. После отказа форма может потерять адрес или позволить повторить запрос для прежнего получателя. | HTTP-контракт и компонентный тест | none | `UnitCreateValidatesContextRolesAndAdministratorAccess` проверяет роли, доступ и неполный контекст. Варианты `reloads setup after a rejected $who invitation and keeps the stale address` проверяют query, повторное чтение, сохранение адреса и блокировку повторной отправки. Прежнее создание без query покрыто в `UnitInvitationRaceTests`, в разделе «Пользователи» и в сценарии приёма сотрудника. |
++| AC-3, AC-5, user-management AC-47 · Удаление подразделения при открытой форме | Потеря введённого адреса после 404 или выдача по прежней строке. | Существующие компонентные проверки | none | В `ConnectUnitPage.test.tsx` два варианта `keeps the $who draft after 412 and a deleted-unit reread` покрывают сохранение адреса, блокировку отправки, подтверждение выхода и сброс формы после перехода. `blocks a draft and stale actions on a background 404 before POST` покрывает фоновый 404 и последующую ошибку чтения. Три случая упали до исправления с кодом 1, доказательства в записи 12. Сценарии 401/403 проверяют очистку черновика и пустую форму после восстановления. Матрица 401/403/404 проверяет очистку готового приглашения. |
+ 
+ ## Removed tests
+ 
+@@ -74,6 +76,27 @@ responsibility:
+ 
+ ## Suite run
+ 
++Контрольный прогон записи 13. `suite-git-check` подтвердил ожидаемый HEAD; тестовый набор запускался с Node 24.15.0.
++
++- Command: `npm --prefix web test -- --maxWorkers=6 src/app src/features/auth src/features/career src/features/desk src/features/org-import src/features/org-structure src/features/positions src/features/promotion src/features/users`.
++- Scope: impacted
++- Scope evidence: проверены оболочка и все затронутые области SPA. Изменения `ConnectUnitPage` и `AccountModal` охватывают черновик письма и сохранение введённого адреса при удалении подразделения; соответствующие компонентные сценарии входят в `src/features/desk`. Сервер и его тесты не затронуты.
++- Result: pass — 902 из 902 тестов в 84 файлах, exit 0. Сбоев и пропусков нет. В выводе были сообщения jsdom о `getComputedStyle` с псевдоэлементами.
++- Lint / build: pass — `npm --prefix web run lint`, `dotnet build Kalibr.slnx --tl:off` и `npm --prefix web run build` завершились с кодом 0. .NET: 0 предупреждений, 0 ошибок.
++- Smoke: skipped — в `commands.yaml` команда `smoke` не задана.
++- Allowance: существующие проверки `keeps the $who draft after 412 and a deleted-unit reread` для руководителя и HR покрывают сохранение адреса, запрет отправки по старому назначению, подтверждение выхода и сброс формы после перехода. Проверки фонового 404/ошибки чтения и очистки приглашения после 401/403 также вошли в прогон (AC-3, AC-5, user-management AC-47).
++- HEAD: 07c4865681642cdb841d2774c7c86839465bf050
++- Line delta since entry 12: tests +168/−30; other +58/−20.
++
++Проверка находки 1 ревью 08 после исправления `b0be38da`.
++
++- Command: `npm --prefix web test -- --maxWorkers=4 src/app/leaveGuard.test.tsx src/app/AppModalLeave.test.tsx src/app/AppModal.test.tsx src/app/authFlow.test.tsx src/features/desk/ConnectUnitPage.test.tsx src/features/desk/OnboardEmployeePage.test.tsx src/features/desk/DeskPage.test.tsx src/features/users/userMail.test.tsx src/features/promotion/RatingMessagesPage.test.tsx` и `dotnet test --project tests/Kalibr.Tests/Kalibr.Tests.csproj -c Release --no-build --filter-class 'Kalibr.Tests.UnitInvitationRaceTests' --filter-class 'Kalibr.Tests.UnitDeletionTests'`.
++- Scope: impacted
++- Scope evidence: проверены форма черновика и потребители защиты переходов, серверные гонки первого приглашения и перевыпуска, удаление подразделения. До и после обоих прогонов HEAD совпал, пути `src`, `web`, `tests`, `openapi` и `.asd/project/stubs.md` чисты с учётом неотслеживаемых файлов.
++- Result: pass — 128 веб-тестов в 9 файлах за 51 с и 19 серверных тестов за 42 с, оба exit 0. Пропусков и сбоев нет. В выводе веб-раннера были сообщения jsdom о `getComputedStyle` с псевдоэлементами и сообщения Ant Design об устаревших свойствах модального окна.
++- Lint / build: pass — `npm --prefix web run lint`, `npm --prefix web run build`, `npm --prefix web run check:api` и `dotnet build Kalibr.slnx --tl:off -c Release` завершились с кодом 0. .NET: 0 предупреждений, 0 ошибок.
++- HEAD: f6abd0ec88a4b47ebafc7067350c540770f07ff8
++
+ Контрольный прогон записи 12 на ожидаемом HEAD. Перед каждым набором `suite-git-check` подтвердил чистоту путей и версию; веб-набор запускался под Node 24.15.0.
+ 
+ - Command: `dotnet test --project tests/Kalibr.Tests/Kalibr.Tests.csproj -c Release` с отдельными `--filter-class` для `Kalibr.Tests.UnitInvitationRaceTests`, `Kalibr.Tests.UnitSetup*`, `Kalibr.Tests.AccountLink*`, `Kalibr.Tests.NoSmtpTests`, `Kalibr.Tests.DeskAdministratorTests`, `Kalibr.Tests.DeskRulesTests`, `Kalibr.Tests.DeskPrerequisiteTests`, `Kalibr.Tests.OptimisticConcurrencyTests`, `Kalibr.Tests.ContractTests`, `Kalibr.Tests.AuthorizationTests`, `Kalibr.Tests.OrgUnitHrTests`, `Kalibr.Tests.HrRoleTests`, `Kalibr.Tests.HrOrgStructureTests`, `Kalibr.Tests.EmployeeMoveTests`, `Kalibr.Tests.EmployeeDepartureTests`, `Kalibr.Tests.DismissalRaceTests`, `Kalibr.Tests.UserBindingTests`, `Kalibr.Tests.LastAdministratorTests`, `Kalibr.Tests.UnitDeletionTests`, `Kalibr.Tests.OrgImportApplyTests`, `Kalibr.Tests.OrgImportRaceTests`, `Kalibr.Tests.AuditTests`, `Kalibr.Tests.MailFailureTests`, `Kalibr.Tests.MailTransportTests`, `Kalibr.Tests.PlatformTests`, `Kalibr.Tests.PromotionRatingMessageTests`, `Kalibr.Tests.SessionTests`, `Kalibr.Tests.UnicodePasswordTests`; затем `npm --prefix web test -- --maxWorkers=6 src/app src/features/auth src/features/desk src/features/org-import src/features/org-structure src/features/promotion src/features/users`.
+@@ -144,7 +167,7 @@ responsibility:
+ - Smoke: skipped — в `commands.yaml` команда `smoke` не задана.
+ - Allowance: прогон покрывает очистку предупреждения после 401, отмену и повторное открытие предупреждения при переходах, а также сохранение выданного приглашения и данных подключения при ошибках обновления (AC-3, AC-5, AC-10).
+ - HEAD: 19e482fb315591c6f61bd5126b2f8c7a7cc78321
+-- Line delta: tests +2650/−95 (net 2555); other +8420/−4089 (net 4331)
++- Line delta: tests +2788/−95 (net 2693); other +8459/−4090 (net 4369)
+ 
+ Полный контрольный прогон выполнен последовательно. Предварительные результаты сохранены в `Area runs`.
+ 
+diff --git a/web/src/features/desk/AccountModal.tsx b/web/src/features/desk/AccountModal.tsx
+index 61cc8c9c..3ea2ecdc 100644
+--- a/web/src/features/desk/AccountModal.tsx
++++ b/web/src/features/desk/AccountModal.tsx
+@@ -17,6 +17,7 @@ interface AccountModalProps {
+   /** The employee the account is created for and bound to. */
+   employee: { id: string; fullName: string };
+   assignment: UnitInvitationQuery;
++  isUnitMissing: boolean;
+   recipientChanged: boolean;
+   prepareMail: ReturnType<typeof useMailPreparation>;
+   submitAvailability: ComponentProps<
+@@ -31,6 +32,7 @@ interface AccountModalProps {
+ export function AccountModal({
+   employee,
+   assignment,
++  isUnitMissing,
+   recipientChanged,
+   prepareMail,
+   submitAvailability,
+@@ -51,7 +53,7 @@ export function AccountModal({
+       footer={null}
+     >
+       <Typography.Paragraph>
+-        {recipientChanged
++        {isUnitMissing || recipientChanged
+           ? `Черновик для сотрудника ${employee.fullName}.`
+           : `У ${employee.fullName} нет учётной записи. Она будет создана ${isHr ? "с ролью «HR» и " : ""}с приглашением и привязана к сотруднику.`}
+       </Typography.Paragraph>
+@@ -59,6 +61,7 @@ export function AccountModal({
+         employeeId={employee.id}
+         roles={isHr ? ["Hr"] : undefined}
+         assignment={assignment}
++        isUnitMissing={isUnitMissing}
+         prepareMail={prepareMail}
+         submitAvailability={submitAvailability}
+         submitLabel={
+diff --git a/web/src/features/desk/ConnectUnitPage.test.tsx b/web/src/features/desk/ConnectUnitPage.test.tsx
+index 129d9fb5..1918ea73 100644
+--- a/web/src/features/desk/ConnectUnitPage.test.tsx
++++ b/web/src/features/desk/ConnectUnitPage.test.tsx
+@@ -371,6 +371,47 @@ describe("the manual invitation survives a temporary setup refresh failure and r
+     expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(1);
+   });
+ 
++  it("blocks a draft and stale actions on a background 404 before POST, including after a failed reread (AC-3, AC-5)", async () => {
++    const rows = { ...BOTH_PRESENT, headAccount: INVITED_HEAD_ACCOUNT };
++    serve(rows);
++    const user = renderPage();
++    await user.click(await screen.findByRole("button", { name: prepareLabel }));
++    await finishOpening(await screen.findByRole("dialog"));
++    const email = "original-hr@test.local";
++    await user.type(await screen.findByLabelText("E-mail"), email);
++
++    await refreshSetup(() => problem(404));
++    expect(await screen.findByText("Страница не найдена")).toBeVisible();
++    expect(screen.getByLabelText("E-mail")).toHaveValue(email);
++    expect(
++      screen.queryByRole("button", { name: "Создать приглашение" }),
++    ).toBeNull();
++
++    await refreshSetup(() => problem(500));
++    expect(await screen.findByText(/ошибки сервиса/)).toBeVisible();
++    expect(screen.queryByText(HEAD.fullName)).toBeNull();
++    expect(screen.queryByText(UNIT_NAME)).toBeNull();
++    expect(
++      screen.getByText(`Черновик для сотрудника ${HR.name}.`),
++    ).toBeVisible();
++    expect(screen.getByLabelText("E-mail")).toHaveValue(email);
++    const submit = screen.getByRole("button", { name: prepareLabel });
++    expect(submit).toBeDisabled();
++    await user.click(submit);
++
++    await refreshSetup(() =>
++      Response.json(
++        setupOf({ ...rows, hr: { ...NEW_HR, account: NO_ACCOUNT } }),
++      ),
++    );
++    expect(await screen.findByText(NEW_HR.name)).toBeVisible();
++    expect(screen.getByLabelText("E-mail")).toHaveValue(email);
++    expect(submit).toBeDisabled();
++    await user.click(submit);
++    expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(0);
++    expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(0);
++  });
++
+   it.each([
+     [
+       "head disappears",
+@@ -574,6 +615,95 @@ describe("a gap in the account of the unit's head or HR is closed on the spot fo
+     },
+   );
+ 
++  it.each(ACCOUNT_ROWS)(
++    "keeps the $who draft after 412 and a deleted-unit reread (AC-3, AC-5, AC-47)",
++    async ({ place, previousName, sent }) => {
++      serve();
++      fakeApi.on("GET /api/v1/career/org-units/u2/setup", () =>
++        Response.json({
++          ...setupOf(BOTH_PRESENT),
++          unit: [{ id: "u2", name: "Соседняя команда" }],
++        }),
++      );
++      const { router } = renderUnitRoute();
++      const user = userEvent.setup();
++      await openAccountDialog(user, place);
++      const dialog = await screen.findByRole("dialog");
++      await finishOpening(dialog);
++      const form = within(dialog);
++      const email = "original@test.local";
++      await user.type(form.getByLabelText("E-mail"), email);
++      const reads = fakeApi.calls(SETUP_ROUTE).length;
++      fakeApi.on(CREATE_ROUTE, () => {
++        fakeApi.on(SETUP_ROUTE, () => problem(404));
++        return problem(412);
++      });
++      await user.click(form.getByRole("button", { name: CREATE_LABEL }));
++
++      expect(await createdBody()).toEqual({ email, ...sent });
++      expect(await screen.findByText("Страница не найдена")).toBeVisible();
++      expect(fakeApi.calls(SETUP_ROUTE)).toHaveLength(reads + 1);
++      const address = screen.getByLabelText("E-mail");
++      expect(address).toHaveValue(email);
++      expect(
++        form.getByText(`Черновик для сотрудника ${previousName}.`),
++      ).toBeVisible();
++      expect(
++        form.getByText("Подразделение удалено. Приглашение выдать нельзя."),
++      ).toBeVisible();
++      const submit = form.getByRole("button", { name: CREATE_LABEL });
++      expect(submit).toBeDisabled();
++      await user.click(submit);
++      expect(screen.queryByText(UNIT_NAME)).toBeNull();
++      expect(
++        screen.queryByRole("button", { name: "Изменить перечень" }),
++      ).toBeNull();
++      expect(screen.queryByLabelText("Текст сообщения")).toBeNull();
++
++      const stay = async () => {
++        const warning = await findConfirmation("Перейти без сохранения?");
++        await user.click(
++          within(warning).getByRole("button", { name: "Остаться" }),
++        );
++        await finishClosing(warning);
++        await waitFor(() => expect(warning).not.toBeInTheDocument());
++        expect(address).toHaveValue(email);
++        expect(address).toBeVisible();
++      };
++      if (place === HEAD_ACCOUNT_ROW) {
++        await user.click(form.getByRole("button", { name: "Закрыть" }));
++      } else {
++        await user.click(address);
++        await user.keyboard("{Escape}");
++      }
++      await stay();
++      const navigate = () =>
++        act(() => router.navigate("/desk/connect-unit/u2"));
++      await navigate();
++      await stay();
++      expect(screen.queryByText("Соседняя команда")).toBeNull();
++
++      if (place === HEAD_ACCOUNT_ROW) {
++        await user.click(form.getByRole("button", { name: "Отмена" }));
++        await finishClosing(dialog);
++        expect(screen.queryByText("Перейти без сохранения?")).toBeNull();
++        await navigate();
++      } else {
++        await navigate();
++        const warning = await findConfirmation("Перейти без сохранения?");
++        await user.click(
++          within(warning).getByRole("button", {
++            name: "Перейти без сохранения",
++          }),
++        );
++      }
++      expect(await screen.findByText("Соседняя команда")).toBeVisible();
++      await openAccountDialog(user, place);
++      expect(await screen.findByLabelText("E-mail")).toHaveValue("");
++      expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(1);
++    },
++  );
++
+   it.each(ACCOUNT_ROWS)(
+     "guards closing the stale $who draft and honors explicit Cancel (AC-3, AC-5, AC-47)",
+     async ({ place, sent, replacement, next, previousName }) => {
+@@ -679,38 +809,46 @@ it("keeps the original address while the POST and deferred close are pending (AC
+   });
+ });
+ 
+-it("keeps a stale address when issuance fails and clears it when unit access is lost (AC-3, AC-5)", async () => {
+-  serve();
+-  const pending = deferred<Response>();
+-  const { replacement, next } = ACCOUNT_ROWS[HEAD_ACCOUNT_ROW];
+-  fakeApi.on(CREATE_ROUTE, () => pending.promise);
+-  const user = renderPage();
+-  await openAccountDialog(user, HEAD_ACCOUNT_ROW);
+-  const dialog = await screen.findByRole("dialog");
+-  await finishOpening(dialog);
+-  const form = within(dialog);
+-  await user.type(form.getByLabelText("E-mail"), "original@test.local");
+-  await user.click(form.getByRole("button", { name: CREATE_LABEL }));
+-  expect(await createdBody()).toMatchObject({ employeeId: HEAD.id });
++it.each([401, 403])(
++  "keeps a stale address when issuance fails and clears it on setup %s (AC-3, AC-5)",
++  async (status) => {
++    serve();
++    const pending = deferred<Response>();
++    const { replacement, next } = ACCOUNT_ROWS[HEAD_ACCOUNT_ROW];
++    fakeApi.on(CREATE_ROUTE, () => pending.promise);
++    const user = renderPage();
++    await openAccountDialog(user, HEAD_ACCOUNT_ROW);
++    const dialog = await screen.findByRole("dialog");
++    await finishOpening(dialog);
++    const form = within(dialog);
++    await user.type(form.getByLabelText("E-mail"), "original@test.local");
++    await user.click(form.getByRole("button", { name: CREATE_LABEL }));
++    expect(await createdBody()).toMatchObject({ employeeId: HEAD.id });
+ 
+-  await refreshSetup(() => Response.json(setupOf(replacement)));
+-  expect(await screen.findByText(next.name)).toBeVisible();
+-  pending.resolve(problem(409));
+-  expect(await form.findByText("Учётная запись не создана")).toBeVisible();
+-  await waitFor(() => expect(form.getByLabelText("E-mail")).toBeEnabled());
+-  expect(form.getByLabelText("E-mail")).toHaveValue("original@test.local");
+-  expect(
+-    form.getByRole("button", { name: new RegExp(CREATE_LABEL) }),
+-  ).toBeDisabled();
++    await refreshSetup(() => Response.json(setupOf(replacement)));
++    expect(await screen.findByText(next.name)).toBeVisible();
++    pending.resolve(problem(409));
++    expect(await form.findByText("Учётная запись не создана")).toBeVisible();
++    await waitFor(() => expect(form.getByLabelText("E-mail")).toBeEnabled());
++    expect(form.getByLabelText("E-mail")).toHaveValue("original@test.local");
++    expect(
++      form.getByRole("button", { name: new RegExp(CREATE_LABEL) }),
++    ).toBeDisabled();
+ 
+-  await refreshSetup(() => problem(403));
+-  expect(
+-    await screen.findByText("Не удалось загрузить подразделение"),
+-  ).toBeVisible();
+-  await finishClosing(dialog);
+-  expect(screen.queryByLabelText("E-mail")).toBeNull();
+-  expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(1);
+-});
++    await refreshSetup(() => problem(status));
++    expect(
++      await screen.findByText("Не удалось загрузить подразделение"),
++    ).toBeVisible();
++    await finishClosing(dialog);
++    expect(screen.queryByLabelText("E-mail")).toBeNull();
++    expect(screen.queryByText(next.name)).toBeNull();
++    expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(1);
++
++    await refreshSetup(() => Response.json(setupOf(replacement)));
++    await openAccountDialog(user, HEAD_ACCOUNT_ROW);
++    expect(await screen.findByLabelText("E-mail")).toHaveValue("");
++  },
++);
+ 
+ const ONE_PRESENT = [
+   {
+diff --git a/web/src/features/desk/ConnectUnitPage.tsx b/web/src/features/desk/ConnectUnitPage.tsx
+index 3d9f3e1e..782ec201 100644
+--- a/web/src/features/desk/ConnectUnitPage.tsx
++++ b/web/src/features/desk/ConnectUnitPage.tsx
+@@ -8,7 +8,14 @@ import {
+   Tag,
+   Typography,
+ } from "antd";
+-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
++import {
++  type Dispatch,
++  type ReactNode,
++  type SetStateAction,
++  useLayoutEffect,
++  useRef,
++  useState,
++} from "react";
+ import { useNavigate, useParams } from "react-router";
+ import { ApiError } from "../../api/ApiError";
+ import { ErrorAlert } from "../../app/ErrorAlert";
+@@ -42,6 +49,11 @@ interface AccountRecipient {
+   employee: { id: string; fullName: string };
+ }
+ 
++interface AccountDialog {
++  recipient: AccountRecipient;
++  isPrepared: boolean;
++}
++
+ function accountTarget(data: UnitSetup, row: AccountRow) {
+   if (row === "HeadAccount") {
+     return {
+@@ -129,19 +141,31 @@ function ConnectUnit({ unitId }: { unitId?: string }) {
+     ...unitSetupQuery(unitId ?? ""),
+     enabled: unitId !== undefined,
+   });
+-  const [lastAccess, setLastAccess] = useState<boolean>();
+-  const accessDenied =
+-    setup.error instanceof ApiError &&
+-    [401, 403, 404].includes(setup.error.status);
+-  const access = accessDenied ? false : setup.isSuccess || lastAccess;
+-  if (access !== lastAccess) setLastAccess(access);
++  const [lastAvailability, setLastAvailability] = useState<
++    "available" | "missing" | "denied"
++  >();
++  const [accountDialog, setAccountDialog] = useState<AccountDialog>();
++  const status = setup.error instanceof ApiError ? setup.error.status : null;
++  let availability = lastAvailability;
++  if (setup.isSuccess) availability = "available";
++  if (status === 404) availability = "missing";
++  if (status === 401 || status === 403) availability = "denied";
++  if (availability !== lastAvailability) setLastAvailability(availability);
++
++  const isUnitMissing = availability === "missing";
++  const hasDraft = accountDialog?.isPrepared === false;
++  const resetView = availability === "denied" || (isUnitMissing && !hasDraft);
++  if (resetView && accountDialog) setAccountDialog(undefined);
+ 
+   return (
+     <ConnectUnitView
+-      key={access === false ? "unavailable" : "available"}
++      key={resetView ? "unavailable" : "available"}
+       unitId={unitId}
+-      data={access ? setup.data : undefined}
++      data={availability === "available" ? setup.data : undefined}
+       error={setup.error}
++      isUnitMissing={isUnitMissing}
++      accountDialog={accountDialog}
++      setAccountDialog={setAccountDialog}
+       readSetup={async () => {
+         const result = await setup.refetch();
+         return result.isSuccess && result.fetchStatus === "idle"
+@@ -156,6 +180,9 @@ interface ConnectUnitViewProps {
+   unitId?: string;
+   data?: UnitSetup;
+   error: Error | null;
++  isUnitMissing: boolean;
++  accountDialog?: AccountDialog;
++  setAccountDialog: Dispatch<SetStateAction<AccountDialog | undefined>>;
+   readSetup: () => Promise<UnitSetup | undefined>;
+ }
+ 
+@@ -163,6 +190,9 @@ function ConnectUnitView({
+   unitId,
+   data,
+   error,
++  isUnitMissing,
++  accountDialog,
++  setAccountDialog,
+   readSetup,
+ }: ConnectUnitViewProps) {
+   const navigate = useNavigate();
+@@ -172,18 +202,16 @@ function ConnectUnitView({
+   const canIssueOnScreen = useRef(false);
+   const canIssueInvitation = () =>
+     canIssueOnScreen.current && !isPreparingMail();
+-  const resend = useResendInvitation(canIssueInvitation);
+   const [creatingFor, setCreatingFor] = useState<AccountRecipient>();
+-  const [accountDialog, setAccountDialog] = useState<{
+-    recipient: AccountRecipient;
+-    isPrepared: boolean;
+-  }>();
+   const [prepared, setPrepared] = useState<{
+     recipient: AccountRecipient;
+     mail: PreparedAccountMail;
+   }>();
+   const dialogRecipient = accountDialog?.recipient;
+   const activeRecipient = useRef<AccountRecipient>(undefined);
++  const resend = useResendInvitation(
++    () => !activeRecipient.current && canIssueInvitation(),
++  );
+   useLayoutEffect(() => {
+     activeRecipient.current = dialogRecipient;
+     return () => {
+@@ -234,7 +262,8 @@ function ConnectUnitView({
+         </Typography.Text>
+         <div className="context-select">
+           <OrgUnitSelect
+-            value={unitId}
++            value={isUnitMissing ? undefined : unitId}
++            excludedSubtreeRoot={isUnitMissing ? unitId : undefined}
+             placeholder="Выберите подразделение"
+             disabled={resend.sendingAccountId !== null}
+             onChange={(id) => id && void navigate(deskPaths.connectUnitOf(id))}
+@@ -289,9 +318,9 @@ function ConnectUnitView({
+             readSetup={readSetup}
+             resend={resend}
+             isCurrent={!error}
+-            isInvitationBlocked={invitationStatus !== undefined}
++            isInvitationBlocked={invitationStatus !== undefined || !!recipient}
+             onOpenAccount={(next) => {
+-              if (!recipient)
++              if (!activeRecipient.current && canIssueInvitation())
+                 setAccountDialog({ recipient: next, isPrepared: false });
+             }}
+           />
+@@ -301,6 +330,7 @@ function ConnectUnitView({
+         <AccountModal
+           key={recipient.employee.id}
+           {...recipient}
++          isUnitMissing={isUnitMissing}
+           recipientChanged={recipientChanged}
+           submitAvailability={{
+             disabledReason: recipientChanged
+@@ -325,6 +355,7 @@ function ConnectUnitView({
+           }}
+           isCloseCurrent={() => activeRecipient.current === recipient}
+           onPrepared={(issued) => {
++            if (activeRecipient.current !== recipient) return;
+             setAccountDialog((current) =>
+               current?.recipient === recipient
+                 ? { recipient, isPrepared: true }
+diff --git a/web/src/features/desk/CreateAccountForm.tsx b/web/src/features/desk/CreateAccountForm.tsx
+index 0ff5c259..16821ee2 100644
+--- a/web/src/features/desk/CreateAccountForm.tsx
++++ b/web/src/features/desk/CreateAccountForm.tsx
+@@ -20,6 +20,7 @@ interface CreateAccountFormProps {
+   /** The roles the account gets; none, the role «Пользователь», when omitted. */
+   roles?: UserRole[];
+   assignment?: UnitInvitationQuery;
++  isUnitMissing?: boolean;
+   prepareMail: ReturnType<typeof useMailPreparation>;
+   submitLabel: string;
+   submitAvailability?: ComponentProps<typeof UserForm>["submitAvailability"];
+@@ -38,6 +39,7 @@ export function CreateAccountForm({
+   employeeId,
+   roles,
+   assignment,
++  isUnitMissing,
+   prepareMail,
+   submitLabel,
+   submitAvailability,
+@@ -91,9 +93,11 @@ export function CreateAccountForm({
+         lockedTo={{ employeeId, roles }}
+         submitLabel={submitLabel}
+         submitAvailability={
+-          recipientChanged
++          isUnitMissing || recipientChanged
+             ? {
+-                disabledReason: INVITATION_RECIPIENT_CHANGED,
++                disabledReason: isUnitMissing
++                  ? "Подразделение удалено. Приглашение выдать нельзя."
++                  : INVITATION_RECIPIENT_CHANGED,
+                 canSubmit: () => false,
+               }
+             : submitAvailability

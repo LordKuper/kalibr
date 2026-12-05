@@ -1,0 +1,1316 @@
+diff --git a/.asd/sprints/009-asd-update/test-plan.md b/.asd/sprints/009-asd-update/test-plan.md
+index 340f1f43..32f0cd67 100644
+--- a/.asd/sprints/009-asd-update/test-plan.md
++++ b/.asd/sprints/009-asd-update/test-plan.md
+@@ -17,6 +17,8 @@ responsibility:
+ | 5 | 8c5a8f4a | delta since entry 4 |
+ | 6 | c06302c6 | delta since entry 5 |
+ | 7 | ab36d8d7 | delta since entry 6 |
++| 8 | 6498ea00 | delta since entry 7 |
++| 9 | cd405240 | delta since entry 8 |
+ 
+ До выбора новых проверок запущены существующие серверный и веб-наборы на `d782a17ef3ca1715731264330386229686e35bfa`. Платформа, управление пользователями, продвижение, рабочий стол, OpenAPI и общие компоненты SPA затронуты одновременно. После применения исключений consumer-review в diff 158 файлов, среди которых есть изменения от обновления ASD. Прогоны использовали рабочие команды проекта, веб-набор запускался под Node 24.15.0 и npm 11.12.1. Для следующего полного прогона запускать сервер и веб по очереди.
+ 
+@@ -32,6 +34,10 @@ responsibility:
+ 
+ В записи 7 предварительный прогон `npm --prefix web test -- --maxWorkers=6 src/app src/features/auth src/features/career src/features/desk src/features/org-import src/features/org-structure src/features/positions src/features/promotion src/features/users` на `e13c2b2a5d03a0d40a0ab856f3db6e2c63df3958` прошёл: 878 из 878 в 84 файлах, exit 0. HEAD совпал до и после прогона, пути к коду, тестам, OpenAPI и заглушкам были чисты с учётом неотслеживаемых файлов. Потребители общего guard и тесты подключения вошли в набор. Раннер вывел сообщения jsdom о `getComputedStyle` с псевдоэлементами.
+ 
++В записи 8 предварительный прогон `npm --prefix web test -- --maxWorkers=6 src/app src/features/auth src/features/career src/features/desk src/features/org-import src/features/org-structure src/features/positions src/features/promotion src/features/users` на `031630469e9667456568a98df247a7c2a3caa7c6` прошёл, 887 из 887 тестов в 84 файлах, exit 0. HEAD совпал до и после прогона, пути к коду, тестам, OpenAPI и заглушкам были чисты с учётом неотслеживаемых файлов. Использован Node 24.15.0. В выводе были сообщения jsdom о `getComputedStyle` с псевдоэлементами.
++
++В записи 9 предварительный прогон `npm --prefix web test -- --maxWorkers=6 src/app src/features/auth src/features/career src/features/desk src/features/org-import src/features/org-structure src/features/positions src/features/promotion src/features/users` на `4f9acc8b917c6151f6f781f19d729b0edcd97dd3` прошёл, 888 из 888 тестов в 84 файлах, exit 0. HEAD совпал до и после прогона, пути к коду, тестам, OpenAPI и заглушкам были чисты с учётом неотслеживаемых файлов. Использован Node 24.15.0.
++
+ ## Area runs
+ 
+ | Stage | Area | Command | Relevant paths | State | HEAD | Result |
+@@ -44,8 +50,9 @@ responsibility:
+ 
+ | Change | Material risk | Chosen check | Decision | Reason |
+ |---|---|---|---|---|
+-| AC-3, AC-5, AC-10 · Выбор цели при открытом предупреждении | «Вперёд» после «Назад» заменяет заблокированную цель. Уход может открыть первую страницу или оставить блокировку после отмены. | Компонентный через маршрутизатор | none | Сценарий `uses the last history target when deciding whether to lose prepared text` в `leaveGuard.test.tsx` проверяет обе кнопки одного предупреждения и переход к последней цели под StrictMode. На прежнем коде тест открывал предыдущую страницу. Действующие проверки общей защиты охватывают формы, сохранение, закрытие окон и истечение сессии. |
+-| AC-3, AC-5 · Фоновое перечитывание «Подключить подразделение» после создания приглашения | Временный сбой лишает администратора единственного текста. Отказ в доступе оставляет кэшированные данные и ссылку на экране. | Компонентный через клиент API приложения | none | Сценарии `ConnectUnitPage.test.tsx` проверяют копирование текста и скрытие действий при 500, удаление текста и данных при 401, 403 и 404, сохранение закрытого состояния после следующего 500 и возврат действий без старого текста после успешного чтения. Все четыре случая падали на прежнем коде. Команды и сбои сохранены в сегменте записи 6. |
++| AC-3, AC-5 · Последовательное создание приглашений при смене назначения | Поздний ответ может затереть одноразовое сообщение или закрыть форму с новым адресом. | Компонентный через клиент API | none | Действующий `waits for the first invitation to be handled before issuing another` на исправлении показывает первое сообщение, копирует его и после закрытия отправляет второй POST с сохранённым адресом и новым ID. Fail-first зафиксирован в записи 8. |
++| AC-3, AC-5 · Создание и перевыпуск на одной странице | После снятия HR окно создания закрывается до окончания POST. Доступный перевыпуск может начать вторую выдачу. | Компонентный через клиент API | add | Проверка удерживает перевыпуск, пока первый POST выполняется и пока открыто окно его истёкшего результата. Закрытие окна возвращает действие, которое отправляет один POST с текущей версией учётной записи руководителя. |
++| AC-3, AC-5, AC-8 · Ошибки, смена подразделения и потеря доступа | Устаревший экран может сохранить ссылку или отправить действие после смены области. | Компонентный через клиент API и маршрутизатор | none | `ConnectUnitPage.test.tsx` проверяет 500 с сохранением приглашения и скрытием действий, 401/403/404 со скрытием данных и ссылки, переход в другое подразделение и отмену прежнего подтверждения. `DeskPage.test.tsx` проверяет отказ перевыпуска, перечитывание и отсутствие автоматического повтора. Серверные маршруты и права вне дельты. |
+ 
+ ## Removed tests
+ 
+@@ -56,9 +63,30 @@ responsibility:
+ 
+ | Test | Gap proof | Regression proof |
+ |---|---|---|
++| `ConnectUnitPage.test.tsx: holds a resend until the expired creation result is closed (AC-3, AC-5)` | Поиск в `ConnectUnitPage.test.tsx` и `DeskPage.test.tsx`: существующие проверки выдачи после смены назначения вызывают создание повторно, а сценарии перевыпуска не держат открытым создание для другого сотрудника. Нет теста перехода между этими действиями после истечения первого результата. | Fail-first с копией теста на архиве `6498ea00`: `npm --prefix .asd/tmp/009-entry9-prefixed-source/web test -- --maxWorkers=2 src/features/desk/ConnectUnitPage.test.tsx -t "holds a resend"` → exit 1, 1 сбой, 21 тест вне фильтра. `holds a resend until the expired creation result is closed (AC-3, AC-5)`: `Error: expect(element).toBeDisabled()` на кнопке перевыпуска после снятия HR. На исправлении весь файл → exit 0, 22 из 22. |
+ 
+ ## Suite run
+ 
++Контрольный прогон записи 9 после добавления регрессии создания и перевыпуска. Node 24.15.0.
++
++- Command: `npm --prefix web test -- --maxWorkers=6 src/app src/features/auth src/features/career src/features/desk src/features/org-import src/features/org-structure src/features/positions src/features/promotion src/features/users`.
++- Scope: impacted
++- Scope evidence: дельта меняет подключение подразделения, общую форму пользователя и повторную выдачу с рабочего стола. Проверены прямые потребители в `desk` и `users`, оболочка SPA и все области, использующие общий guard и `AppModal`. Серверные контракты и общий тестовый запуск вне дельты. HEAD и чистые пути к коду, тестам, OpenAPI и заглушкам совпали до и после прогона.
++- Result: pass — 889 из 889 тестов в 84 файлах, exit 0. Сбоев и пропусков нет. В выводе были сообщения jsdom о `getComputedStyle` с псевдоэлементами.
++- Lint / build: pass — `npm --prefix web run lint`, `dotnet build Kalibr.slnx --tl:off` и `npm --prefix web run build` завершились с кодом 0. Сборка .NET без предупреждений и ошибок.
++- HEAD: 8d33ffae600d049725f2e7b1cdfc038b55bc5c64
++
++Контрольный прогон записи 8 после добавления регрессии D-2, Node 24.15.0.
++
++- Command: `npm --prefix web test -- --maxWorkers=6 src/app src/features/auth src/features/career src/features/desk src/features/org-import src/features/org-structure src/features/positions src/features/promotion src/features/users`.
++- Scope: impacted
++- Scope evidence: дельта затрагивает общий механизм ухода и окна SPA. Проверены оболочка и все перечисленные группы потребителей, в том числе подключение подразделения, мастер приёма сотрудника, пользователи и круговая оценка.
++- Result: fail — 887 из 888 тестов, 83 из 84 файлов, exit 1. Первый и единственный сбой `waits for the first invitation to be handled before issuing another (AC-3, AC-5)`: `AssertionError: expected [ …(2) ] to have a length of 1 but got 2`.
++- Lint / build: pass — `npm --prefix web run lint`, `dotnet build Kalibr.slnx --tl:off` и `npm --prefix web run build` завершились с кодом 0. Сборка .NET без предупреждений и ошибок.
++- HEAD:
++
++Исходный HEAD `031630469e9667456568a98df247a7c2a3caa7c6` совпал до и после прогона. Регрессионный тест ещё не был закоммичен. После уточнения шага закрытия окна адресный повтор дал тот же сбой до этого шага.
++
+ Контрольный прогон записи 7 на ожидаемом HEAD. Перед запуском `suite-git-check` подтвердил `19e482fb315591c6f61bd5126b2f8c7a7cc78321`; тесты запускались с Node 24.15.0. Код и тесты не менялись после предварительного прогона записи 7.
+ 
+ - Command: `npm --prefix web test -- --maxWorkers=6 src/app src/features/auth src/features/career src/features/desk src/features/org-import src/features/org-structure src/features/positions src/features/promotion src/features/users`.
+@@ -69,7 +97,7 @@ responsibility:
+ - Smoke: skipped — в `commands.yaml` команда `smoke` не задана.
+ - Allowance: прогон покрывает очистку предупреждения после 401, отмену и повторное открытие предупреждения при переходах, а также сохранение выданного приглашения и данных подключения при ошибках обновления (AC-3, AC-5, AC-10).
+ - HEAD: 19e482fb315591c6f61bd5126b2f8c7a7cc78321
+-- Line delta: tests +1871/−93 (net 1778); other +7819/−4030 (net 3789)
++- Line delta: tests +2216/−95 (net 2121); other +8070/−4061 (net 4009)
+ 
+ Полный контрольный прогон выполнен последовательно. Предварительные результаты сохранены в `Area runs`.
+ 
+@@ -167,11 +195,50 @@ responsibility:
+ - Lint / build: pass — `npm --prefix web run lint` и `npm --prefix web run build` завершились с кодом 0.
+ - HEAD: 3155035bf52f1775cbbb73f5a3a03a7a6874d3e4
+ 
++Проверка замечаний wave-1/iter-05 на исходном коде `102c96af` в отдельном рабочем дереве с новыми сценариями. Этот прогон не используется как проверка текущего HEAD.
++
++- Command: `npm --prefix web test -- --maxWorkers=2 src/app/leaveGuard.test.tsx src/features/desk/ConnectUnitPage.test.tsx -t 'discards the|keeps the same copyable text|new history move while|newest blocked history location'`.
++- Scope: named
++- Result: fail — 6 падений, 1 пройденный сценарий, 27 вне фильтра, exit 1. Первый сбой: `AssertionError: expected [] to have a length of 1 but got +0`.
++
++Проверка исходного набора wave-1/iter-05 в отдельном рабочем дереве на `102c96af`. Она подтверждает разницу с новыми сценариями.
++
++- Command: `npm --prefix web test -- --maxWorkers=4 src/app/leaveGuard.test.tsx src/app/AppModalLeave.test.tsx src/app/authFlow.test.tsx src/features/desk/ConnectUnitPage.test.tsx src/features/desk/OnboardEmployeePage.test.tsx src/features/desk/DeskPage.test.tsx src/features/users/userMail.test.tsx src/features/promotion/RatingMessagesPage.test.tsx`.
++- Scope: impacted
++- Result: pass — 98 из 98 в 8 файлах, exit 0.
++
++Перепроверка wave-1/iter-05 до исправления отложенного закрытия. HEAD совпал до и после прогона, пути рабочего кода, тестов, OpenAPI и заглушек были чисты с учётом неотслеживаемых файлов.
++
++- Command: `npm --prefix web test -- --maxWorkers=4 src/app/leaveGuard.test.tsx src/app/AppModalLeave.test.tsx src/app/authFlow.test.tsx src/features/desk/ConnectUnitPage.test.tsx src/features/desk/OnboardEmployeePage.test.tsx src/features/desk/DeskPage.test.tsx src/features/users/userMail.test.tsx src/features/promotion/RatingMessagesPage.test.tsx`.
++- Scope: impacted
++- Result: fail — 105 из 106 в 8 файлах, exit 1. Первый сбой: `TestingLibraryElementError: Found multiple elements with the text: Перейти без сохранения?`. Оба элемента принадлежат одному неожиданному предупреждению после завершения прежнего POST.
++- Lint / build: pass — `npm --prefix web run lint`, `dotnet build Kalibr.slnx --tl:off` и `npm --prefix web run build` завершились с кодом 0.
++- HEAD: 48912aee8be32ad064437a825e30d2abf903201e
++
++Адресное воспроизведение лишнего предупреждения после завершения прежнего POST. HEAD совпал до и после прогона, пути рабочего кода, тестов, OpenAPI и заглушек были чисты с учётом неотслеживаемых файлов.
++
++- Command: `npm --prefix web test -- --maxWorkers=2 src/features/desk/ConnectUnitPage.test.tsx -t 'original POST and deferred close'`.
++- Scope: named
++- Result: fail — 1 падение, 18 вне фильтра, exit 1. Первый сбой: `AssertionError: expected [ Array(2) ] to have a length of +0 but got 2`.
++- HEAD: e03cd62198027a90df44ff61cb0498def3258e3f
++
++Повторная проверка wave-1/iter-05 после исправления отложенного закрытия. HEAD совпал до и после прогона, пути рабочего кода, тестов, OpenAPI и заглушек были чисты с учётом неотслеживаемых файлов. Использован Node 24.15.0.
++
++- Command: `npm --prefix web test -- --maxWorkers=4 src/app/leaveGuard.test.tsx src/app/AppModalLeave.test.tsx src/app/AppModal.test.tsx src/app/authFlow.test.tsx src/features/desk/ConnectUnitPage.test.tsx src/features/desk/OnboardEmployeePage.test.tsx src/features/desk/DeskPage.test.tsx src/features/users/userMail.test.tsx src/features/promotion/RatingMessagesPage.test.tsx`.
++- Scope: impacted
++- Scope evidence: проверены история, завершение сессии и модальные окна, а также потребители защиты при выдаче приглашений в рабочем столе, управлении пользователями и круговой оценке.
++- Result: pass — 113 из 113 в 9 файлах, exit 0. Сбоев и пропусков нет. В выводе были сообщения jsdom о `getComputedStyle` с псевдоэлементами.
++- Lint / build: pass — `npm --prefix web run lint`, `dotnet build Kalibr.slnx --tl:off` и `npm --prefix web run build` завершились с кодом 0.
++- HEAD: db64f7a1ad7bfc2cdf173fa431fc3e7a1eebde2a
++
+ ## Defects
+ 
+ | ID | Entry | Location | Symptom | Failing test | Status | Fix commit |
+ |---|---|---|---|---|---|---|
+ | D-1 | 5 | `web/src/app/leaveGuard.tsx` | После 401 экран входа показан, предупреждение о потере одноразового текста остаётся доступным. Первый сбой: `AssertionError: expected [ …(2) ] to not include <div role="dialog" …(5)>…(1)</div>` | `authFlow.test.tsx: dismisses the one-time draft warning when a session expires (AC-3, AC-5)` | fixed | `88d560f1` |
++| D-2 | 8 | `web/src/features/desk/ConnectUnitPage.tsx` | После смены руководителя отправлены два POST. Ответ нового POST первым показал своё приглашение, поздний ответ исходного POST заменил его без подтверждения. Первый сбой постоянной проверки: `AssertionError: expected [ …(2) ] to have a length of 1 but got 2`. | `ConnectUnitPage.test.tsx: waits for the first invitation to be handled before issuing another (AC-3, AC-5)` | fixed | `aa96e05b` |
++
++Диагностика D-2: `npm --prefix web test -- --maxWorkers=2 src/features/desk/ConnectUnitPage.concurrent.tmp.test.tsx -t "preserves the displayed invitation"` → exit 1, 1 сбой, 20 тестов вне фильтра. Два управляемых ответа подтвердили отправку для двух разных сотрудников. После завершения второго POST тест дождался текста `#token=replacement`, после завершения первого получил `#token=test-only`. Временный файл удалён. При проверке исправления нужно сохранить ввод новой формы при закрытии окна скопированного приглашения. Общая защита может запросить подтверждение из-за правок в новой форме. Регрессия учитывает оба варианта закрытия и проверяет отправку её первоначального адреса.
+ 
+ Предварительный прогон выявил расхождения в тестовых таблицах, фикстурах и ожидаемых формулировках. Два сбоя первого адресного прогона относились к новой тестовой настройке и исправлены. В адресных проверках отклонений реализации от критериев приёмки не выявлено.
+ 
+diff --git a/web/src/app/AppModal.tsx b/web/src/app/AppModal.tsx
+index e4a8a0df..991d957c 100644
+--- a/web/src/app/AppModal.tsx
++++ b/web/src/app/AppModal.tsx
+@@ -36,9 +36,14 @@ export function AppModal({
+   children,
+   isUnsaved = false,
+   protectPreparedMail = false,
++  isCloseCurrent,
+   onCancel,
+   ...props
+-}: ModalProps & { isUnsaved?: boolean; protectPreparedMail?: boolean }) {
++}: ModalProps & {
++  isUnsaved?: boolean;
++  protectPreparedMail?: boolean;
++  isCloseCurrent?: () => boolean;
++}) {
+   const [isTouched, setIsTouched] = useState(false);
+   const isModalUnsaved = !!props.open && (isTouched || isUnsaved);
+   const { confirmLeave, isPreparingMail } = useLeaveGuard({
+@@ -79,7 +84,7 @@ export function AppModal({
+         if (event.defaultPrevented) return;
+         const close = () => onCancel?.(event);
+         if (isModalUnsaved || protectPreparedMail || isPreparingMail()) {
+-          confirmLeave(close);
++          confirmLeave(close, { isCurrent: isCloseCurrent });
+         } else close();
+       }}
+     >
+diff --git a/web/src/app/leaveGuard.test.tsx b/web/src/app/leaveGuard.test.tsx
+index 77331771..6bb4296b 100644
+--- a/web/src/app/leaveGuard.test.tsx
++++ b/web/src/app/leaveGuard.test.tsx
+@@ -4,6 +4,7 @@ import {
+   render,
+   screen,
+   waitFor,
++  within,
+ } from "@testing-library/react";
+ import userEvent from "@testing-library/user-event";
+ import { useState } from "react";
+@@ -215,6 +216,43 @@ describe("the guard against losing edits (AC-61)", () => {
+     expect(await screen.findByText("Другая страница")).toBeVisible();
+   });
+ 
++  it("asks about a new history move while the canceled warning is closing (AC-3, AC-5, AC-10)", async () => {
++    const { router, user } = renderGuarded(true);
++    await user.click(screen.getByRole("button", { name: "подготовить текст" }));
++    await act(() => router.navigate(-1));
++    const first = await findConfirmation(MAIL_LOSS);
++    await user.click(within(first).getByRole("button", { name: STAY }));
++    expect(router.state.location.pathname).toBe("/");
++
++    await act(() => router.navigate(1));
++    const current = await waitFor(() => {
++      const dialogs = screen
++        .getAllByRole("dialog")
++        .filter((dialog) => dialog !== first);
++      expect(dialogs).toHaveLength(1);
++      return dialogs[0] as HTMLElement;
++    });
++    await finishClosing(first);
++    await user.click(within(current).getByRole("button", { name: "Уйти" }));
++    expect(await screen.findByText("Другая страница")).toBeVisible();
++  });
++
++  it("confirms the newest blocked history location even before React renders it (AC-3, AC-5, AC-10)", async () => {
++    const { router, user } = renderGuarded(true);
++    await user.click(screen.getByRole("button", { name: "подготовить текст" }));
++    await act(() => router.navigate(-1));
++    const warning = await findConfirmation(MAIL_LOSS);
++    const leave = within(warning).getByRole("button", { name: "Уйти" });
++
++    await act(() => {
++      void router.navigate(1);
++      fireEvent.click(leave);
++    });
++
++    expect(router.state.location.pathname).toBe("/other");
++    expect(await screen.findByText("Другая страница")).toBeVisible();
++  });
++
+   it("never holds back the sign-in screen, and does not ask for a move that changes nothing", async () => {
+     const { router, user } = renderGuarded();
+     await user.click(screen.getByRole("button", { name: "править" }));
+diff --git a/web/src/app/leaveGuard.tsx b/web/src/app/leaveGuard.tsx
+index 9e21bead..6a3ef358 100644
+--- a/web/src/app/leaveGuard.tsx
++++ b/web/src/app/leaveGuard.tsx
+@@ -11,7 +11,7 @@ import {
+   useReducer,
+   useRef,
+ } from "react";
+-import { useBlocker } from "react-router";
++import { type Blocker, useBlocker } from "react-router";
+ import { LOGIN_PATH } from "./featureContract";
+ 
+ /** What a screen or dialog tells the guard about its edits. */
+@@ -31,17 +31,27 @@ interface LeaveGuard {
+   setEdits: (id: string, edits: GuardEntry | undefined) => void;
+   confirmLeave: (
+     action: () => void,
+-    options?: { keepsPreparedMail: boolean },
++    options?: { keepsPreparedMail?: boolean; isCurrent?: () => boolean },
+   ) => void;
+   leaveAfterSave: (action: () => void) => void;
+   isPreparingMail: () => boolean;
+ }
+ 
+ type GuardEntry = LeaveEdits & { isPreparingMail?: boolean };
++type RouterChoice = "proceed" | "reset";
++
++/** A blocked location can reach the router before React commits its new blocker. */
++interface BlockedNavigation {
++  locationKey: string;
++  previousBlocker: Blocker | undefined;
++  choice?: RouterChoice;
++}
+ 
+ const NO_GUARD: LeaveGuard = {
+   setEdits: () => {},
+-  confirmLeave: (action) => action(),
++  confirmLeave: (action, options) => {
++    if (options?.isCurrent?.() !== false) action();
++  },
+   leaveAfterSave: (action) => action(),
+   isPreparingMail: () => false,
+ };
+@@ -81,6 +91,8 @@ export function LeaveGuardProvider({ children }: { children: ReactNode }) {
+   } | null>(null);
+   const pendingLocalLeave = useRef<(() => void) | null>(null);
+   const isPassed = useRef(false);
++  const committedBlocker = useRef<Blocker>(undefined);
++  const pendingNavigation = useRef<BlockedNavigation | null>(null);
+ 
+   useLayoutEffect(
+     () => () => {
+@@ -152,10 +164,12 @@ export function LeaveGuardProvider({ children }: { children: ReactNode }) {
+         ),
+         onOk: () => {
+           if (openDialog.current?.instance !== instance) return;
++          openDialog.current = null;
+           return onLeave();
+         },
+         onCancel: () => {
+           if (openDialog.current?.instance !== instance) return;
++          openDialog.current = null;
+           return onStay?.();
+         },
+         afterClose: () => {
+@@ -170,7 +184,10 @@ export function LeaveGuardProvider({ children }: { children: ReactNode }) {
+ 
+   const confirmLeave: LeaveGuard["confirmLeave"] = useCallback(
+     (action, options) => {
+-      const leave = () => ask(action, undefined, options?.keepsPreparedMail);
++      const leave = () => {
++        if (options?.isCurrent?.() !== false)
++          ask(action, undefined, options?.keepsPreparedMail);
++      };
+       if (isPreparingMail()) {
+         pendingLocalLeave.current = leave;
+         return;
+@@ -199,28 +216,66 @@ export function LeaveGuardProvider({ children }: { children: ReactNode }) {
+     ) {
+       return false;
+     }
+-    return (
++    const shouldBlock =
+       hasPreparedMail() ||
+       isPreparingMail() ||
+-      (!passed && (isUnsaved() || isSaving()))
+-    );
++      (!passed && (isUnsaved() || isSaving()));
++    if (shouldBlock) {
++      pendingNavigation.current = {
++        locationKey: nextLocation.key,
++        previousBlocker: committedBlocker.current,
++      };
++    }
++    return shouldBlock;
+   });
+-  const currentBlocker = useRef(blocker);
+   useLayoutEffect(() => {
+-    currentBlocker.current = blocker;
++    committedBlocker.current = blocker;
+   }, [blocker]);
+ 
++  const latestBlock = useCallback(() => {
++    const current = committedBlocker.current;
++    const pending = pendingNavigation.current;
++    if (
++      current?.state === "blocked" &&
++      pending &&
++      current !== pending.previousBlocker &&
++      current.location.key === pending.locationKey
++    ) {
++      return current;
++    }
++    return undefined;
++  }, []);
++
++  const choose = useCallback(
++    (choice: RouterChoice) => {
++      const pending = pendingNavigation.current;
++      if (!pending) return;
++      const latest = latestBlock();
++      if (latest) {
++        pendingNavigation.current = null;
++        latest[choice]();
++      } else {
++        pending.choice = choice;
++      }
++    },
++    [latestBlock],
++  );
++
+   useEffect(() => {
+     if (isSavingNow || isSaving()) return;
+     const leave = pendingLocalLeave.current;
+     pendingLocalLeave.current = null;
+     if (blocker.state === "blocked") {
+-      ask(
+-        () => currentBlocker.current.proceed?.(),
+-        () => currentBlocker.current.reset?.(),
+-      );
++      if (!latestBlock()) return;
++      const choice = pendingNavigation.current?.choice;
++      if (choice) choose(choice);
++      else
++        ask(
++          () => choose("proceed"),
++          () => choose("reset"),
++        );
+     } else leave?.();
+-  }, [ask, blocker, isSaving, isSavingNow]);
++  }, [ask, blocker, choose, isSaving, isSavingNow, latestBlock]);
+ 
+   useLayoutEffect(() => {
+     if (!isGuarded) return;
+diff --git a/web/src/features/desk/AccountModal.tsx b/web/src/features/desk/AccountModal.tsx
+index 0a6e34d5..ff8ede05 100644
+--- a/web/src/features/desk/AccountModal.tsx
++++ b/web/src/features/desk/AccountModal.tsx
+@@ -1,14 +1,14 @@
+ import { Typography } from "antd";
+-import { useState } from "react";
++import type { ComponentProps } from "react";
+ import { AppModal } from "../../app/AppModal";
++import type { useMailPreparation } from "../../app/leaveGuard";
+ import { useMailSettings } from "../../app/useMailSettings";
+-import { PreparedAccountMailModal } from "../users/PreparedAccountMailModal";
+ import type { PreparedAccountMail } from "../users/usersApi";
+ import { useMailReport } from "../users/useSendUserMail";
+ import { CreateAccountForm } from "./CreateAccountForm";
+ 
+ /** Whose account the dialog creates: the unit's head, or its assigned HR. */
+-type AccountAddressee = "head" | "hr";
++export type AccountAddressee = "head" | "hr";
+ 
+ const TITLES: Record<AccountAddressee, string> = {
+   head: "Учётная запись руководителя",
+@@ -20,6 +20,12 @@ interface AccountModalProps {
+   employee: { id: string; fullName: string };
+   /** An HR's account gets the role «HR», without which the assignment does not act. */
+   addressee: AccountAddressee;
++  prepareMail: ReturnType<typeof useMailPreparation>;
++  submitAvailability: ComponentProps<
++    typeof CreateAccountForm
++  >["submitAvailability"];
++  onPrepared: (mail: PreparedAccountMail) => void;
++  isCloseCurrent: () => boolean;
+   onClose: () => void;
+ }
+ 
+@@ -27,30 +33,32 @@ interface AccountModalProps {
+ export function AccountModal({
+   employee,
+   addressee,
++  prepareMail,
++  submitAvailability,
++  onPrepared,
++  isCloseCurrent,
+   onClose,
+ }: AccountModalProps) {
+   const reportMail = useMailReport();
+   const { data: settings } = useMailSettings();
+-  const [prepared, setPrepared] = useState<PreparedAccountMail>();
+   const isHr = addressee === "hr";
+-  if (prepared) {
+-    return (
+-      <PreparedAccountMailModal
+-        mail={prepared}
+-        kind="invitation"
+-        onClose={onClose}
+-      />
+-    );
+-  }
+ 
+   return (
+-    <AppModal open title={TITLES[addressee]} onCancel={onClose} footer={null}>
++    <AppModal
++      open
++      title={TITLES[addressee]}
++      isCloseCurrent={isCloseCurrent}
++      onCancel={onClose}
++      footer={null}
++    >
+       <Typography.Paragraph>
+         {`У ${employee.fullName} нет учётной записи. Она будет создана ${isHr ? "с ролью «HR» и " : ""}с приглашением и привязана к сотруднику.`}
+       </Typography.Paragraph>
+       <CreateAccountForm
+         employeeId={employee.id}
+         roles={isHr ? ["Hr"] : undefined}
++        prepareMail={prepareMail}
++        submitAvailability={submitAvailability}
+         submitLabel={
+           settings?.smtpEnabled === false
+             ? "Создать и подготовить приглашение"
+@@ -58,7 +66,7 @@ export function AccountModal({
+         }
+         onCreated={(account) => {
+           if (account.preparedMail) {
+-            setPrepared(account.preparedMail);
++            onPrepared(account.preparedMail);
+             return;
+           }
+           onClose();
+diff --git a/web/src/features/desk/ConnectUnitPage.test.tsx b/web/src/features/desk/ConnectUnitPage.test.tsx
+index fa43fc3a..035d3891 100644
+--- a/web/src/features/desk/ConnectUnitPage.test.tsx
++++ b/web/src/features/desk/ConnectUnitPage.test.tsx
+@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
+ import { deskQueryKey, queryClient } from "../../api/queryClient";
+ import { deferred, fakeApi, problem } from "../../test/fakeApi";
+ import {
++  dialogOf,
+   findConfirmation,
+   finishClosing,
+   MAIL_LOSS,
+@@ -74,6 +75,13 @@ const WITHOUT_HR: SetupRows = {
+     { row: "Positions", status: "Ready" },
+   ],
+ };
++const NEW_HEAD = { id: "e-head-new", fullName: "Сидоров Пётр Иванович" };
++const NEW_HR = { ...HR, employeeId: "e-hr-new", name: "Кузнецова Анна" };
++
++function refreshSetup(reply: () => Response | Promise<Response>) {
++  fakeApi.on(SETUP_ROUTE, reply);
++  return act(() => queryClient.invalidateQueries({ queryKey: deskQueryKey }));
++}
+ 
+ function setupOf(rows: SetupRows) {
+   return {
+@@ -155,6 +163,7 @@ describe("the manual invitation survives a temporary setup refresh failure and r
+ 
+   async function createWithRefresh(
+     refresh: () => Response | Promise<Response>,
++    place = HEAD_ACCOUNT_ROW,
+   ) {
+     fakeApi.on(CREATE_ROUTE, () => {
+       fakeApi.on(SETUP_ROUTE, refresh);
+@@ -164,7 +173,7 @@ describe("the manual invitation survives a temporary setup refresh failure and r
+     const buttons = await screen.findAllByRole("button", {
+       name: prepareLabel,
+     });
+-    await user.click(buttons[HEAD_ACCOUNT_ROW] as HTMLElement);
++    await user.click(buttons[place] as HTMLElement);
+     await user.type(await screen.findByLabelText("E-mail"), mail.recipient);
+     await user.click(
+       within(screen.getByRole("dialog")).getByRole("button", {
+@@ -190,6 +199,207 @@ describe("the manual invitation survives a temporary setup refresh failure and r
+     expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(1);
+   });
+ 
++  it("waits for the first invitation to be handled before issuing another (AC-3, AC-5)", async () => {
++    const pending = deferred<Response>();
++    const replacementMail = {
++      ...mail,
++      recipient: "replacement@test.local",
++      body: "https://kalibr.test/accept-invitation#token=replacement",
++    };
++    fakeApi.on(CREATE_ROUTE, () => pending.promise);
++    const user = renderPage();
++    const openHeadForm = async () => {
++      const buttons = await screen.findAllByRole("button", {
++        name: prepareLabel,
++      });
++      await user.click(buttons[HEAD_ACCOUNT_ROW] as HTMLElement);
++      return within(await screen.findByRole("dialog"));
++    };
++
++    const original = await openHeadForm();
++    await user.type(original.getByLabelText("E-mail"), mail.recipient);
++    await user.click(original.getByRole("button", { name: prepareLabel }));
++    expect(await createdBody()).toMatchObject({ employeeId: HEAD.id });
++
++    fakeApi.on(CREATE_ROUTE, () =>
++      Response.json({ id: "replacement", preparedMail: replacementMail }),
++    );
++    await refreshSetup(() =>
++      Response.json(setupOf({ ...BOTH_PRESENT, head: NEW_HEAD })),
++    );
++    expect(await screen.findByText(NEW_HEAD.fullName)).toBeVisible();
++    const replacement = await openHeadForm();
++    await user.type(
++      replacement.getByLabelText("E-mail"),
++      replacementMail.recipient,
++    );
++    const submit = replacement.getByRole("button", { name: prepareLabel });
++    await user.click(submit);
++    expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(1);
++
++    await act(async () => {
++      pending.resolve(
++        Response.json({ ...INVITED_HEAD_ACCOUNT, preparedMail: mail }),
++      );
++    });
++    const firstMessage = await screen.findByLabelText(messageLabel);
++    expect(firstMessage).toHaveValue(mail.body);
++    expect(submit).toBeDisabled();
++    const invitation = within(dialogOf(firstMessage));
++    await user.click(
++      invitation.getByRole("button", { name: "Копировать текст" }),
++    );
++    expect(await navigator.clipboard.readText()).toBe(mail.body);
++    await user.click(invitation.getByText("Закрыть", { exact: true }));
++    const confirmClose = await waitFor(() => {
++      if (!screen.queryByLabelText(messageLabel)) return null;
++      return screen.getByRole("button", { name: "Перейти без сохранения" });
++    });
++    if (confirmClose) await user.click(confirmClose);
++    await waitFor(() => {
++      expect(screen.queryByLabelText(messageLabel)).toBeNull();
++      expect(submit).toBeEnabled();
++    });
++
++    await user.click(submit);
++    expect(await screen.findByLabelText(messageLabel)).toHaveValue(
++      replacementMail.body,
++    );
++    expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(2);
++    expect(await fakeApi.calls(CREATE_ROUTE)[1]?.json()).toMatchObject({
++      email: replacementMail.recipient,
++      employeeId: NEW_HEAD.id,
++    });
++  });
++
++  it("holds a resend until the expired creation result is closed (AC-3, AC-5)", async () => {
++    serve({ ...BOTH_PRESENT, headAccount: INVITED_HEAD_ACCOUNT });
++    const pending = deferred<Response>();
++    fakeApi.on(CREATE_ROUTE, () => pending.promise);
++    fakeApi.on(RESEND_ROUTE, () =>
++      Response.json({ ...INVITED_HEAD_ACCOUNT, preparedMail: mail }),
++    );
++    const user = renderPage();
++    await user.click(await screen.findByRole("button", { name: prepareLabel }));
++    const form = within(await screen.findByRole("dialog"));
++    const hrEmail = "hr@test.local";
++    await user.type(form.getByLabelText("E-mail"), hrEmail);
++    await user.click(form.getByRole("button", { name: prepareLabel }));
++    expect(await createdBody()).toMatchObject({
++      email: hrEmail,
++      employeeId: HR.employeeId,
++    });
++
++    await refreshSetup(() =>
++      Response.json(
++        setupOf({ ...WITHOUT_HR, headAccount: INVITED_HEAD_ACCOUNT }),
++      ),
++    );
++    expect(form.queryByLabelText("E-mail")).not.toBeInTheDocument();
++    const resend = screen.getByRole("button", { name: "Создать приглашение" });
++    expect(resend).toBeDisabled();
++    await user.click(resend);
++    expect(screen.queryByText("Создать новое приглашение?")).toBeNull();
++    expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(0);
++
++    await act(async () => {
++      pending.resolve(
++        Response.json({
++          id: "created-hr",
++          preparedMail: {
++            ...mail,
++            recipient: hrEmail,
++            expiresAt: "2000-01-01T00:00:00Z",
++          },
++        }),
++      );
++    });
++    const expired = await screen.findByText("Ссылка истекла");
++    expect(resend).toBeDisabled();
++    await user.click(within(dialogOf(expired)).getByText("Закрыть"));
++    await waitFor(() => expect(resend).toBeEnabled());
++
++    await user.click(resend);
++    const confirm = await findConfirmation("Создать новое приглашение?");
++    await user.click(
++      within(confirm).getByRole("button", { name: "Создать ссылку" }),
++    );
++    expect(await screen.findByLabelText(messageLabel)).toHaveValue(mail.body);
++    expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(1);
++    expect(fakeApi.calls(RESEND_ROUTE)[0]?.headers.get("If-Match")).toBe(
++      `"${INVITED_HEAD_ACCOUNT.version}"`,
++    );
++  });
++
++  it("asks before a deferred close discards the original dialog's prepared mail (AC-3, AC-5)", async () => {
++    const pending = deferred<Response>();
++    fakeApi.on(CREATE_ROUTE, () => pending.promise);
++    const user = renderPage();
++    const buttons = await screen.findAllByRole("button", {
++      name: prepareLabel,
++    });
++    await user.click(buttons[HEAD_ACCOUNT_ROW] as HTMLElement);
++    const original = within(await screen.findByRole("dialog"));
++    await user.type(original.getByLabelText("E-mail"), mail.recipient);
++    await user.click(original.getByRole("button", { name: prepareLabel }));
++    await createdBody();
++    await user.click(original.getByRole("button", { name: "Закрыть" }));
++    expect(screen.getAllByRole("dialog")).toHaveLength(1);
++
++    pending.resolve(
++      Response.json({ ...INVITED_HEAD_ACCOUNT, preparedMail: mail }),
++    );
++    expect(await screen.findByLabelText(messageLabel)).toHaveValue(mail.body);
++    const warning = await findConfirmation(MAIL_LOSS);
++    await user.click(within(warning).getByRole("button", { name: "Остаться" }));
++    await finishClosing(warning);
++    expect(screen.getByLabelText(messageLabel)).toHaveValue(mail.body);
++
++    await user.click(screen.getByText("Закрыть", { exact: true }));
++    const closingWarning = await findConfirmation(MAIL_LOSS);
++    await user.click(
++      within(closingWarning).getByRole("button", { name: "Уйти" }),
++    );
++    expect(screen.queryByLabelText(messageLabel)).toBeNull();
++    expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(1);
++  });
++
++  it.each([
++    [
++      "head disappears",
++      HEAD_ACCOUNT_ROW,
++      WITHOUT_HEAD,
++      "Назначить руководителя",
++    ],
++    ["HR disappears", HR_ACCOUNT_ROW, WITHOUT_HR, "Закрепить HR"],
++    [
++      "HR changes",
++      HR_ACCOUNT_ROW,
++      {
++        ...BOTH_PRESENT,
++        hr: { ...NEW_HR, account: NO_ACCOUNT },
++      },
++      NEW_HR.name,
++    ],
++  ] as const)(
++    "keeps the same copyable text when the %s on a successful refresh (AC-3)",
++    async (_, place, rows, refreshedText) => {
++      const refresh = deferred<Response>();
++      const user = await createWithRefresh(() => refresh.promise, place);
++      expect(await screen.findByLabelText(messageLabel)).toHaveValue(mail.body);
++
++      refresh.resolve(Response.json(setupOf(rows)));
++
++      expect(await screen.findByText(refreshedText)).toBeVisible();
++      expect(screen.getByLabelText(messageLabel)).toHaveValue(mail.body);
++      await user.click(
++        screen.getByRole("button", { name: "Копировать текст" }),
++      );
++      expect(await navigator.clipboard.readText()).toBe(mail.body);
++      expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(1);
++    },
++  );
++
+   it.each([
+     [401, loadFailure],
+     [403, loadFailure],
+@@ -245,6 +455,8 @@ const ACCOUNT_ROWS = [
+     title: "Учётная запись руководителя",
+     intro: `У ${HEAD.fullName} нет учётной записи. Она будет создана с приглашением и привязана к сотруднику.`,
+     sent: { roles: [], employeeId: HEAD.id },
++    replacement: { ...BOTH_PRESENT, head: NEW_HEAD },
++    next: { name: NEW_HEAD.fullName, id: NEW_HEAD.id },
+   },
+   {
+     who: "HR",
+@@ -252,8 +464,10 @@ const ACCOUNT_ROWS = [
+     title: "Учётная запись HR",
+     intro: `У ${HR.name} нет учётной записи. Она будет создана с ролью «HR» и с приглашением и привязана к сотруднику.`,
+     sent: { roles: ["Hr"], employeeId: HR.employeeId },
++    replacement: { ...BOTH_PRESENT, hr: { ...NEW_HR, account: NO_ACCOUNT } },
++    next: { name: NEW_HR.name, id: NEW_HR.employeeId },
+   },
+-];
++] as const;
+ 
+ describe("a gap in the account of the unit's head or HR is closed on the spot for the person the row is about (AC-83)", {
+   timeout: LONG_FLOW_TIMEOUT,
+@@ -290,6 +504,92 @@ describe("a gap in the account of the unit's head or HR is closed on the spot fo
+       expect(await createdBody()).toEqual({ email: "who@test.local", ...sent });
+     },
+   );
++
++  it.each(ACCOUNT_ROWS)(
++    "discards the $who draft only when refresh replaces its recipient (AC-3, AC-5)",
++    async ({ place, sent, replacement, next }) => {
++      serve();
++      const user = renderPage();
++      await openAccountDialog(user, place);
++      const previousAddress = "previous@test.local";
++      await user.type(await screen.findByLabelText("E-mail"), previousAddress);
++
++      await refreshSetup(() => problem(500));
++
++      expect(
++        await screen.findByText("Не удалось обновить данные подразделения"),
++      ).toBeVisible();
++      expect(screen.getByLabelText("E-mail")).toHaveValue(previousAddress);
++
++      await refreshSetup(() => Response.json(setupOf(replacement)));
++      expect(await screen.findByText(next.name)).toBeVisible();
++      const staleDialog = screen.queryByRole("dialog");
++      const staleSubmit =
++        staleDialog &&
++        within(staleDialog).queryByRole("button", { name: CREATE_LABEL });
++      if (staleSubmit) await user.click(staleSubmit);
++      expect(
++        await Promise.all(
++          fakeApi.calls(CREATE_ROUTE).map((call) => call.json()),
++        ),
++      ).toEqual([]);
++      expect(screen.queryByLabelText("E-mail")).toBeNull();
++      expect(
++        screen.getByText("Получатель приглашения изменился."),
++      ).toBeVisible();
++      expect(screen.getByText(/откройте форму заново/)).toBeVisible();
++
++      await openAccountDialog(user, place);
++      const dialog = within(await screen.findByRole("dialog"));
++      expect(dialog.getByText(new RegExp(next.name))).toBeInTheDocument();
++      expect(dialog.getByLabelText("E-mail")).toHaveValue("");
++      await user.type(dialog.getByLabelText("E-mail"), "current@test.local");
++      await user.click(dialog.getByRole("button", { name: CREATE_LABEL }));
++      expect(await createdBody()).toEqual({
++        email: "current@test.local",
++        roles: sent.roles,
++        employeeId: next.id,
++      });
++    },
++  );
++});
++
++it("keeps a replacement account form open when the original POST and deferred close finish (AC-3, AC-5)", async () => {
++  serve();
++  const pending = deferred<Response>();
++  const { replacement, next } = ACCOUNT_ROWS[HEAD_ACCOUNT_ROW];
++  fakeApi.on(CREATE_ROUTE, () => pending.promise);
++  const user = renderPage();
++  await openAccountDialog(user, HEAD_ACCOUNT_ROW);
++  const original = within(await screen.findByRole("dialog"));
++  await user.type(original.getByLabelText("E-mail"), "original@test.local");
++  await user.click(original.getByRole("button", { name: CREATE_LABEL }));
++  expect(await createdBody()).toEqual({
++    email: "original@test.local",
++    roles: [],
++    employeeId: HEAD.id,
++  });
++  await user.click(original.getByRole("button", { name: "Закрыть" }));
++  expect(screen.getAllByRole("dialog")).toHaveLength(1);
++
++  await refreshSetup(() => Response.json(setupOf(replacement)));
++  expect(await screen.findByText(next.name)).toBeVisible();
++  await openAccountDialog(user, HEAD_ACCOUNT_ROW);
++  const current = within(await screen.findByRole("dialog"));
++  expect(current.getByText(new RegExp(next.name))).toBeInTheDocument();
++  await user.type(current.getByLabelText("E-mail"), "current@test.local");
++
++  const reads = fakeApi.calls(SETUP_ROUTE).length;
++  await act(async () => {
++    pending.resolve(Response.json({ id: "acc-original", mailSent: true }));
++  });
++  await waitFor(() =>
++    expect(fakeApi.calls(SETUP_ROUTE).length).toBeGreaterThan(reads),
++  );
++  await waitFor(() => expect(queryClient.isMutating()).toBe(0));
++  expect(current.getByLabelText("E-mail")).toHaveValue("current@test.local");
++  expect(screen.queryAllByText("Перейти без сохранения?")).toHaveLength(0);
++  expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(1);
+ });
+ 
+ const ONE_PRESENT = [
+diff --git a/web/src/features/desk/ConnectUnitPage.tsx b/web/src/features/desk/ConnectUnitPage.tsx
+index a1cbde94..b4711982 100644
+--- a/web/src/features/desk/ConnectUnitPage.tsx
++++ b/web/src/features/desk/ConnectUnitPage.tsx
+@@ -8,16 +8,18 @@ import {
+   Tag,
+   Typography,
+ } from "antd";
+-import { type ReactNode, useState } from "react";
++import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+ import { useNavigate, useParams } from "react-router";
+ import { ApiError } from "../../api/ApiError";
+ import { ErrorAlert } from "../../app/ErrorAlert";
++import { useLeaveGuard, useMailPreparation } from "../../app/leaveGuard";
+ import { OrgUnitSelect } from "../org-structure/OrgUnitSelect";
+ import { UnitHrModal } from "../org-structure/UnitHrModal";
+ import { UnitPositionsModal } from "../org-structure/UnitPositionsModal";
+ import { PreparedAccountMailModal } from "../users/PreparedAccountMailModal";
+ import { useBlockUser } from "../users/useBlockUser";
+-import { AccountModal } from "./AccountModal";
++import type { PreparedAccountMail } from "../users/usersApi";
++import { type AccountAddressee, AccountModal } from "./AccountModal";
+ import { AssignHeadModal } from "./AssignHeadModal";
+ import { type UnitSetup, unitSetupQuery } from "./deskApi";
+ import { deskPaths } from "./deskTexts";
+@@ -32,12 +34,12 @@ import {
+ type Row = UnitSetup["rows"][number];
+ type Account = NonNullable<UnitSetup["headAccount"]>;
+ type AccountRow = "HeadAccount" | "HrAccount";
+-type Dialog = "head" | "headAccount" | "hr" | "hrAccount" | "positions" | null;
++type Dialog = "head" | "hr" | "positions" | null;
+ 
+-const ACCOUNT_DIALOGS: Record<AccountRow, Dialog> = {
+-  HeadAccount: "headAccount",
+-  HrAccount: "hrAccount",
+-};
++interface AccountRecipient {
++  addressee: AccountAddressee;
++  employee: { id: string; fullName: string };
++}
+ 
+ interface RowContent {
+   value: ReactNode;
+@@ -142,7 +144,66 @@ function ConnectUnitView({
+   onRetry,
+ }: ConnectUnitViewProps) {
+   const navigate = useNavigate();
+-  const resend = useResendInvitation();
++  const { isPreparingMail } = useLeaveGuard();
++  const prepareMail = useMailPreparation();
++  const canIssueOnScreen = useRef(false);
++  const canIssueInvitation = () =>
++    canIssueOnScreen.current && !isPreparingMail();
++  const resend = useResendInvitation(canIssueInvitation);
++  const [creatingFor, setCreatingFor] = useState<AccountRecipient>();
++  const [accountDialog, setAccountDialog] = useState<{
++    recipient: AccountRecipient;
++    isPrepared: boolean;
++  }>();
++  const [recipientChanged, setRecipientChanged] = useState(false);
++  const [prepared, setPrepared] = useState<{
++    recipient: AccountRecipient;
++    mail: PreparedAccountMail;
++  }>();
++  const dialogRecipient = accountDialog?.recipient;
++  const activeRecipient = useRef<AccountRecipient>(undefined);
++  useLayoutEffect(() => {
++    activeRecipient.current = dialogRecipient;
++    return () => {
++      activeRecipient.current = undefined;
++    };
++  }, [dialogRecipient]);
++
++  const mail = prepared?.mail ?? resend.prepared;
++  const canIssue = !!data && !error && !mail;
++  useLayoutEffect(() => {
++    canIssueOnScreen.current = canIssue;
++    return () => {
++      canIssueOnScreen.current = false;
++    };
++  }, [canIssue]);
++  const invitationStatus = mail
++    ? "Чтобы выдать новое приглашение, закройте окно с предыдущим."
++    : creatingFor || resend.sendingAccountId !== null
++      ? "Дождитесь завершения выдачи предыдущего приглашения."
++      : undefined;
++  const recipient = accountDialog?.isPrepared ? undefined : dialogRecipient;
++  const currentEmployeeId =
++    recipient?.addressee === "head" ? data?.head?.id : data?.hr?.employeeId;
++  if (
++    recipient &&
++    !error &&
++    data &&
++    recipient.employee.id !== currentEmployeeId
++  ) {
++    setAccountDialog(undefined);
++    setRecipientChanged(true);
++  }
++
++  function closeAccount(target: AccountRecipient) {
++    setAccountDialog((current) =>
++      current?.recipient === target ? undefined : current,
++    );
++    setPrepared((current) =>
++      current?.recipient === target ? undefined : current,
++    );
++  }
++
+   return (
+     <ScenarioPage title="Подключить подразделение">
+       <ContextLine>
+@@ -170,6 +231,11 @@ function ConnectUnitView({
+             : "Пока идёт отправка письма, выбор подразделения и повторная отправка в других строках недоступны."}
+         </Typography.Text>
+       )}
++      {invitationStatus && resend.sendingAccountId === null && (
++        <Typography.Text type="secondary" role="status">
++          {invitationStatus}
++        </Typography.Text>
++      )}
+       {!unitId && (
+         <Typography.Text type="secondary">
+           Выберите подразделение, чтобы увидеть, чего ему не хватает.
+@@ -195,19 +261,68 @@ function ConnectUnitView({
+               onRetry={onRetry}
+             />
+           )}
++          {recipientChanged && (
++            <CompactAlert
++              type="warning"
++              lead="Получатель приглашения изменился."
++              text="Чтобы создать учётную запись, откройте форму заново из нужной строки."
++            />
++          )}
+           <SetupRows
+             unitId={unitId}
+             data={data}
+             resend={resend}
+             isCurrent={!error}
++            isInvitationBlocked={invitationStatus !== undefined}
++            onOpenAccount={(next) => {
++              setRecipientChanged(false);
++              setAccountDialog({ recipient: next, isPrepared: false });
++            }}
+           />
+         </>
+       )}
+-      {resend.prepared && (
++      {recipient && (
++        <AccountModal
++          key={recipient.employee.id}
++          {...recipient}
++          submitAvailability={{
++            disabledReason: error
++              ? "Обновите данные подразделения, чтобы выдать приглашение."
++              : creatingFor !== recipient
++                ? invitationStatus
++                : undefined,
++            canSubmit: () =>
++              activeRecipient.current === recipient && canIssueInvitation(),
++          }}
++          prepareMail={async (issue) => {
++            setCreatingFor(recipient);
++            try {
++              await prepareMail(issue);
++            } finally {
++              setCreatingFor(undefined);
++            }
++          }}
++          isCloseCurrent={() => activeRecipient.current === recipient}
++          onPrepared={(issued) => {
++            setAccountDialog((current) =>
++              current?.recipient === recipient
++                ? { recipient, isPrepared: true }
++                : current,
++            );
++            setPrepared({ recipient, mail: issued });
++          }}
++          onClose={() => closeAccount(recipient)}
++        />
++      )}
++      {mail && (
+         <PreparedAccountMailModal
+-          mail={resend.prepared}
++          mail={mail}
+           kind="invitation"
+-          onClose={resend.closePrepared}
++          onClose={
++            prepared
++              ? () => closeAccount(prepared.recipient)
++              : resend.closePrepared
++          }
+         />
+       )}
+     </ScenarioPage>
+@@ -219,9 +334,18 @@ interface SetupRowsProps {
+   data: UnitSetup;
+   resend: InvitationResend;
+   isCurrent: boolean;
++  isInvitationBlocked: boolean;
++  onOpenAccount: (recipient: AccountRecipient) => void;
+ }
+ 
+-function SetupRows({ unitId, data, resend, isCurrent }: SetupRowsProps) {
++function SetupRows({
++  unitId,
++  data,
++  resend,
++  isCurrent,
++  isInvitationBlocked,
++  onOpenAccount,
++}: SetupRowsProps) {
+   const { token } = antdTheme.useToken();
+   const [dialog, setDialog] = useState<Dialog>(null);
+   const confirmBlock = useBlockUser();
+@@ -238,14 +362,18 @@ function SetupRows({ unitId, data, resend, isCurrent }: SetupRowsProps) {
+   function accountAction(row: AccountRow, account: Account | null): ReactNode {
+     if (!account) return null;
+     if (account.state === "None") {
+-      const owner = row === "HeadAccount" ? data.head : data.hr;
++      const addressee = row === "HeadAccount" ? "head" : "hr";
++      const employee =
++        addressee === "head"
++          ? data.head
++          : data.hr && { id: data.hr.employeeId, fullName: data.hr.name };
+       return (
+-        owner &&
+-        open(
+-          ACCOUNT_DIALOGS[row],
+-          resend.isManual
+-            ? "Создать и подготовить приглашение"
+-            : "Создать и отправить приглашение",
++        employee && (
++          <Button onClick={() => onOpenAccount({ addressee, employee })}>
++            {resend.isManual
++              ? "Создать и подготовить приглашение"
++              : "Создать и отправить приглашение"}
++          </Button>
+         )
+       );
+     }
+@@ -254,7 +382,7 @@ function SetupRows({ unitId, data, resend, isCurrent }: SetupRowsProps) {
+     if (account.state === "Invited") {
+       return (
+         <Button
+-          disabled={!resend.canSend || resend.sendingAccountId !== null}
++          disabled={!resend.canSend || isInvitationBlocked}
+           loading={resend.sendingAccountId === id}
+           onClick={() => resend.send({ accountId: id, version })}
+         >
+@@ -428,16 +556,6 @@ function SetupRows({ unitId, data, resend, isCurrent }: SetupRowsProps) {
+       {dialog === "positions" && (
+         <UnitPositionsModal unit={unit} onClose={close} />
+       )}
+-      {dialog === "headAccount" && data.head && (
+-        <AccountModal employee={data.head} addressee="head" onClose={close} />
+-      )}
+-      {dialog === "hrAccount" && data.hr && (
+-        <AccountModal
+-          employee={{ id: data.hr.employeeId, fullName: data.hr.name }}
+-          addressee="hr"
+-          onClose={close}
+-        />
+-      )}
+     </Flex>
+   );
+ }
+diff --git a/web/src/features/desk/CreateAccountForm.tsx b/web/src/features/desk/CreateAccountForm.tsx
+index 37f5bfcb..208c9ade 100644
+--- a/web/src/features/desk/CreateAccountForm.tsx
++++ b/web/src/features/desk/CreateAccountForm.tsx
+@@ -5,7 +5,7 @@ import { api } from "../../api/client";
+ import { unwrap } from "../../api/unwrap";
+ import { ErrorAlert } from "../../app/ErrorAlert";
+ import type { UserRole } from "../../app/featureContract";
+-import { type LeaveEdits, useMailPreparation } from "../../app/leaveGuard";
++import type { LeaveEdits, useMailPreparation } from "../../app/leaveGuard";
+ import { invalidateOrgStructure } from "../org-structure/orgStructureApi";
+ import { UserForm, type UserInput } from "../users/UserForm";
+ import { type UserResponse, usersQueryKey } from "../users/usersApi";
+@@ -15,7 +15,9 @@ interface CreateAccountFormProps {
+   employeeId: string;
+   /** The roles the account gets; none, the role «Пользователь», when omitted. */
+   roles?: UserRole[];
++  prepareMail: ReturnType<typeof useMailPreparation>;
+   submitLabel: string;
++  submitAvailability?: ComponentProps<typeof UserForm>["submitAvailability"];
+   /** Receives the created account and the outcome of issuing its invitation. */
+   onCreated: (account: UserResponse) => void;
+   onCancel?: () => void;
+@@ -30,14 +32,15 @@ interface CreateAccountFormProps {
+ export function CreateAccountForm({
+   employeeId,
+   roles,
++  prepareMail,
+   submitLabel,
++  submitAvailability,
+   onCreated,
+   onCancel,
+   onEditsChange,
+   scenarioActions,
+ }: CreateAccountFormProps) {
+   const queryClient = useQueryClient();
+-  const prepareMail = useMailPreparation();
+   const [isDirty, setIsDirty] = useState(false);
+   const create = useMutation({
+     mutationFn: async (input: UserInput) => {
+@@ -65,6 +68,7 @@ export function CreateAccountForm({
+         isNew
+         lockedTo={{ employeeId, roles }}
+         submitLabel={submitLabel}
++        submitAvailability={submitAvailability}
+         onSubmit={(input) => prepareMail(() => create.mutateAsync(input))}
+         onCancel={onCancel}
+         onDirtyChange={setIsDirty}
+diff --git a/web/src/features/desk/OnboardEmployeePage.test.tsx b/web/src/features/desk/OnboardEmployeePage.test.tsx
+index 9fa6d7bd..93bc34fe 100644
+--- a/web/src/features/desk/OnboardEmployeePage.test.tsx
++++ b/web/src/features/desk/OnboardEmployeePage.test.tsx
+@@ -280,7 +280,7 @@ describe("the scenario that takes an employee on", {
+     expect(surname()).toHaveValue("Ивановова");
+   });
+ 
+-  it("holds the steps, «Назад», «Пропустить» and the e-mail while the account is being created (AC-187)", async () => {
++  it("binds the account to the newly created employee and holds the steps and email during issuance (AC-187, AC-3, AC-5)", async () => {
+     serve();
+     const created = deferred<Response>();
+     fakeApi.on(CREATE_ACCOUNT_ROUTE, () => created.promise);
+@@ -293,6 +293,11 @@ describe("the scenario that takes an employee on", {
+     await waitFor(() =>
+       expect(fakeApi.calls(CREATE_ACCOUNT_ROUTE)).toHaveLength(1),
+     );
++    expect(await fakeApi.calls(CREATE_ACCOUNT_ROUTE)[0]?.json()).toEqual({
++      employeeId: "e1",
++      email: "new@test.local",
++      roles: [],
++    });
+     expect(screen.getByRole("button", { name: "Назад" })).toBeDisabled();
+     expect(screen.getByRole("button", { name: "Пропустить" })).toBeDisabled();
+     expect(screen.getByLabelText("E-mail")).toBeDisabled();
+diff --git a/web/src/features/desk/OnboardEmployeePage.tsx b/web/src/features/desk/OnboardEmployeePage.tsx
+index 7179c93c..56747ab0 100644
+--- a/web/src/features/desk/OnboardEmployeePage.tsx
++++ b/web/src/features/desk/OnboardEmployeePage.tsx
+@@ -10,6 +10,7 @@ import {
+   type LeaveEdits,
+   NO_LEAVE_EDITS,
+   useLeaveGuard,
++  useMailPreparation,
+ } from "../../app/leaveGuard";
+ import { PreparedMail, usePreparedMailGuard } from "../../app/PreparedMail";
+ import { isStaleVersion } from "../../app/useEditBase";
+@@ -389,6 +390,7 @@ function AccountStep({
+   const { data: settings } = useMailSettings(isAdmin && !account);
+   const [edits, setEdits] = useState(NO_LEAVE_EDITS);
+   const { confirmLeave } = useLeaveGuard();
++  const prepareMail = useMailPreparation();
+   useEffect(() => onEditsChange(edits), [edits, onEditsChange]);
+ 
+   return (
+@@ -431,7 +433,9 @@ function AccountStep({
+         </>
+       ) : (
+         <CreateAccountForm
++          key={employee.id}
+           employeeId={employee.id}
++          prepareMail={prepareMail}
+           submitLabel={
+             settings?.smtpEnabled === false
+               ? "Создать учётную запись и подготовить приглашение"
+diff --git a/web/src/features/desk/useResendInvitation.ts b/web/src/features/desk/useResendInvitation.ts
+index 5a6666e1..47b11bfc 100644
+--- a/web/src/features/desk/useResendInvitation.ts
++++ b/web/src/features/desk/useResendInvitation.ts
+@@ -35,7 +35,9 @@ export interface InvitationResend {
+  * until closed because a passing toast is easy to miss. A refusal (stale version, blocked account) is reported and the
+  * desk reread; nothing is retried by itself. One send at a time: the server answers only after the mail server does.
+  */
+-export function useResendInvitation(): InvitationResend {
++export function useResendInvitation(
++  canIssue?: () => boolean,
++): InvitationResend {
+   const { message, modal } = App.useApp();
+   const prepareMail = useMailPreparation();
+   const mailSettings = useMailSettings();
+@@ -95,7 +97,13 @@ export function useResendInvitation(): InvitationResend {
+ 
+   return {
+     send: (invitation) => {
+-      if (!canSend || resend.isPending || prepared || confirmation.current)
++      if (
++        !canSend ||
++        resend.isPending ||
++        prepared ||
++        confirmation.current ||
++        canIssue?.() === false
++      )
+         return;
+       const dialog = modal.confirm({
+         title: isManual
+@@ -106,7 +114,7 @@ export function useResendInvitation(): InvitationResend {
+         cancelText: "Отмена",
+         ...destructiveConfirm(false, {}, true),
+         onOk: () => {
+-          if (confirmation.current !== dialog) return;
++          if (confirmation.current !== dialog || canIssue?.() === false) return;
+           return prepareMail(() => resend.mutateAsync(invitation)).catch(
+             () => undefined,
+           );
+diff --git a/web/src/features/users/UserForm.tsx b/web/src/features/users/UserForm.tsx
+index e3ba82fd..b4829448 100644
+--- a/web/src/features/users/UserForm.tsx
++++ b/web/src/features/users/UserForm.tsx
+@@ -1,4 +1,4 @@
+-import { Button, Flex, Form, Input, Select, Space } from "antd";
++import { Button, Flex, Form, Input, Select, Space, Typography } from "antd";
+ import type { ReactNode } from "react";
+ import type { UserRole } from "../../app/featureContract";
+ import { useFormSubmit } from "../../app/useFormSubmit";
+@@ -31,6 +31,8 @@ interface UserFormProps {
+   /** The server refusal to show under the roles, which keeps the selected roles as the administrator left them. */
+   rolesError?: string;
+   submitLabel: string;
++  /** Explains a blocked submission while keeping the fields editable. */
++  submitAvailability?: { disabledReason?: string; canSubmit: () => boolean };
+   /** Saves the input; a rejection is shown on the fields it names and by the caller. */
+   onSubmit: (input: UserInput) => Promise<unknown>;
+   /** Leaves the form; omitted when `scenarioActions` carries the buttons. */
+@@ -53,6 +55,7 @@ export function UserForm({
+   lockedTo,
+   rolesError,
+   submitLabel,
++  submitAvailability,
+   onSubmit,
+   onCancel,
+   onDirtyChange,
+@@ -87,6 +90,17 @@ export function UserForm({
+       <Input type="email" autoComplete="off" placeholder="name@example.com" />
+     </Form.Item>
+   );
++  const disabledReason = submitAvailability?.disabledReason;
++  const submitButton = (
++    <Button
++      type="primary"
++      htmlType="submit"
++      loading={isSubmitting}
++      disabled={disabledReason ? true : undefined}
++    >
++      {submitLabel}
++    </Button>
++  );
+ 
+   return (
+     <Form
+@@ -96,7 +110,10 @@ export function UserForm({
+       noValidate
+       disabled={isSubmitting}
+       initialValues={initialValues}
+-      onFinish={submit}
++      onFinish={(values) => {
++        if (!disabledReason && submitAvailability?.canSubmit() !== false)
++          void submit(values);
++      }}
+       onValuesChange={() => onDirtyChange?.(form.isFieldsTouched())}
+     >
+       {emailField}
+@@ -119,6 +136,11 @@ export function UserForm({
+           </Form.Item>
+         </>
+       )}
++      {disabledReason && (
++        <Typography.Paragraph type="secondary" role="status">
++          {disabledReason}
++        </Typography.Paragraph>
++      )}
+       {scenarioActions ? (
+         <Flex justify="space-between" align="center" gap="small" wrap>
+           <Flex align="center" gap="small" wrap>
+@@ -131,16 +153,12 @@ export function UserForm({
+             style={{ marginInlineStart: "auto" }}
+           >
+             {scenarioActions.end}
+-            <Button type="primary" htmlType="submit" loading={isSubmitting}>
+-              {submitLabel}
+-            </Button>
++            {submitButton}
+           </Flex>
+         </Flex>
+       ) : (
+         <Space>
+-          <Button type="primary" htmlType="submit" loading={isSubmitting}>
+-            {submitLabel}
+-          </Button>
++          {submitButton}
+           <Button onClick={() => onCancel?.()}>Отмена</Button>
+         </Space>
+       )}

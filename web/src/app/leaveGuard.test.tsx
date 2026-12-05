@@ -4,6 +4,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
@@ -15,6 +16,11 @@ import {
   useNavigate,
 } from "react-router";
 import { describe, expect, it } from "vitest";
+import {
+  findConfirmation,
+  finishClosing,
+  MAIL_LOSS,
+} from "../test/guardedRoutes";
 import { LOGIN_PATH } from "./featureContract";
 import {
   type LeaveEdits,
@@ -43,13 +49,26 @@ async function dialogGone() {
 
 function Screen() {
   const [edits, setEdits] = useState<LeaveEdits>({ isUnsaved: false });
+  const [secondFormChanged, setSecondFormChanged] = useState(false);
   const { confirmLeave, leaveAfterSave } = useLeaveGuard(edits);
+  useLeaveGuard({ isUnsaved: secondFormChanged });
   const navigate = useNavigate();
   return (
     <div>
       <p>Экран с правками</p>
       <button type="button" onClick={() => setEdits({ isUnsaved: true })}>
         править
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          setEdits({ isUnsaved: false, mailExpiresAt: Date.now() + 60_000 })
+        }
+      >
+        подготовить текст
+      </button>
+      <button type="button" onClick={() => setSecondFormChanged(true)}>
+        править вторую форму
       </button>
       <button
         type="button"
@@ -85,7 +104,7 @@ function Screen() {
   );
 }
 
-function renderGuarded() {
+function renderGuarded(withHistory = false) {
   leftThroughAction = 0;
   const router = createMemoryRouter(
     [
@@ -97,17 +116,21 @@ function renderGuarded() {
         ),
         children: [
           { path: "/", element: <Screen /> },
+          { path: "/older", element: <p>Предыдущая страница</p> },
           { path: "/other", element: <p>Другая страница</p> },
           { path: LOGIN_PATH, element: <p>Вход</p> },
         ],
       },
     ],
-    { initialEntries: ["/"] },
+    withHistory
+      ? { initialEntries: ["/older", "/", "/other"], initialIndex: 1 }
+      : { initialEntries: ["/"] },
   );
   render(
     <Providers>
       <RouterProvider router={router} />
     </Providers>,
+    { reactStrictMode: withHistory },
   );
   return { router, user: userEvent.setup() };
 }
@@ -170,6 +193,66 @@ describe("the guard against losing edits (AC-61)", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/other"));
   });
 
+  it("uses the last history target when deciding whether to lose prepared text (AC-3, AC-5, AC-10)", async () => {
+    const { router, user } = renderGuarded(true);
+    await user.click(screen.getByRole("button", { name: "подготовить текст" }));
+
+    async function changeBlockedTarget() {
+      await act(() => router.navigate(-1));
+      const warning = await findConfirmation(MAIL_LOSS);
+      await act(() => router.navigate(1));
+      expect(screen.getAllByRole("dialog")).toEqual([warning]);
+      expect(screen.getByText("Экран с правками")).toBeVisible();
+      return warning;
+    }
+
+    const warning = await changeBlockedTarget();
+    await user.click(screen.getByRole("button", { name: STAY }));
+    await finishClosing(warning);
+    expect(screen.getByText("Экран с правками")).toBeVisible();
+
+    await changeBlockedTarget();
+    await user.click(screen.getByRole("button", { name: "Уйти" }));
+    expect(await screen.findByText("Другая страница")).toBeVisible();
+  });
+
+  it("asks about a new history move while the canceled warning is closing (AC-3, AC-5, AC-10)", async () => {
+    const { router, user } = renderGuarded(true);
+    await user.click(screen.getByRole("button", { name: "подготовить текст" }));
+    await act(() => router.navigate(-1));
+    const first = await findConfirmation(MAIL_LOSS);
+    await user.click(within(first).getByRole("button", { name: STAY }));
+    expect(router.state.location.pathname).toBe("/");
+
+    await act(() => router.navigate(1));
+    const current = await waitFor(() => {
+      const dialogs = screen
+        .getAllByRole("dialog")
+        .filter((dialog) => dialog !== first);
+      expect(dialogs).toHaveLength(1);
+      return dialogs[0] as HTMLElement;
+    });
+    await finishClosing(first);
+    await user.click(within(current).getByRole("button", { name: "Уйти" }));
+    expect(await screen.findByText("Другая страница")).toBeVisible();
+  });
+
+  it("confirms the newest blocked history location even before React renders it (AC-3, AC-5, AC-10)", async () => {
+    const { router, user } = renderGuarded(true);
+    await user.click(screen.getByRole("button", { name: "подготовить текст" }));
+    await act(() => router.navigate(-1));
+    const warning = await findConfirmation(MAIL_LOSS);
+    const leave = within(warning).getByRole("button", { name: "Уйти" });
+
+    await act(() => {
+      void router.navigate(1);
+      fireEvent.click(leave);
+    });
+
+    expect(router.state.location.pathname).toBe("/other");
+    expect(await screen.findByText("Другая страница")).toBeVisible();
+  });
+
   it("never holds back the sign-in screen, and does not ask for a move that changes nothing", async () => {
     const { router, user } = renderGuarded();
     await user.click(screen.getByRole("button", { name: "править" }));
@@ -206,6 +289,22 @@ describe("the guard against losing edits (AC-61)", () => {
     expect(router.state.location.pathname).toBe("/");
     await user.click(screen.getByRole("button", { name: "сохранено" }));
     expect(await screen.findByText("Другая страница")).toBeInTheDocument();
+  });
+
+  it("uses one warning for a second unsaved form after the first form saves (AC-61)", async () => {
+    const { user } = renderGuarded();
+    await user.click(
+      screen.getByRole("button", { name: "править вторую форму" }),
+    );
+    await user.click(screen.getByRole("button", { name: "сохранять" }));
+    await user.click(screen.getByRole("link", { name: "ссылка" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "сохранено" }));
+    await screen.findByRole("dialog", { name: DIALOG_TITLE });
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: LEAVE }));
+    expect(await screen.findByText("Другая страница")).toBeVisible();
   });
 
   it("lets a move that follows the caller's own save go without asking", async () => {

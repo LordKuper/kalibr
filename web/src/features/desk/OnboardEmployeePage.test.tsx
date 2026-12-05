@@ -1,11 +1,16 @@
 import { focusManager, onlineManager } from "@tanstack/react-query";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createMemoryRouter, RouterProvider } from "react-router";
 import { beforeEach, describe, expect, it } from "vitest";
 import { queryClient } from "../../api/queryClient";
-import { Providers } from "../../app/Providers";
 import { deferred, fakeApi, problem } from "../../test/fakeApi";
+import {
+  browserWouldWarn,
+  findConfirmation,
+  finishClosing,
+  MAIL_LOSS,
+  renderGuardedRoutes,
+} from "../../test/guardedRoutes";
 import { LONG_FLOW_TIMEOUT } from "../../test/timeouts";
 import { OnboardEmployeePage } from "./OnboardEmployeePage";
 
@@ -88,24 +93,9 @@ function serve() {
 }
 
 function renderPage() {
-  render(
-    <Providers>
-      <RouterProvider
-        router={createMemoryRouter(
-          [
-            {
-              path: "/desk/onboard-employee",
-              element: <OnboardEmployeePage />,
-            },
-          ],
-          {
-            initialEntries: [
-              `/desk/onboard-employee?unitId=${UNIT.id}&positionId=${POSITION.id}`,
-            ],
-          },
-        )}
-      />
-    </Providers>,
+  renderGuardedRoutes(
+    [{ path: "/desk/onboard-employee", element: <OnboardEmployeePage /> }],
+    [`/desk/onboard-employee?unitId=${UNIT.id}&positionId=${POSITION.id}`],
   );
   return userEvent.setup();
 }
@@ -290,7 +280,7 @@ describe("the scenario that takes an employee on", {
     expect(surname()).toHaveValue("Ивановова");
   });
 
-  it("holds the steps, «Назад», «Пропустить» and the e-mail while the account is being created (AC-187)", async () => {
+  it("binds the account to the newly created employee and holds the steps and email during issuance (AC-187, AC-3, AC-5)", async () => {
     serve();
     const created = deferred<Response>();
     fakeApi.on(CREATE_ACCOUNT_ROUTE, () => created.promise);
@@ -303,6 +293,11 @@ describe("the scenario that takes an employee on", {
     await waitFor(() =>
       expect(fakeApi.calls(CREATE_ACCOUNT_ROUTE)).toHaveLength(1),
     );
+    expect(await fakeApi.calls(CREATE_ACCOUNT_ROUTE)[0]?.json()).toEqual({
+      employeeId: "e1",
+      email: "new@test.local",
+      roles: [],
+    });
     expect(screen.getByRole("button", { name: "Назад" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Пропустить" })).toBeDisabled();
     expect(screen.getByLabelText("E-mail")).toBeDisabled();
@@ -317,5 +312,52 @@ describe("the scenario that takes an employee on", {
         screen.queryByRole("button", { name: ACCOUNT_LABEL }),
       ).not.toBeInTheDocument(),
     );
+  });
+
+  it("keeps the invitation between wizard steps and asks before starting another employee (AC-3, AC-5)", async () => {
+    serve();
+    const body =
+      "Передайте https://kalibr.test/accept-invitation#token=test-only";
+    fakeApi.on(CREATE_ACCOUNT_ROUTE, () =>
+      Response.json({
+        id: "acc",
+        email: "new@test.local",
+        preparedMail: {
+          recipient: "new@test.local",
+          subject: "Приглашение",
+          body,
+          expiresAt: "2099-12-01T10:00:00Z",
+        },
+      }),
+    );
+    const user = renderPage();
+    await createEmployee(user);
+    await user.type(await screen.findByLabelText("E-mail"), "new@test.local");
+    await user.click(screen.getByRole("button", { name: ACCOUNT_LABEL }));
+    await screen.findByRole("button", {
+      name: "Принять ещё одного сотрудника",
+    });
+    const field = () => screen.getByLabelText("Текст сообщения");
+    expect(field()).toHaveValue(body);
+    await user.click(screen.getByRole("button", { name: "Назад" }));
+    expect(field()).toHaveValue(body);
+    expect(screen.queryByRole("dialog", { name: MAIL_LOSS })).toBeNull();
+    expect(browserWouldWarn()).toBe(true);
+
+    await user.click(screen.getByRole("button", { name: "Далее" }));
+    await user.click(
+      screen.getByRole("button", { name: "Принять ещё одного сотрудника" }),
+    );
+    const warning = await findConfirmation(MAIL_LOSS);
+    await user.click(within(warning).getByRole("button", { name: "Остаться" }));
+    await finishClosing(warning);
+    expect(field()).toHaveValue(body);
+    await user.click(screen.getByRole("button", { name: "Копировать текст" }));
+    await user.click(
+      screen.getByRole("button", { name: "Принять ещё одного сотрудника" }),
+    );
+    expect(await screen.findByLabelText("Фамилия")).toHaveValue("");
+    expect(screen.queryByRole("dialog", { name: MAIL_LOSS })).toBeNull();
+    expect(browserWouldWarn()).toBe(false);
   });
 });

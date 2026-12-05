@@ -1,7 +1,8 @@
-import { Button, Flex, Form, Input, Select, Space } from "antd";
+import { Button, Flex, Form, Input, Select, Space, Typography } from "antd";
 import type { ReactNode } from "react";
 import type { UserRole } from "../../app/featureContract";
 import { useFormSubmit } from "../../app/useFormSubmit";
+import { useMailSettings } from "../../app/useMailSettings";
 import { EmployeePicker } from "./EmployeePicker";
 import { ROLE_OPTIONS } from "./roles";
 
@@ -23,13 +24,15 @@ interface UserFormProps {
   initialValues?: UserFormValues;
   /** The employee already bound, listed by name even when the search does not return them. */
   employee?: { id: string; name: string };
-  /** Whether the form creates an account, which is then invited by e-mail to set its own password. */
+  /** Whether the form creates an account, which is invited to set its own password. */
   isNew?: boolean;
   /** Fixes the employee and the roles, none unless given, as when an account is created for a given employee: their fields are not shown. */
   lockedTo?: { employeeId: string; roles?: UserRole[] };
   /** The server refusal to show under the roles, which keeps the selected roles as the administrator left them. */
   rolesError?: string;
   submitLabel: string;
+  /** Explains a blocked submission while keeping the fields editable. */
+  submitAvailability?: { disabledReason?: string; canSubmit: () => boolean };
   /** Saves the input; a rejection is shown on the fields it names and by the caller. */
   onSubmit: (input: UserInput) => Promise<unknown>;
   /** Leaves the form; omitted when `scenarioActions` carries the buttons. */
@@ -52,12 +55,14 @@ export function UserForm({
   lockedTo,
   rolesError,
   submitLabel,
+  submitAvailability,
   onSubmit,
   onCancel,
   onDirtyChange,
   scenarioActions,
 }: UserFormProps) {
   const [form] = Form.useForm<UserFormValues>();
+  const { data: settings } = useMailSettings(isNew);
   const { isSubmitting, submit } = useFormSubmit(form, (values) =>
     onSubmit(
       lockedTo
@@ -75,14 +80,26 @@ export function UserForm({
       name="email"
       label="E-mail"
       extra={
-        isNew
-          ? "На этот адрес придёт приглашение со ссылкой, по которой пользователь сам задаст пароль."
-          : undefined
+        isNew &&
+        (settings?.smtpEnabled === true
+          ? "На этот адрес придёт приглашение со ссылкой для задания пароля."
+          : "Этот адрес используется для входа. Пользователь сам задаст пароль по ссылке из приглашения.")
       }
       rules={[{ required: true, whitespace: true, message: "Введите e-mail" }]}
     >
       <Input type="email" autoComplete="off" placeholder="name@example.com" />
     </Form.Item>
+  );
+  const disabledReason = submitAvailability?.disabledReason;
+  const submitButton = (
+    <Button
+      type="primary"
+      htmlType="submit"
+      loading={isSubmitting}
+      disabled={disabledReason ? true : undefined}
+    >
+      {submitLabel}
+    </Button>
   );
 
   return (
@@ -93,7 +110,10 @@ export function UserForm({
       noValidate
       disabled={isSubmitting}
       initialValues={initialValues}
-      onFinish={submit}
+      onFinish={(values) => {
+        if (!disabledReason && submitAvailability?.canSubmit() !== false)
+          void submit(values);
+      }}
       onValuesChange={() => onDirtyChange?.(form.isFieldsTouched())}
     >
       {emailField}
@@ -116,6 +136,11 @@ export function UserForm({
           </Form.Item>
         </>
       )}
+      {disabledReason && (
+        <Typography.Paragraph type="secondary" role="status">
+          {disabledReason}
+        </Typography.Paragraph>
+      )}
       {scenarioActions ? (
         <Flex justify="space-between" align="center" gap="small" wrap>
           <Flex align="center" gap="small" wrap>
@@ -128,16 +153,12 @@ export function UserForm({
             style={{ marginInlineStart: "auto" }}
           >
             {scenarioActions.end}
-            <Button type="primary" htmlType="submit" loading={isSubmitting}>
-              {submitLabel}
-            </Button>
+            {submitButton}
           </Flex>
         </Flex>
       ) : (
         <Space>
-          <Button type="primary" htmlType="submit" loading={isSubmitting}>
-            {submitLabel}
-          </Button>
+          {submitButton}
           <Button onClick={() => onCancel?.()}>Отмена</Button>
         </Space>
       )}

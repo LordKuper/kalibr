@@ -5,6 +5,26 @@
     "version": "1.0.0"
   },
   "paths": {
+    "/api/v1/mail-settings": {
+      "get": {
+        "tags": [
+          "Platform"
+        ],
+        "operationId": "GetMailSettings",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailSettingsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/password-policy": {
       "get": {
         "tags": [
@@ -178,6 +198,66 @@
           },
           "403": {
             "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/promotion/commission-sessions/mine": {
+      "get": {
+        "tags": [
+          "Promotion"
+        ],
+        "operationId": "ListMyPromotionCommissionSessions",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResponseOfCommissionSessionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3768,6 +3848,31 @@
           "Users"
         ],
         "operationId": "CreateUser",
+        "parameters": [
+          {
+            "name": "unitId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "row",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/InvitationAssignmentRow"
+            }
+          },
+          {
+            "name": "sourceUnitId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -3829,6 +3934,16 @@
           },
           "409": {
             "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4282,6 +4397,29 @@
             "name": "id",
             "in": "path",
             "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "unitId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "row",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/InvitationAssignmentRow"
+            }
+          },
+          {
+            "name": "sourceUnitId",
+            "in": "query",
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -15860,6 +15998,220 @@
         }
       }
     },
+    "/api/v1/promotion/waves/{waveId}/head/rater-messages": {
+      "get": {
+        "tags": [
+          "Promotion"
+        ],
+        "operationId": "GetPromotionRaterMessages",
+        "parameters": [
+          {
+            "name": "waveId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RatingMessageResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Promotion"
+        ],
+        "operationId": "PreparePromotionRaterMessages",
+        "parameters": [
+          {
+            "name": "waveId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RatingMessageResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/promotion/waves/{waveId}/head/rater-messages/{employeeId}": {
+      "post": {
+        "tags": [
+          "Promotion"
+        ],
+        "operationId": "ReplacePromotionRaterMessage",
+        "parameters": [
+          {
+            "name": "waveId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The strong entity tag of the version being modified, as returned in the ETag header of the resource.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RatingMessageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/promotion/applications/{id}/review": {
       "get": {
         "tags": [
@@ -17531,6 +17883,45 @@
           }
         }
       },
+      "CommissionSessionResponse": {
+        "required": [
+          "waveId",
+          "unitId",
+          "unitName",
+          "session",
+          "canPrepareRaterMessages",
+          "applicationsForReview",
+          "feedbackMissing"
+        ],
+        "type": "object",
+        "properties": {
+          "waveId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "unitId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "unitName": {
+            "type": "string"
+          },
+          "session": {
+            "$ref": "#/components/schemas/SessionDatesResponse"
+          },
+          "canPrepareRaterMessages": {
+            "type": "boolean"
+          },
+          "applicationsForReview": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "feedbackMissing": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "CommissionSummaryResponse": {
         "required": [
           "unitId",
@@ -19195,6 +19586,13 @@
           }
         }
       },
+      "InvitationAssignmentRow": {
+        "enum": [
+          "Head",
+          "Hr",
+          null
+        ]
+      },
       "JsonElement": { },
       "LegalEntityRequest": {
         "required": [
@@ -19323,6 +19721,17 @@
           },
           "password": {
             "type": "string"
+          }
+        }
+      },
+      "MailSettingsResponse": {
+        "required": [
+          "smtpEnabled"
+        ],
+        "type": "object",
+        "properties": {
+          "smtpEnabled": {
+            "type": "boolean"
           }
         }
       },
@@ -21600,6 +22009,35 @@
           }
         }
       },
+      "PageResponseOfCommissionSessionResponse": {
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommissionSessionResponse"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "PageResponseOfCompetencyBlockResponse": {
         "required": [
           "items",
@@ -22041,6 +22479,40 @@
           }
         }
       },
+      "PreparedAccountMail": {
+        "required": [
+          "recipient",
+          "subject",
+          "body",
+          "link",
+          "expiresAt"
+        ],
+        "type": "object",
+        "properties": {
+          "recipient": {
+            "type": "string",
+            "description": "The address of the intended recipient."
+          },
+          "subject": {
+            "type": "string",
+            "description": "The message subject."
+          },
+          "body": {
+            "type": "string",
+            "description": "The plain-text message, including the link."
+          },
+          "link": {
+            "type": "string",
+            "description": "The password setup or reset link."
+          },
+          "expiresAt": {
+            "type": "string",
+            "description": "When the link stops working.",
+            "format": "date-time"
+          }
+        },
+        "description": "A message containing an account link for an authorized person to deliver manually."
+      },
       "ProblemDetails": {
         "type": "object",
         "properties": {
@@ -22379,6 +22851,12 @@
                 "$ref": "#/components/schemas/PromotionDecision"
               }
             ]
+          },
+          "feedbackReceived": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
@@ -22568,6 +23046,76 @@
             "format": "int32"
           }
         }
+      },
+      "RatingMessageResponse": {
+        "required": [
+          "employeeId",
+          "employeeName",
+          "candidates",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "employeeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "employeeName": {
+            "type": "string"
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "$ref": "#/components/schemas/RatingMessageStatus"
+          },
+          "recipient": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "subject": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "body": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "expiresAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "version": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "RatingMessageStatus": {
+        "enum": [
+          "Ready",
+          "PendingPreparation",
+          "PreviouslyIssued",
+          "MissingConfirmedAddress",
+          "MissingAccount",
+          "Excluded",
+          "Unavailable"
+        ]
       },
       "RatingRequest": {
         "required": [
@@ -23995,6 +24543,16 @@
               "null",
               "boolean"
             ]
+          },
+          "preparedMail": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PreparedAccountMail"
+              }
+            ]
           }
         }
       },
@@ -24158,6 +24716,9 @@
     }
   },
   "tags": [
+    {
+      "name": "Platform"
+    },
     {
       "name": "Auth"
     },

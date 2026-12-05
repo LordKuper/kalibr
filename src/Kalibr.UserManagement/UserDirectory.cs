@@ -33,7 +33,11 @@ internal sealed class UserDirectory(
         user.PasswordHash != null,
         user.UserRoles.Any(role => role.RoleId == HrRoleId),
         user.UserRoles.Any(role => role.RoleId == GlobalAdminRoleId),
-        user.Version);
+        user.Version)
+    {
+        InvitationExpiresAt = user.PasswordHash == null && user.LinkTokenHash != null && user.LinkSecurityStamp == user.SecurityStamp
+            ? user.LinkExpiresAt : null,
+    };
 
     public Task<UserStatus?> FindAsync(Guid userId, CancellationToken cancellationToken = default) => context
         .Set<AppUser>()
@@ -90,20 +94,94 @@ internal sealed class UserDirectory(
         return await context.Set<AppUser>().AnyAsync(user => user.NormalizedEmail == normalized, cancellationToken) ? EmailTakenMessage : null;
     }
 
-    public async Task<EmployeeInvitation> InviteEmployeeAsync(Guid employeeId, string email, CancellationToken cancellationToken = default)
+    public async Task<EmployeeInvitation> InviteEmployeeAsync(
+        Guid employeeId, string email, CancellationToken cancellationToken = default, (string Subject, string Body)? followUp = null)
     {
-        var address = email.Trim();
-        var user = new AppUser { EmployeeId = employeeId };
         await using var transaction = await employees.BeginExclusiveAsync(cancellationToken);
-        if (await employees.ProblemAsync(employeeId, cancellationToken) is not null
-            || await context.IsBoundElsewhereAsync(employeeId, Guid.Empty, cancellationToken)
-            || await EmailProblemAsync(address, cancellationToken) is not null)
+        if (await EmployeeAccountAsync(employeeId, email, cancellationToken) is not { } user)
         {
             return EmployeeInvitation.Refused;
         }
 
+        var (result, token) = await NewAccount.CreateAsync(user, transaction, null, users, context, mail, links.Value, time, cancellationToken);
+        if (!result.Succeeded)
+        {
+            return EmployeeInvitation.Refused;
+        }
+
+        return await mail.SendInvitationAsync(user, token!, isRepeat: false, cancellationToken, followUp)
+            ? EmployeeInvitation.Sent : EmployeeInvitation.NotSent;
+    }
+
+    public async Task<bool> CreatePendingEmployeeAsync(Guid employeeId, string email, CancellationToken cancellationToken = default)
+    {
+        if (context.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("Creating a pending employee account requires the caller's transaction.");
+        }
+
+        return !mail.IsEnabled
+            && await EmployeeAccountAsync(employeeId, email, cancellationToken) is { } user
+            && (await users.CreateAsync(user)).Succeeded;
+    }
+
+    private async Task<AppUser?> EmployeeAccountAsync(Guid employeeId, string email, CancellationToken cancellationToken)
+    {
+        var address = email.Trim();
+        if (await employees.ProblemAsync(employeeId, cancellationToken) is not null
+            || await context.IsBoundElsewhereAsync(employeeId, Guid.Empty, cancellationToken)
+            || await EmailProblemAsync(address, cancellationToken) is not null)
+        {
+            return null;
+        }
+
+        var user = new AppUser { EmployeeId = employeeId };
         user.SetEmail(address);
-        var (result, mailSent) = await NewAccount.InviteAsync(user, transaction, null, users, context, mail, links.Value, time, cancellationToken);
-        return !result.Succeeded ? EmployeeInvitation.Refused : mailSent ? EmployeeInvitation.Sent : EmployeeInvitation.NotSent;
+        return user;
+    }
+
+    public async Task<EmployeeInvitationPreparation?> PrepareEmployeeInvitationAsync(
+        Guid accountId, Guid employeeId, int? replaceVersion, CancellationToken cancellationToken = default)
+    {
+        if (mail.IsEnabled)
+        {
+            return null;
+        }
+
+        if (context.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("Preparing an employee invitation requires the caller's transaction.");
+        }
+
+        await context.LockAccountAsync(accountId, cancellationToken);
+        var user = await users.FindByIdAsync(accountId.ToString());
+        if (user is null)
+        {
+            return null;
+        }
+
+        await context.Entry(user).ReloadAsync(cancellationToken);
+        if (user.EmployeeId != employeeId || !user.IsInvited || user.IsBlocked)
+        {
+            return null;
+        }
+
+        if (replaceVersion is { } version)
+        {
+            new IfMatch(version).ApplyTo(context, user);
+        }
+
+        var now = time.GetUtcNow();
+        if (replaceVersion is null && user.HasCurrentLink(now))
+        {
+            return new EmployeeInvitationPreparation(null, user.LinkExpiresAt!.Value, user.Version);
+        }
+
+        var isRepeat = user.LinkTokenHash is not null;
+        var token = user.IssueLink(now, links.Value.InvitationLifetime);
+        mail.StageInvitationPrepared(user, isRepeat, context);
+        await context.SaveChangesAsync(cancellationToken);
+        var message = mail.PrepareInvitation(user, token);
+        return new EmployeeInvitationPreparation(message, message.ExpiresAt, user.Version);
     }
 }

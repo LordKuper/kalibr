@@ -48,10 +48,11 @@ internal static class ActiveAdministrators
     /// </summary>
     /// <param name="context">The context whose open transaction holds the lock.</param>
     /// <param name="cancellationToken">Cancels the wait for the lock.</param>
+    /// <param name="includeInactive">Also locks invited administrators, whose activation can change the active set.</param>
     /// <returns>A task that completes once the lock is held.</returns>
-    public static async Task LockAsync(this AppDbContext context, CancellationToken cancellationToken) =>
+    public static async Task LockAsync(this AppDbContext context, CancellationToken cancellationToken, bool includeInactive = false) =>
         await context.Database.ExecuteSqlAsync(
-            $"SELECT u.id FROM users u WHERE NOT u.is_blocked AND u.password_hash IS NOT NULL AND EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id AND r.name = 'GlobalAdmin') ORDER BY u.id FOR UPDATE OF u",
+            $"SELECT u.id FROM users u WHERE ({includeInactive} OR (NOT u.is_blocked AND u.password_hash IS NOT NULL)) AND EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id AND r.name = 'GlobalAdmin') ORDER BY u.id FOR UPDATE OF u",
             cancellationToken);
 
     public static bool IsActiveAdministrator(this AppUser user, IReadOnlyCollection<UserRole> roles) =>

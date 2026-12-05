@@ -1,5 +1,5 @@
 ---
-# ASD generated. Edit .asd/skills/asd-concept/SKILL.md. source_digest=sha256:3e48f9d41636b72bc1159c02ef558c6a0f64ab2bde3bee4e9124536357b4cabe content_digest=sha256:772d6bbacb0cae9a6d564d3a70256dc7cb0294b1e80b35e76dcf81c7d8e90cba asd_version=14.0.0 schema=1
+# ASD generated. Edit .asd/skills/asd-concept/SKILL.md. source_digest=sha256:ec474cb4eb658ce7ac2c12a7b1e866a5951ba5dc2d4021bb9ee008de5ac1b200 content_digest=sha256:ce239abaf84d56312bb30a992bdf415fd08c67382fe55fd3803720debddf79c5 asd_version=14.14.0 schema=1
 name: asd-concept
 description: "Forms or edits the project concept document inline, branching by silent detection into one of four flows (no idea / vague idea / clear vision / brownfield extraction) and converging through a per-section lock-in loop. Use when the user runs $asd-concept, when asd-init detects a missing concept.html and suggests this skill, or when the user asks to define, draft, refine, edit, rewrite, or reverse-engineer the project concept, vision, target users, or value proposition."
 ---
@@ -48,10 +48,10 @@ Request user decision, four options (a brownfield candidate defaults D; the user
 
 **A — divergent brainstorm**
 - Request user input, multi-field one-shot: Lens (Problem-first / User-first / Market-first / Tech-first / Capability-first), Horizon (weeks / months / 1-2 years / multi-year), Maturity (first product / shipped before / domain expert)
-- Generate 3 distinct concept directions anchored on the lens; request user decision: pick 1 of 3 / regenerate
+- Delegate 3 distinct directions from the lens to `asd-researcher` in local mode; ask the user to pick or regenerate.
 
 **B — seeded brainstorm**
-- Skip the lens question; generate 3 directions from the raw user hint; request user decision: pick 1 of 3 / regenerate
+- Delegate 3 directions from the user hint in local mode; ask the user to pick or regenerate.
 
 **C — clear vision**
 - Request user input: the concept in the user's own words; draft per `t_concept.html` (required sections first; optional offered per section)
@@ -63,6 +63,7 @@ Request user decision, four options (a brownfield candidate defaults D; the user
 ### Phase 4 — convergence (universal across variants)
 
 - Create mode only (`docs/product/concept.html` absent): write a skeleton per `t_concept.html` with placeholder sections first. Edit mode enters the loop against the existing file.
+- Prepare, bind and check the page per `artifact-layout.md` "HTML shell wrapping" before showing it.
 - Per section, per `core.md` "Incremental writing": draft, translate to `language.docs`, write it to disk, post the path and a short delta summary in `language.chat` (never the body, `language-policy.md`).
   - Apply `checkpoints.md`: lock in automatically only when adaptive authority/evidence covers this routine section; otherwise request **Lock in / Revise this section / Skip**.
   - Revise: collect feedback, rewrite in place, re-post. Skip: remove the section (heading and placeholder) from the file.
@@ -84,18 +85,19 @@ Request user decision, four options (a brownfield candidate defaults D; the user
 
 ## Rules
 
+- Researcher dispatch and recovery: `design-principles.md` §11.
 - never: mix the multi-field and options request shapes in one request.
 
 ## Delegates
 
 ```json
-{"agents": [], "skills": []}
+{"agents": ["asd-researcher"], "skills": []}
 ```
 
 ## Outputs
 
 ```json
-["docs/product/concept.html (created, edited, or reverse-engineered)"]
+["docs/product/concept.html (created, edited, or reverse-engineered)", "docs/ux/html-assets/ (prepared as needed)"]
 ```
 
 ## Return

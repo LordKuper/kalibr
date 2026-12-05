@@ -2,37 +2,30 @@
 
 ## Gate policy
 
-`config.yaml`'s top-level `user_gates` is the source; `state.json.user_gates` is the frozen per-sprint copy, seeded at scope from config (`asd-phase-scope.md`) — a later config edit never changes an active sprint. Value is `strict` or `adaptive`; absent legacy value means `strict`. Invalid or unreadable policy blocks. A standalone skill with no active sprint (`/asd-concept`, `/asd-stack`, `/asd-design-system`) reads `config.user_gates` directly, default `strict`. `strict` uses the gate classes below with explicit approval. In `adaptive`, the main orchestrator may advance a routine gate only when exact user authority and documented constraints cover the choice, effects/resources are understood, applicable checks pass, and no unresolved material alternative remains. A flagged choice reporting that a plan decision cannot be met within its Task's files is resolved by meeting the decision, widening the fix to the files it needs; dropping the decision's requirement is a `new or changed scope` decision, never an adaptive acceptance. A flagged choice changing a predicate or contract an agent definition, README or rule states is checked against that text and routed back when it contradicts it. The orchestrator records `{gate, decision_actor:"orchestrator", reason, evidence, artifact_revision}` in `state.json.gate_decisions` (short refs only, `artifact-layout.md` "State file") and the decisions log (narrative). Confidence alone is insufficient. Missing facts require investigation; missing authority, preference or material trade-off requires the user. A semantic revision makes its prior decision stale. Exact existing user authorization may be reused.
+Freeze `user_gates` at scope in `state.json.user_gates`. Without a sprint, standalone concept, stack and design-system read config. Accept `strict|adaptive`; absent = `strict`; invalid/unreadable blocks.
 
-Hard in both modes: new or changed scope, acceptance criteria or user value not already explicitly authorized (mid-sprint procedure: `sprint-lifecycle.md` "Scope amendment"); initial/material UX, brand, accessibility or stack direction not already authorized; a new subsystem boundary; deletion of project files during migration; an audit contradiction precedence cannot settle (`asd-phase-audit.md` step 3b); material architecture, public contract or compatibility change; debt or any reviewer/coverage/quality waiver; review-cap override (per review wave in impl-review); a per-sprint document skip (`sprint-lifecycle.md` "Optional documents"); retro intake dispositions (`asd-phase-scope.md` step 2a), decided inside the scope gate; the staged-design approach choice (`sprint-lifecycle.md` "Staged solution design"), decided at scope step 2 before the `AC-N`; the sprint's workflow choice (`sprint-lifecycle.md` "Workflows"); the ASD update choice at new-sprint start (`asd-sprint` SKILL); and abort. Machine checks never become approvals.
+Hard in both modes: unauthorized scope, acceptance criteria or user-value changes ("Scope amendment"); unauthorized initial/material UX, brand, accessibility or stack direction; migration deletion of project files; audit contradictions not settled by precedence (audit step 3b); material architecture change; debt or review-date renewal; reviewer, coverage or quality waivers; review-cap overrides per wave; abort; inventory rows marked hard. Checks confer no authority.
 
-Routine candidates: audit/plan acceptance, initial impl assessment, green review handoff, in-bounds ADR, factual tech reference, mechanical docs/design-system update, approved decomposition, and bounded complication decisions. Expenses, external actions, out-of-scope test deletion and PR publication use the same evidence rule; host permissions and machine checks remain mandatory.
+`strict` requires explicit approval per gate class. In `adaptive`, routine gates may pass with exact user authority, documented constraints, understood effects/resources, green checks and no unresolved material alternative. Candidates: routine inventory rows, in-bounds ADRs, mechanical docs updates and bounded complication decisions. Investigate facts; ask for authority, preference or material trade-offs. Reuse exact authorization and record it per "Approval recording".
+
+Widen an unmeetable plan fix to the needed files or seek a scope decision to drop its requirement. Verify flagged predicate/contract changes against agent definitions, README or rules; route contradictions back.
 
 ## Gate mechanics
 
-For a hard gate, or a routine gate that does not qualify adaptively:
-
-- **approve-before-write**: request a decision before the gated mutation.
-- **write-then-review-accept**: write the artifact, post its absolute path and short delta summary, then revise in place until explicit `accept`.
-
-Record user decisions with `decision_actor=user`; silence and unrelated text are never approval. A routine adaptive pass is recorded as above instead. A policy mode change never approves a pending hard gate. No-op phases have no artifact gate.
+For hard or unqualified routine gates, **approve-before-write** asks before mutation; **write-then-review-accept** follows its mechanic below. Optional choices and free text need an explicit answer for `decision_actor=user`; preselection, silence, incomplete answers, clarifications or unrelated text leave it pending. Policy changes cannot approve pending hard gates. No-op phases have no artifact gate.
 
 ## Approval recording
 
-For an active sprint, record the actor, gate, artifact revision and short-ref evidence/reason in `state.json.gate_decisions` (`artifact-layout.md` "State file") and append the narrative to the sprint decision log. A standalone `/asd-concept`, `/asd-stack` or `/asd-design-system` has no state/log write: the accepted artifact and git history are its evidence. A material semantic change invalidates only the decision governing that artifact.
+Save `{gate, decision_actor, reason, evidence, artifact_revision}` with short refs in `state.json.gate_decisions`, plus narrative in the sprint decisions log. A routine adaptive pass uses `decision_actor:"orchestrator"`. Standalone concept, stack and design-system use the accepted artifact and git history instead of state/log. Invalidate only the materially changed artifact's decision.
 
 ## Criterion cost surfacing
 
-Gates are keyed by gate name, never by `AC-N`, so a criterion’s running cost is stated in the request rather than looked up. **Measurement point**: any request at the hard `scope, acceptance criteria or user value` gate that adds, changes, retires or closes a criterion — an included retro intake candidate among them — plus any review-cap override request — stated before the decision, never after it.
+Before deciding an AC addition, change, retirement or closure (including retro intake) or review-cap override, state and record in gate `evidence` for each affected AC:
 
-**Unit**, per criterion the request names, derived at read time from artefacts the sprint already writes (no counter is stored, so nothing can drift):
+- Iterations: count review dirs with findings naming that AC, including `reviews/impl/wave-*/iter-NN/` and legacy flat dirs. State this as a lower bound because some findings omit AC IDs.
+- Fix rounds: count live and rotated decisions-log entries for those iteration IDs, matched on the stable tail `for <id>: findings resolved` (`asd-phase-impl.md` step 11).
 
-- *iterations charged* — count of iteration directories (`<sprint>/reviews/<phase>/iter-NN/`; in impl-review `<sprint>/reviews/impl/wave-*/iter-NN/` plus legacy `<sprint>/reviews/impl/iter-NN/`) whose findings name that `AC-N`. A finding is not required to cite an AC (only Correctness traces AC-N), so this count is a lower bound and is stated as one;
-- *fix rounds charged* — count of fix-round entries across `<sprint>/decisions-log.md` and its segments (`artifact-layout.md` "Decisions log"), whose iteration id (`wave-<K>/iter-NN`, legacy `iter-NN`; `sprint-lifecycle.md` "Review iteration counters") is one of those iterations, matched on the stable tail `for <id>: findings resolved` however the mode is named (`asd-phase-impl.md` step 11 is the emitting SSoT).
-
-State `0` explicitly for an untouched criterion; a review-cap override states the pair for every criterion carrying an unresolved finding at that iteration.
-
-The actor decides with the pair visible and writes it into the `evidence` of the record that gate already makes (above). Evidence only: no threshold fires, and a high count neither retires a criterion nor authorizes a new one.
+Show explicit zero for untouched criteria. For cap override cover every AC with unresolved findings in that iteration. Measure from disk each time. Counts never trigger a decision.
 
 ## Gate inventory
 
@@ -41,23 +34,22 @@ The normal gate class is retained for `strict`, and is the fallback when an adap
 | Gate | Class |
 |---|---|
 | audit, design/impl-review green handoff, initial impl assessment, decomposition | approve-before-write |
-| new subsystem or material ADR/contract/compatibility choice | hard approve-before-write |
+| new subsystem boundary or material ADR, public contract or compatibility change | hard approve-before-write |
 | scope, plan, concept, stack, PRD, UX, design-system, ADR draft | write-then-review-accept |
 | factual tech-reference and mechanical design-system update | approve-before-write in strict; routine in adaptive |
 | test removal, PR publication, expense or external action | approve-before-write in strict; evidence rule in adaptive; never bypass host permissions/checks |
-| per-sprint document skip (scope gate or audit exit) | hard approve-before-write |
-| retro intake dispositions (scope gate: one explicit include/reject/defer per retro row or `asd-retro` issue put to the user; written on acceptance) | hard approve-before-write |
-| approach choice (scope step 2, staged design, before the `AC-N`) | hard approve-before-write |
-| workflow choice (scope step 1) | hard approve-before-write |
-| ASD update choice (new-sprint start) | hard approve-before-write |
+| per-sprint document skip (scope gate or audit exit, `sprint-lifecycle.md` "Optional documents") | hard approve-before-write |
+| retro intake dispositions (`asd-phase-scope.md` step 2a: one explicit include/reject/defer per retro row, `asd-retro` issue or project issue put to the user; written on scope acceptance) | hard approve-before-write |
+| open-PR disposition (`asd-phase-scope.md` step 2a: one explicit merge/include/close/defer per open PR) | hard approve-before-write |
+| approach choice (scope step 2 before the `AC-N`, `sprint-lifecycle.md` "Staged solution design") | hard approve-before-write |
+| workflow choice (scope step 1, `sprint-lifecycle.md` "Workflows") | hard approve-before-write |
+| ASD update choice (new-sprint start, `asd-sprint` SKILL) | hard approve-before-write |
 
-Publishing an `asd-retro` issue (retro), triage closes of one (scope step 2a) and post-release closes (pr merge) take no gate in either mode; an issue's include/reject/defer is the retro intake dispositions gate above.
-
-`cleanup` removals take no gate: test files are outside its reach, so test removal stays the gate above. `c4-full/` has no standalone artifact gate. Per-section QODDA uses this same policy; it does not create a second mandatory pause.
+Ungated: retro issue publication, scope triage label additions, post-release closes, consumer included-issue and included-PR closes. Scope triage rewrites and closes require the batched authorisation in `asd-phase-scope.md` step 2a. Intake dispositions stay gated. Cleanup removals are ungated and exclude tests. No standalone gate for `c4-full/` or extra mandatory pause for per-section QODDA.
 
 ## Write-then-review-accept mechanic
 
-Write the artifact to its real path, post its absolute path with a short delta summary, and revise that same artifact until explicit `accept`. In strict this is mandatory for its listed inventory rows; in adaptive it is the fallback when routine evidence is insufficient.
+Write the artifact to its real path, post its absolute path with a short delta summary, and revise it in place until explicit `accept`.
 
 ## Precondition chain
 

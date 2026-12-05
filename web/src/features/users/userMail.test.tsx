@@ -1,9 +1,25 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { queryClient } from "../../api/queryClient";
 import { Providers } from "../../app/Providers";
 import { deferred, fakeApi, problem } from "../../test/fakeApi";
+import {
+  browserWouldWarn,
+  dialogOf,
+  findConfirmation,
+  finishClosing,
+  finishOpening,
+  MAIL_LOSS,
+  renderGuardedRoutes,
+} from "../../test/guardedRoutes";
 import { UserListPage } from "./UserListPage";
 import type { UserResponse } from "./usersApi";
 
@@ -37,6 +53,15 @@ const RESEND = /Отправить приглашение повторно/;
 const RESET_LINK = /Отправить ссылку для сброса пароля/;
 const OLD_RESET = /Сбросить пароль/;
 const MAIL_NOT_SENT = /Почтовый сервер не принял письмо/;
+const MAIL_SETTINGS = "GET /api/v1/mail-settings";
+const LOADING_DELIVERY = "Уточняем режим доставки…";
+const INVITATION_ROUTE = "POST /api/v1/users/invited/resend-invitation";
+const LIVE_INVITATION = {
+  recipient: INVITED.email,
+  subject: "Новая ссылка",
+  body: "https://kalibr.test/accept-invitation#token=test-only",
+  expiresAt: "2099-12-01T10:00:00Z",
+};
 
 function serveUsers() {
   fakeApi.on("GET /api/v1/users", () =>
@@ -60,6 +85,17 @@ async function openUsers() {
   await screen.findByText(INVITED.email);
 }
 
+function renderUsersInHistory() {
+  serveUsers();
+  return renderGuardedRoutes(
+    [
+      { path: "/", element: <h1>Предыдущая страница</h1> },
+      { path: "/users", element: <UserListPage /> },
+    ],
+    ["/", "/users"],
+  );
+}
+
 async function openMenuOf(
   user: ReturnType<typeof userEvent.setup>,
   row: UserResponse,
@@ -69,6 +105,11 @@ async function openMenuOf(
       name: `Действия с пользователем ${row.email}`,
     }),
   );
+}
+
+async function confirmSend(user: ReturnType<typeof userEvent.setup>) {
+  const confirm = within(await screen.findByRole("dialog"));
+  await user.click(confirm.getByRole("button", { name: "Отправить" }));
 }
 
 const rowOf = (row: UserResponse) =>
@@ -86,6 +127,7 @@ function isClosing(text: string) {
 
 beforeEach(() => {
   queryClient.clear();
+  fakeApi.on(MAIL_SETTINGS, () => Response.json({ smtpEnabled: true }));
 });
 
 describe("account states (AC-6, AC-11)", () => {
@@ -182,6 +224,7 @@ describe("row menu (AC-6, AC-9, AC-11)", () => {
 
       await openMenuOf(user, row);
       await user.click(await screen.findByRole("menuitem", { name: item }));
+      await confirmSend(user);
 
       expect(await screen.findByText(sentText)).toBeInTheDocument();
       const [request] = fakeApi.calls(`POST /api/v1/users/${row.id}/${action}`);
@@ -190,6 +233,184 @@ describe("row menu (AC-6, AC-9, AC-11)", () => {
         expect(fakeApi.calls("GET /api/v1/users")).toHaveLength(2),
       );
       expect(screen.queryByText(MAIL_NOT_SENT)).not.toBeInTheDocument();
+    },
+  );
+
+  it.each([
+    ["resend-invitation", INVITED, RESEND, "accept-invitation"],
+    ["send-password-reset", ACTIVE, RESET_LINK, "reset-password"],
+  ] as const)(
+    "%s confirms and handles a manual response with cached SMTP enabled (AC-3, AC-5, AC-8)",
+    async (action, row, item, destination) => {
+      queryClient.setQueryData(["mail-settings"], { smtpEnabled: true });
+      fakeApi.on(MAIL_SETTINGS, () => Response.json({ smtpEnabled: false }));
+      const route = `POST /api/v1/users/${row.id}/${action}`;
+      const body = `https://kalibr.test/${destination}#token=prepared`;
+      fakeApi.on(route, () =>
+        Response.json({
+          ...row,
+          preparedMail: { recipient: row.email, subject: "Новая ссылка", body },
+        }),
+      );
+      const { router } = renderUsersInHistory();
+
+      async function openConfirmation() {
+        fireEvent.click(
+          await screen.findByRole("button", {
+            name: `Действия с пользователем ${row.email}`,
+          }),
+        );
+        fireEvent.click(await screen.findByRole("menuitem", { name: item }));
+        return screen.findByRole("dialog");
+      }
+
+      const dialog = await openConfirmation();
+      expect(fakeApi.calls(MAIL_SETTINGS)).toHaveLength(0);
+      expect(fakeApi.calls(route)).toHaveLength(0);
+      const confirm = within(dialog);
+      expect(
+        confirm.getByText(/прежняя ссылка.*перестанет работать/),
+      ).toBeInTheDocument();
+      fireEvent.click(confirm.getByRole("button", { name: "Отмена" }));
+      await finishClosing(dialog);
+      expect(fakeApi.calls(route)).toHaveLength(0);
+
+      const abandoned = await openConfirmation();
+      await act(() => router.navigate(-1));
+      expect(
+        screen.getByRole("heading", { name: "Предыдущая страница" }),
+      ).toBeVisible();
+      await finishClosing(abandoned);
+      expect(fakeApi.calls(route)).toHaveLength(0);
+
+      await act(() => router.navigate(1));
+      const retry = within(await openConfirmation());
+      expect(fakeApi.calls(route)).toHaveLength(0);
+      fireEvent.click(retry.getByRole("button", { name: "Отправить" }));
+
+      expect(await screen.findByLabelText("Текст сообщения")).toHaveValue(body);
+      expect(fakeApi.calls(route)).toHaveLength(1);
+    },
+  );
+
+  it.each(["manual", "SMTP", "error"] as const)(
+    "holds Back during account mail issuance and handles a %s response (AC-3, AC-5)",
+    async (result) => {
+      const response = deferred<Response>();
+      fakeApi.on(INVITATION_ROUTE, () => response.promise);
+      const { router } = renderUsersInHistory();
+      const user = userEvent.setup();
+      await screen.findByText(INVITED.email);
+      await openMenuOf(user, INVITED);
+      await user.click(await screen.findByRole("menuitem", { name: RESEND }));
+      await confirmSend(user);
+
+      await waitFor(() =>
+        expect(fakeApi.calls(INVITATION_ROUTE)).toHaveLength(1),
+      );
+      await act(() => router.navigate(-1));
+      expect(
+        screen.queryByRole("heading", { name: "Предыдущая страница" }),
+      ).toBeNull();
+      expect(screen.queryByRole("dialog", { name: MAIL_LOSS })).toBeNull();
+      expect(browserWouldWarn()).toBe(true);
+
+      await act(async () =>
+        response.resolve(
+          result === "error"
+            ? problem(412)
+            : Response.json({
+                ...INVITED,
+                mailSent: result === "SMTP",
+                preparedMail: result === "manual" ? LIVE_INVITATION : undefined,
+              }),
+        ),
+      );
+
+      if (result === "manual") {
+        const warning = await findConfirmation(MAIL_LOSS);
+        fireEvent.click(
+          within(warning).getByRole("button", { name: "Остаться" }),
+        );
+        await finishClosing(warning);
+        expect(screen.getByLabelText("Текст сообщения")).toHaveValue(
+          LIVE_INVITATION.body,
+        );
+        expect(browserWouldWarn()).toBe(true);
+        await act(() => router.navigate(-1));
+        const leaveWarning = within(await findConfirmation(MAIL_LOSS));
+        fireEvent.click(leaveWarning.getByRole("button", { name: "Уйти" }));
+      }
+
+      expect(
+        await screen.findByRole("heading", { name: "Предыдущая страница" }),
+      ).toBeVisible();
+      expect(screen.queryByRole("dialog", { name: MAIL_LOSS })).toBeNull();
+      expect(browserWouldWarn()).toBe(false);
+      expect(fakeApi.calls(INVITATION_ROUTE)).toHaveLength(1);
+    },
+  );
+
+  it.each([
+    ["resend-invitation", INVITED, "Создать приглашение", "accept-invitation"],
+    [
+      "send-password-reset",
+      ACTIVE,
+      "Создать ссылку для сброса пароля",
+      "reset-password",
+    ],
+  ] as const)(
+    "%s waits for the delivery mode and confirms a manual replacement (AC-3, AC-5, AC-8)",
+    async (action, row, label, destination) => {
+      const settings = deferred<Response>();
+      const route = `POST /api/v1/users/${row.id}/${action}`;
+      const subject = "Новая ссылка";
+      const body = `https://kalibr.test/${destination}#token=prepared`;
+      fakeApi.on(MAIL_SETTINGS, () => settings.promise);
+      fakeApi.on(route, () =>
+        Response.json({
+          ...row,
+          preparedMail: { recipient: row.email, subject, body },
+        }),
+      );
+      await openUsers();
+      const user = userEvent.setup();
+
+      const loading = await screen.findByText(LOADING_DELIVERY, {
+        selector: '[role="status"]',
+      });
+      expect(loading).toBeVisible();
+      await openMenuOf(user, row);
+      const pending = await screen.findByText(LOADING_DELIVERY, {
+        ignore: '[role="status"]',
+      });
+      await user.click(pending);
+      expect(fakeApi.calls(route)).toHaveLength(0);
+
+      await act(async () =>
+        settings.resolve(Response.json({ smtpEnabled: false })),
+      );
+      const manualAction = await screen.findByText(label, { exact: true });
+      expect(loading).not.toBeInTheDocument();
+      await user.click(manualAction);
+      const confirm = within(await screen.findByRole("dialog"));
+      expect(
+        confirm.getByText(/прежняя ссылка.*перестанет работать/),
+      ).toBeInTheDocument();
+      expect(fakeApi.calls(route)).toHaveLength(0);
+      await user.click(confirm.getByRole("button", { name: "Создать ссылку" }));
+
+      expect(await screen.findByLabelText("Текст сообщения")).toHaveValue(body);
+      expect(
+        screen.getByRole("link", { name: "Подготовить письмо" }),
+      ).toHaveAttribute(
+        "href",
+        `mailto:${row.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`,
+      );
+      expect(fakeApi.calls(route)).toHaveLength(1);
+      expect(fakeApi.calls(route)[0]?.headers.get("If-Match")).toBe(
+        `"${row.version}"`,
+      );
     },
   );
 
@@ -204,6 +425,7 @@ describe("row menu (AC-6, AC-9, AC-11)", () => {
 
     await openMenuOf(user, INVITED);
     await user.click(await screen.findByRole("menuitem", { name: RESEND }));
+    await confirmSend(user);
 
     expect(await screen.findByText("Отправка письма…")).toBeInTheDocument();
     await openMenuOf(user, INVITED);
@@ -230,6 +452,7 @@ describe("row menu (AC-6, AC-9, AC-11)", () => {
 
     await openMenuOf(user, INVITED);
     await user.click(await screen.findByRole("menuitem", { name: RESEND }));
+    await confirmSend(user);
 
     expect(await screen.findByText(MAIL_NOT_SENT)).toBeInTheDocument();
     expect(
@@ -246,6 +469,7 @@ describe("row menu (AC-6, AC-9, AC-11)", () => {
 
     await openMenuOf(user, INVITED);
     await user.click(await screen.findByRole("menuitem", { name: RESEND }));
+    await confirmSend(user);
 
     expect(
       await screen.findByText(/Данные изменены другим пользователем/),
@@ -261,6 +485,104 @@ describe("row menu (AC-6, AC-9, AC-11)", () => {
 });
 
 describe("new account (AC-4, AC-11)", () => {
+  it("warns before Escape and footer close until the invitation is copied successfully (AC-3, AC-5)", async () => {
+    fakeApi.on("POST /api/v1/users", () =>
+      Response.json(
+        { ...INVITED, preparedMail: LIVE_INVITATION },
+        { status: 201 },
+      ),
+    );
+    renderUsersInHistory();
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", { name: "Создать пользователя" }),
+    );
+    await user.type(await screen.findByLabelText("E-mail"), INVITED.email);
+    await user.click(screen.getByRole("button", { name: "Создать" }));
+    const field = await screen.findByLabelText("Текст сообщения");
+    const draft = dialogOf(field);
+    await finishOpening(draft);
+    const copy = vi.spyOn(navigator.clipboard, "writeText");
+    copy.mockRejectedValueOnce(new Error("Clipboard unavailable"));
+    await user.click(
+      within(draft).getByRole("button", { name: "Копировать текст" }),
+    );
+    expect(
+      await screen.findByText("Скопируйте выделенный текст вручную"),
+    ).toBeInTheDocument();
+    expect(field).toHaveFocus();
+    expect(browserWouldWarn()).toBe(true);
+
+    await user.keyboard("{Escape}");
+    const warning = await findConfirmation(MAIL_LOSS);
+    await user.click(within(warning).getByRole("button", { name: "Остаться" }));
+    await finishClosing(warning);
+    expect(field).toHaveValue(LIVE_INVITATION.body);
+
+    const close = within(draft).getByText("Закрыть", {
+      selector: ".ant-modal-footer *",
+    });
+    await user.click(close);
+    const secondWarning = await findConfirmation(MAIL_LOSS);
+    await user.click(
+      within(secondWarning).getByRole("button", { name: "Остаться" }),
+    );
+    await finishClosing(secondWarning);
+    await user.click(
+      within(draft).getByRole("button", { name: "Копировать текст" }),
+    );
+    expect(copy).toHaveBeenLastCalledWith(LIVE_INVITATION.body);
+    expect(browserWouldWarn()).toBe(false);
+    await user.click(close);
+    await finishClosing(draft);
+    expect(screen.queryByRole("dialog", { name: MAIL_LOSS })).toBeNull();
+    copy.mockRestore();
+  });
+
+  it("rechecks a close requested during account creation when the manual draft arrives (AC-3, AC-5)", async () => {
+    const response = deferred<Response>();
+    fakeApi.on("POST /api/v1/users", () => response.promise);
+    renderUsersInHistory();
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", { name: "Создать пользователя" }),
+    );
+    const editor = dialogOf(await screen.findByLabelText("E-mail"));
+    await user.type(within(editor).getByLabelText("E-mail"), "new@test.local");
+    await user.click(within(editor).getByRole("button", { name: "Создать" }));
+    await waitFor(() =>
+      expect(fakeApi.calls("POST /api/v1/users")).toHaveLength(1),
+    );
+    await user.click(
+      within(editor).getByRole("button", { name: /Close|Закрыть/ }),
+    );
+    expect(editor).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: MAIL_LOSS })).toBeNull();
+
+    await act(async () =>
+      response.resolve(
+        Response.json(
+          {
+            ...INVITED,
+            email: "new@test.local",
+            preparedMail: { ...LIVE_INVITATION, recipient: "new@test.local" },
+          },
+          { status: 201 },
+        ),
+      ),
+    );
+    const warning = await findConfirmation(MAIL_LOSS);
+    expect(screen.getByLabelText("Текст сообщения")).toHaveValue(
+      LIVE_INVITATION.body,
+    );
+    await user.click(within(warning).getByRole("button", { name: "Уйти" }));
+    await waitFor(() =>
+      expect(screen.queryByLabelText("Текст сообщения")).toBeNull(),
+    );
+    expect(browserWouldWarn()).toBe(false);
+    expect(fakeApi.calls("POST /api/v1/users")).toHaveLength(1);
+  });
+
   it("asks for no password, sends none and reports whether the invitation went out", async () => {
     fakeApi.on("POST /api/v1/users", () =>
       Response.json({ ...INVITED, mailSent: false }, { status: 201 }),

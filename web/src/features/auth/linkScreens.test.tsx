@@ -88,7 +88,7 @@ describe.each([INVITATION, RESET])(
       await openApp(screenUnderTest.path);
 
       expect(
-        await screen.findByText("Откройте ссылку из письма полностью.", {
+        await screen.findByText("Откройте полученную ссылку целиком.", {
           exact: false,
         }),
       ).toBeInTheDocument();
@@ -161,6 +161,9 @@ describe("forgotten password (AC-7, AC-11)", () => {
   });
 
   it("sends the address and answers with the same neutral notice, without session", async () => {
+    fakeApi.on("GET /api/v1/mail-settings", () =>
+      Response.json({ smtpEnabled: true }),
+    );
     fakeApi.on(
       "POST /api/v1/auth/forgot-password",
       () => new Response(null, { status: 202 }),
@@ -182,6 +185,22 @@ describe("forgotten password (AC-7, AC-11)", () => {
       await fakeApi.calls("POST /api/v1/auth/forgot-password")[0]?.json(),
     ).toEqual({ email: "someone@test.local" });
     expect(fakeApi.calls("GET /api/v1/auth/me")).toHaveLength(0);
+  });
+
+  it("directs the user to the administrator when SMTP is disabled (sprint 009 AC-4)", async () => {
+    fakeApi.on("GET /api/v1/mail-settings", () =>
+      Response.json({ smtpEnabled: false }),
+    );
+    await openApp(FORGOT_PASSWORD_PATH);
+
+    expect(
+      await screen.findByText(/обратитесь к администратору/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText("E-mail")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Отправить ссылку" }),
+    ).not.toBeInTheDocument();
+    expect(fakeApi.calls("POST /api/v1/auth/forgot-password")).toHaveLength(0);
   });
 });
 

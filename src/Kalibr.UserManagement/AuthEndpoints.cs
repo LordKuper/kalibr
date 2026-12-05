@@ -37,6 +37,7 @@ internal static class AuthEndpoints
     private const string InvalidLinkTitle = "Ссылка недействительна";
     private const string InvalidInvitationDetail = "Ссылка устарела или уже использована. Попросите администратора отправить приглашение повторно.";
     private const string InvalidResetDetail = "Ссылка устарела или уже использована. Запросите новую ссылку на экране входа: «Не помню пароль».";
+    private const string InvalidManualLinkDetail = "Ссылка устарела или уже использована. Обратитесь к администратору за новой ссылкой.";
 
     private static readonly LinkUse Invitation = new(ForInvitedAccount: true, RegistrationCompletedAction, InvalidInvitationDetail);
     private static readonly LinkUse PasswordReset = new(ForInvitedAccount: false, PasswordResetCompletedAction, InvalidResetDetail);
@@ -254,8 +255,9 @@ internal static class AuthEndpoints
         AppDbContext context,
         IAuditWriter audit,
         TimeProvider time,
+        IOptions<AppOptions> settings,
         CancellationToken cancellationToken) =>
-        SetPasswordByLinkAsync(Invitation, request, users, context, audit, time, cancellationToken);
+        SetPasswordByLinkAsync(WithDeliveryHint(Invitation, settings.Value.SmtpEnabled), request, users, context, audit, time, cancellationToken);
 
     /// <summary>
     /// Replaces the password of a registered account from its password reset link and spends the link. It ends a lockout from wrong passwords,
@@ -267,11 +269,15 @@ internal static class AuthEndpoints
         AppDbContext context,
         IAuditWriter audit,
         TimeProvider time,
+        IOptions<AppOptions> settings,
         CancellationToken cancellationToken) =>
-        SetPasswordByLinkAsync(PasswordReset, request, users, context, audit, time, cancellationToken);
+        SetPasswordByLinkAsync(WithDeliveryHint(PasswordReset, settings.Value.SmtpEnabled), request, users, context, audit, time, cancellationToken);
+
+    private static LinkUse WithDeliveryHint(LinkUse use, bool smtpEnabled) =>
+        smtpEnabled ? use : use with { InvalidLinkDetail = InvalidManualLinkDetail };
 
     /// <summary>
-    /// Sets the password from an e-mailed link and ends every session of the account.
+    /// Sets the password from a link and ends every session of the account.
     /// The password is hashed first; then the account row is locked and re-read, the link checked again against the committed state,
     /// and the password, the cleared lockout and link, a new security stamp and the audit event are saved together, so a link is spent once
     /// and a concurrent new link, block or password change either voids it first or comes after. Nothing else is requested while the row is locked.

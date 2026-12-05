@@ -5,7 +5,6 @@ using Kalibr.OrgStructure;
 using Kalibr.Platform;
 using Kalibr.UserManagement;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Kalibr.Promotion;
@@ -21,11 +20,10 @@ internal sealed class PromotionMail(
     IUserDirectory users,
     ICareerModel career,
     CommissionReader commissions,
-    RaterExclusions exclusions,
+    RatingRecipients ratingRecipients,
     ICurrentActor actor,
     IOptions<AppOptions> app,
-    PromotionMailQueue queue,
-    ILogger<PromotionMail> logger)
+    PromotionMailQueue queue)
 {
     private const string AnnouncedKind = "PromotionWaveAnnounced";
     private const string OpenedKind = "PromotionApplicationsOpened";
@@ -40,6 +38,8 @@ internal sealed class PromotionMail(
     private const string NoDecisionKind = "PromotionNoDecision";
     private const string FeedbackMissingKind = "PromotionFeedbackMissing";
     private const string Subject = "Карьерные переходы в системе «Калибр»";
+    public const string RatingRegistrationSubject = "Регистрация и круговая оценка в системе «Калибр»";
+    public const string RatingSubject = "Круговая оценка в системе «Калибр»";
     private const string DateFormat = "dd.MM.yyyy";
     private const string SignInLine = "Если вы ещё не вошли в систему, сначала откроется страница входа, а после входа —";
     private const string AutomaticLine = "Это автоматическое письмо, отвечать на него не нужно.";
@@ -132,58 +132,38 @@ internal sealed class PromotionMail(
     }
 
     /// <summary>
-    /// Invites the raters of the admitted applications who have no account, at the address a head or the responsible HR confirmed, and then sends each
-    /// rater who has an account one letter naming every candidate they are to rate. A rater with no account and no confirmed address gets nothing.
+    /// Sends one invitation naming every assigned candidate. For a newly created account it includes the first registration link. For a pending
+    /// account the rater keeps the registration link from their previous invitation.
     /// </summary>
     private async Task InviteAndAskRatersAsync(PromotionWave wave, CancellationToken cancellationToken)
     {
-        var admitted = await context.Set<PromotionApplication>()
-            .AsNoTracking()
-            .Where(application => application.WaveId == wave.Id && application.Status == ApplicationStatus.Admitted)
-            .Select(application => new { application.Id, application.EmployeeId })
-            .ToListAsync(cancellationToken);
-        var admittedIds = admitted.Select(application => application.Id).ToArray();
-        var raters = await context.Set<PromotionRater>().AsNoTracking().Where(rater => admittedIds.Contains(rater.ApplicationId)).ToListAsync(cancellationToken);
-        var raterIds = raters.Select(rater => rater.EmployeeId).Distinct().ToList();
-        var withAccount = await users.FindByEmployeeIdsAsync(raterIds, cancellationToken);
-        var people = await employees.FindManyAsync([.. admitted.Select(application => application.EmployeeId), .. raterIds], cancellationToken);
-        var excluded = await exclusions.AmongAsync(raterIds.Where(people.ContainsKey).Select(id => people[id]), cancellationToken);
-        foreach (var raterId in raterIds.Where(id => !withAccount.ContainsKey(id)))
+        var ratingsLink = Link("promotion/ratings");
+        var created = await ratingRecipients.ProvisionAsync(wave, cancellationToken, smtpRatingLink: ratingsLink);
+        var raters = await ratingRecipients.ReadAsync(wave.Id, [], cancellationToken);
+        foreach (var rater in raters.Where(rater => rater.Account is not null && !created.Contains(rater.Employee.Id)))
         {
-            var email = raters.Where(rater => rater.EmployeeId == raterId && rater.IsEmailConfirmed).OrderBy(rater => rater.EmailConfirmedAt).Select(rater => rater.Email).FirstOrDefault();
-            if (excluded.Contains(raterId))
+            var account = rater.Account!;
+            var invitation = RatingInvitationText(wave, rater.Candidates);
+            if (!account.IsRegistered)
             {
-                logger.LogWarning("The rater {RaterId} of wave {WaveId} is on the exclusion list, so nobody invites them.", raterId, wave.Id);
+                invitation += "\n\nЕсли вы ещё не завершили регистрацию, задайте пароль по ссылке из предыдущего приглашения. Если письма нет или ссылка не открывается, попросите администратора отправить приглашение повторно.";
             }
-            else if (email is null)
-            {
-                logger.LogWarning("The rater {RaterId} of wave {WaveId} has no account and no confirmed address, so nobody invites them.", raterId, wave.Id);
-            }
-            else if (await users.InviteEmployeeAsync(raterId, email, cancellationToken) == EmployeeInvitation.Refused)
-            {
-                logger.LogWarning("The rater {RaterId} of wave {WaveId} was not invited at the confirmed address.", raterId, wave.Id);
-            }
-        }
 
-        var accounts = await users.FindByEmployeeIdsAsync(raterIds, cancellationToken);
-        var candidateOf = admitted.ToDictionary(application => application.Id, application => application.EmployeeId);
-        foreach (var raterId in raterIds.Where(accounts.ContainsKey))
-        {
-            var names = raters
-                .Where(rater => rater.EmployeeId == raterId)
-                .Select(rater => people[candidateOf[rater.ApplicationId]].FullName)
-                .Order(TextCollation.Comparer);
             Enqueue(
-                [accounts[raterId].Id],
+                [account.Id],
                 RatingStartedKind,
-                Compose(
-                    $"вас просят оценить кандидатов на карьерный переход. Оценить можно до {Day(wave.EndsOn[PromotionStage.Rating - 1])}. Кандидаты:\n{string.Join('\n', names.Select(name => $"— {name}"))}",
-                    "Открыть список кандидатов:",
-                    Link("promotion/ratings"),
-                    "список кандидатов"),
-                toInvited: true);
+                Letter(invitation, "Открыть список кандидатов:", ratingsLink, "список кандидатов"),
+                toInvited: !account.IsRegistered,
+                subject: account.IsRegistered ? RatingSubject : RatingRegistrationSubject);
         }
     }
+
+    public static string RatingInvitationText(PromotionWave wave, IReadOnlyList<string> candidates) => $"""
+        Будем рады, если вы примете участие в круговой оценке кандидатов на карьерный переход. Оценку можно оставить до {Day(wave.EndsOn[PromotionStage.Rating - 1])}.
+
+        Кандидаты, которых предлагаем оценить:
+        {string.Join('\n', candidates.Select(name => $"— {name}"))}
+        """;
 
     /// <summary>
     /// Reminds each rater who has not yet answered about a candidate that the rating stage is about to end.
@@ -192,11 +172,11 @@ internal sealed class PromotionMail(
     /// <param name="cancellationToken">Cancels the lookups.</param>
     public async Task RatingReminderAsync(PromotionWave wave, CancellationToken cancellationToken)
     {
-        var admittedIds = await context.Set<PromotionApplication>()
+        var candidates = await context.Set<PromotionApplication>()
             .AsNoTracking()
             .Where(application => application.WaveId == wave.Id && application.Status == ApplicationStatus.Admitted)
-            .Select(application => application.Id)
-            .ToListAsync(cancellationToken);
+            .ToDictionaryAsync(application => application.Id, application => application.EmployeeId, cancellationToken);
+        var admittedIds = candidates.Keys.ToArray();
         var asked = await context.Set<PromotionRater>()
             .AsNoTracking()
             .Where(rater => admittedIds.Contains(rater.ApplicationId))
@@ -209,15 +189,19 @@ internal sealed class PromotionMail(
                 .Distinct()
                 .ToListAsync(cancellationToken))
             .ToHashSet();
-        var pending = asked.Where(pair => !answered.Contains(pair)).GroupBy(pair => pair.EmployeeId).ToDictionary(group => group.Key, group => group.Count());
+        var pending = asked.Where(pair => !answered.Contains(pair))
+            .GroupBy(pair => pair.EmployeeId)
+            .ToDictionary(group => group.Key, group => group.Select(pair => candidates[pair.ApplicationId]).Distinct().ToArray());
         var accounts = await users.FindByEmployeeIdsAsync([.. pending.Keys], cancellationToken);
-        foreach (var (employeeId, count) in pending.Where(pair => accounts.ContainsKey(pair.Key)))
+        var people = await employees.FindManyAsync([.. pending.Values.SelectMany(ids => ids).Distinct()], cancellationToken);
+        foreach (var (employeeId, candidateIds) in pending.Where(pair => accounts.ContainsKey(pair.Key)))
         {
+            var names = candidateIds.Where(people.ContainsKey).Select(id => people[id].FullName).Order(TextCollation.Comparer);
             Enqueue(
                 [accounts[employeeId].Id],
                 RatingReminderKind,
-                Compose(
-                    $"до конца этапа «Круговая оценка» ({Day(wave.EndsOn[2])}) осталось меньше двух суток, а вы ещё не оценили кандидатов: {count}.",
+                Letter(
+                    $"До конца этапа «Круговая оценка» ({Day(wave.EndsOn[2])}) осталось меньше двух суток. Будем рады, если вы захотите оставить оценку.\n\nКандидаты, которых предлагаем оценить:\n{string.Join('\n', names.Select(name => $"— {name}"))}",
                     "Открыть список кандидатов:",
                     Link("promotion/ratings"),
                     "список кандидатов"));
@@ -374,10 +358,12 @@ internal sealed class PromotionMail(
         _ => throw new UnreachableException($"No letter names the failure {failure}."),
     };
 
-    private static string Compose(string what, string openLine, string link, string target) => $"""
+    private static string Compose(string what, string openLine, string link, string target) => Letter($"Что ждёт вас: {what}", openLine, link, target);
+
+    private static string Letter(string what, string openLine, string link, string target) => $"""
         Здравствуйте!
 
-        Что ждёт вас: {what}
+        {what}
 
         {openLine}
         {link}
@@ -391,12 +377,12 @@ internal sealed class PromotionMail(
 
     private string Link(string route) => $"{app.Value.PublicBaseUrl.AbsoluteUri.TrimEnd('/')}/{route}";
 
-    private void Enqueue(IEnumerable<Guid> recipientIds, string kind, string body, bool toInvited = false)
+    private void Enqueue(IEnumerable<Guid> recipientIds, string kind, string body, bool toInvited = false, string subject = Subject)
     {
         var recipients = recipientIds.Distinct().ToList();
         if (recipients.Count > 0)
         {
-            queue.Enqueue(new PromotionMailQueue.Letter(recipients, kind, Subject, body, actor.UserId?.ToString(), actor.Role, actor.RequestId, toInvited));
+            queue.Enqueue(new PromotionMailQueue.Letter(recipients, kind, subject, body, actor.UserId?.ToString(), actor.Role, actor.RequestId, toInvited));
         }
     }
 

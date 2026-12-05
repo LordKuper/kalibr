@@ -1,0 +1,2074 @@
+diff --git a/.asd/sprints/009-asd-update/test-plan.md b/.asd/sprints/009-asd-update/test-plan.md
+index 3ac1adee..c7cdb191 100644
+--- a/.asd/sprints/009-asd-update/test-plan.md
++++ b/.asd/sprints/009-asd-update/test-plan.md
+@@ -14,6 +14,8 @@ responsibility:
+ | 2 | e240c3f3 | delta since entry 1 |
+ | 3 | faed1825 | delta since entry 2 |
+ | 4 | 046b2295 | delta since entry 3 |
++| 5 | 8c5a8f4a | delta since entry 4 |
++| 6 | c06302c6 | delta since entry 5 |
+ 
+ До выбора новых проверок запущены существующие серверный и веб-наборы на `d782a17ef3ca1715731264330386229686e35bfa`. Платформа, управление пользователями, продвижение, рабочий стол, OpenAPI и общие компоненты SPA затронуты одновременно. После применения исключений consumer-review в diff 158 файлов, среди которых есть изменения от обновления ASD. Прогоны использовали рабочие команды проекта, веб-набор запускался под Node 24.15.0 и npm 11.12.1. Для следующего полного прогона запускать сервер и веб по очереди.
+ 
+@@ -23,6 +25,10 @@ responsibility:
+ 
+ В записи 4 предварительный прогон `npm --prefix web test -- src/features/users src/features/desk` на `004e5040ea0e1f7faea883027e06598c5da3932d` прошёл: 298 из 298 в 24 файлах, exit 0. HEAD совпал до и после прогона, пути к коду, тестам и заглушкам были чисты. Семь ожидаемых сбоев на прежнем коде описаны в записи 3 и в адресной перепроверке после ревью ниже.
+ 
++В записи 5 предварительный прогон `npm --prefix web test -- src/app src/features/auth src/features/career src/features/desk src/features/org-import src/features/org-structure src/features/positions src/features/promotion src/features/users` на `4097865ba2f57d0d3bf12d59ffb45e81ee77cd9e` охватил 84 веб-файла, 869 из 872 тестов прошли, exit 1. Пути к рабочему коду, тестам, OpenAPI и заглушкам были чисты до и после. Три сценария в `userMail.test.tsx` исчерпали 5000 мс, сбоев утверждений не было.
++
++В записи 6 предварительный прогон `npm --prefix web test -- --maxWorkers=6 src/app src/features/auth src/features/career src/features/desk src/features/org-import src/features/org-structure src/features/positions src/features/promotion src/features/users` на `6428aae815655fff8e18559edf4f02f744471df1` прошёл: 873 из 873 в 84 файлах, exit 0. HEAD совпал до и после прогона, пути к коду, тестам, OpenAPI и заглушкам были чисты с учётом неотслеживаемых файлов. Повтор исправил запись кода завершения раннера.
++
+ ## Area runs
+ 
+ | Stage | Area | Command | Relevant paths | State | HEAD | Result |
+@@ -35,8 +41,8 @@ responsibility:
+ 
+ | Change | Material risk | Chosen check | Decision | Reason |
+ |---|---|---|---|---|
+-| AC-3, AC-5, AC-8 · Подтверждение замены ссылки при устаревшем кэше SMTP | Приглашение или сброс пароля отзывает прежнюю ссылку до согласия отправителя | Компонентный | none | Два варианта в `userMail.test.tsx` и сценарий в `DeskPage.test.tsx` на прежнем коде обнаружили POST при первом клике. В текущем коде они проверяют предупреждение, отмену без POST, один POST после подтверждения и показ черновика из ручного ответа. Подключение подразделения использует тот же хук повторной отправки и отдельно проверяет открытие диалога в обоих режимах. |
+-| AC-3, AC-5 · Ожидание режима доставки | Действие недоступно, а пользователь не видит причину | Компонентный | none | Четыре действующих сценария в `userMail.test.tsx`, `DeskPage.test.tsx` и `ConnectUnitPage.test.tsx` на прежнем коде не нашли видимый `role="status"`. На текущем коде они проверяют видимость текста, отсутствие POST до ответа и исчезновение пояснения после загрузки. |
++| AC-3, AC-5 · Истечение сессии с открытым предупреждением | Предупреждение старой страницы остаётся доступным над формой входа | Компонентный через маршрутизатор | none | Действующий сценарий в `authFlow.test.tsx` завершался сбоем до исправления D-1 (доказательство в записи 5). Теперь после 401 видна форма входа, а предупреждение закрывается. |
++| AC-3, AC-5, AC-10 и обычные несохранённые формы | Закрытие своего подтверждения затрагивает другое окно, отмену или ожидающий переход | Компонентный и сверка вызова | none | Удаление провайдера вызывает `destroy()` только у своего экземпляра окна. В `DeskPage.test.tsx` отдельно проверяется сохранение независимого окна при уходе из подтверждения выдачи. `leaveGuard.test.tsx` проверяет отмену и повторное открытие, обычный уход и переход после завершения сохранения. `userMail.test.tsx` проверяет Back и локальное закрытие во время выдачи. Связанный сценарий в `RatingMessagesPage.test.tsx` проходит под StrictMode. |
+ 
+ ## Removed tests
+ 
+@@ -59,7 +65,7 @@ responsibility:
+ - Lint / build: pass — `npm --prefix web run lint`, `dotnet build Kalibr.slnx --tl:off` и `npm --prefix web run build` завершились с кодом 0. Сборка .NET без предупреждений.
+ - Allowance: проверки охватывают выдачу доступа и безопасное локальное восстановление с PostgreSQL, полный переход к круговой оценке без SMTP, адресность сообщений при SMTP, обнаружение действий комиссии и временное хранение черновика в веб-интерфейсе. Две детерминированные гонки и общие фикстуры обслуживают разные серверные контракты.
+ - HEAD: b9ed4f4cc8078096a191549e1843842d8a95e6c2
+-- Line delta: tests +1066/−45 (net 1021); other +7420/−3931 (net 3489)
++- Line delta: tests +1716/−87 (net 1629); other +7743/−4001 (net 3742)
+ 
+ Адресная перепроверка после ревью wave-1/iter-01. Идентификаторы версий совпали до и после прогонов. Пути к рабочему коду, тестам и заглушкам были чисты.
+ 
+@@ -113,9 +119,47 @@ responsibility:
+ - HEAD: 0c2cc2f18bada87f74c681b5a07f51721428824e
+ - Line delta: tests +1066/−45 (net 1021); other +7420/−3931 (net 3489).
+ 
++Адресные прогоны fail-first выполнены теми же тестами в изолированных снимках исходников.
++
++- A, `dfb0eeb3`: `npm --prefix web test -- src/features/users/userMail.test.tsx src/features/desk/DeskPage.test.tsx src/features/desk/ConnectUnitPage.test.tsx src/features/desk/OnboardEmployeePage.test.tsx src/features/promotion/RatingMessagesPage.test.tsx -t 'cached SMTP|unit change|holds Back|warns before Escape|keeps the invitation'` → exit 1, 10 ожидаемых сбоев. Помимо строк таблицы, три расширенных варианта `confirms and handles a manual response with cached SMTP enabled` (Users: приглашение и восстановление, Desk: приглашение) на Back оставили подтверждение доступным.
++- B, `0b93977b`: `npm --prefix web test -- src/features/users/userMail.test.tsx -t 'rechecks a close'` → exit 1, один ожидаемый сбой.
++
++Контрольный прогон после ревью wave-1/iter-03. HEAD совпал до и после прогона. Пути к рабочему коду, тестам, OpenAPI и заглушкам, включая неотслеживаемые файлы, были чисты.
++
++- Command: `npm --prefix web test -- src/app src/features/users src/features/desk src/features/promotion`
++- Scope: impacted
++- Scope evidence: дельта затрагивает общий guard и модальные окна, выдачу ссылок администратора, рабочий стол, мастер подключения и сводку круговой оценки. Выбраны общие и затронутые области SPA. Сервер, OpenAPI и общий запуск тестов не изменились.
++- Result: pass — 407 из 407 тестов в 41 файле, exit 0. Сбоев и пропусков нет. В выводе были сообщения jsdom о `getComputedStyle` с псевдоэлементами.
++- Lint / build: pass — `npm --prefix web run lint` и `npm --prefix web run build` завершились с кодом 0.
++- Allowance: тесты проверяют два момента ухода при выдаче, отдельный запрос закрытия, несколько непереданных ссылок и совместимость общего guard с действующими формами. Расширенные сценарии проверки отмены и подтверждения продолжают использовать прежние фикстуры.
++- HEAD: 37d9a925202311ce95a6035830f768cafa57c137
++
++Контрольный прогон записи 5. HEAD совпал до и после прогона. Пути к рабочему коду, тестам, OpenAPI и заглушкам были чисты с учётом неотслеживаемых файлов.
++
++- Command: `npm --prefix web test -- --maxWorkers=6 src/app src/features/auth src/features/career src/features/desk src/features/org-import src/features/org-structure src/features/positions src/features/promotion src/features/users`
++- Scope: impacted
++- Scope evidence: трассировка `leaveGuard`, `AppModal`, `PreparedMail` и `AppShell` охватила оболочку, маршрутизатор и перечисленные области. Единственный веб-файл вне набора, `ApiError.test.ts`, проверяет неизменённое преобразование ответов API. Сервер, OpenAPI и общая настройка Vitest не менялись. Первая попытка при штатном параллелизме дала таймаут одного сценария `userMail` и ожидания строки в новом тесте. Перед следующим прогоном ожидание привязали к появлению строки, число воркеров ограничили шестью.
++- Result: fail — 872 прошло, 1 сбой, 0 пропусков из 873 в 84 файлах, exit 1. Первый сбой D-1: `AssertionError: expected [ …(2) ] to not include <div role="dialog" …(5)>…(1)</div>`. Остальные сценарии, включая три прежних таймаута, прошли. Раннер также вывел сообщения jsdom, предупреждения Ant Design об устаревших свойствах модального окна и сообщение React о вызове маршрутизатора вне `act` в новом тесте.
++- Lint / build: pass — `npm --prefix web run lint`, `dotnet build Kalibr.slnx --tl:off` и `npm --prefix web run build` завершились с кодом 0. Сборка .NET без предупреждений и ошибок.
++- Allowance: новый тест покрывает повторный вход после истечения сессии, пока открыто предупреждение о потере одноразового текста (AC-3, AC-5). Действующие проверки общей защиты форм и отмены выдачи переиспользованы.
++- HEAD: 990eafa83f75836730db6409356885238d3b178e
++
+ ## Defects
+ 
+ | ID | Entry | Location | Symptom | Failing test | Status | Fix commit |
+ |---|---|---|---|---|---|---|
++| D-1 | 5 | `web/src/app/leaveGuard.tsx` | После 401 экран входа показан, предупреждение о потере одноразового текста остаётся доступным. Первый сбой: `AssertionError: expected [ …(2) ] to not include <div role="dialog" …(5)>…(1)</div>` | `authFlow.test.tsx: dismisses the one-time draft warning when a session expires (AC-3, AC-5)` | fixed | `88d560f1` |
+ 
+ Предварительный прогон выявил расхождения в тестовых таблицах, фикстурах и ожидаемых формулировках. Два сбоя первого адресного прогона относились к новой тестовой настройке и исправлены. В адресных проверках отклонений реализации от критериев приёмки не выявлено.
++
++Контрольный прогон записи 6. Перед запуском `suite-git-check` подтвердил ожидаемый HEAD; тестовый набор запускался с Node 24.15.0.
++
++- Command: `npm --prefix web test -- --maxWorkers=6 src/app src/features/auth src/features/career src/features/desk src/features/org-import src/features/org-structure src/features/positions src/features/promotion src/features/users`.
++- Scope: impacted
++- Scope evidence: проверены оболочка и перечисленные затронутые области SPA, включая переход на вход при истечении сессии с открытым предупреждением о потере одноразового текста. Серверные тесты и остальные веб-модули эта дельта не затрагивает.
++- Result: pass — 873 из 873 тестов в 84 файлах, exit 0. Сбоев и пропусков нет. В выводе были сообщения jsdom о `getComputedStyle` с псевдоэлементами.
++- Lint / build: pass — `npm --prefix web run lint`, `dotnet build Kalibr.slnx --tl:off` и `npm --prefix web run build` завершились с кодом 0. Сборка .NET без предупреждений и ошибок.
++- Smoke: skipped — в `commands.yaml` команда `smoke` не задана.
++- Allowance: проверен сценарий очистки предупреждения после 401 и перехода на вход (AC-3, AC-5); существующие тесты оболочки и выдачи ссылок прогнаны совместно.
++- HEAD: fcad9f8bb1f72255f21caaa9e82077f6b996f23c
++- Line delta: tests +1066/−45 (net 1021); other +7420/−3931 (net 3489).
+diff --git a/web/src/app/AppModal.tsx b/web/src/app/AppModal.tsx
+index 6ec2091d..e4a8a0df 100644
+--- a/web/src/app/AppModal.tsx
++++ b/web/src/app/AppModal.tsx
+@@ -28,19 +28,22 @@ function focusEntry(dialog: HTMLElement, body: HTMLElement) {
+ /**
+  * The application's dialog: antd `Modal` that, once opened, moves focus to its first form field, or to the primary
+  * footer button when it has no field. A field that appears after the opening, as when a record is still loading, gets
+- * the focus too, unless the user has already moved it inside the dialog. Re-renders never move focus. A form changed
+- * in the dialog, or `isUnsaved`, makes closing it by the cross, Escape or the scrim ask for confirmation.
++ * the focus too, unless the user has already moved it inside the dialog. Re-renders never move focus. Closing by
++ * the cross, Escape or the scrim checks for unsaved edits, pending issuance or protected prepared mail.
+  */
+ export function AppModal({
+   afterOpenChange,
+   children,
+   isUnsaved = false,
++  protectPreparedMail = false,
+   onCancel,
+   ...props
+-}: ModalProps & { isUnsaved?: boolean }) {
++}: ModalProps & { isUnsaved?: boolean; protectPreparedMail?: boolean }) {
+   const [isTouched, setIsTouched] = useState(false);
+   const isModalUnsaved = !!props.open && (isTouched || isUnsaved);
+-  const { confirmLeave } = useLeaveGuard({ isUnsaved: isModalUnsaved });
++  const { confirmLeave, isPreparingMail } = useLeaveGuard({
++    isUnsaved: isModalUnsaved,
++  });
+   const bodyRef = useRef<HTMLDivElement>(null);
+   const stopWaiting = useRef<() => void>(() => {});
+   useEffect(() => () => stopWaiting.current(), []);
+@@ -75,8 +78,9 @@ export function AppModal({
+       onCancel={(event) => {
+         if (event.defaultPrevented) return;
+         const close = () => onCancel?.(event);
+-        if (isModalUnsaved) confirmLeave(close);
+-        else close();
++        if (isModalUnsaved || protectPreparedMail || isPreparingMail()) {
++          confirmLeave(close);
++        } else close();
+       }}
+     >
+       <Form.Provider
+diff --git a/web/src/app/PreparedMail.tsx b/web/src/app/PreparedMail.tsx
+index 2de4021b..b4d5e245 100644
+--- a/web/src/app/PreparedMail.tsx
++++ b/web/src/app/PreparedMail.tsx
+@@ -1,5 +1,6 @@
+ import { Alert, App, Button, Flex, Input, Typography } from "antd";
+-import { useEffect, useId, useState } from "react";
++import { useEffect, useId, useReducer, useState } from "react";
++import { useLeaveGuard } from "./leaveGuard";
+ 
+ const DATE_TIME = new Intl.DateTimeFormat("ru-RU", {
+   dateStyle: "short",
+@@ -25,30 +26,66 @@ function mailtoOf({ recipient, subject, body }: PreparedMessage) {
+   return `mailto:${address}?subject=${header}&body=${text}`;
+ }
+ 
++function useMailboxClock(expiresAt: number) {
++  const [now, setNow] = useState(Date.now);
++  useEffect(() => {
++    if (!(expiresAt > now)) return;
++    const timer = window.setTimeout(
++      () => setNow(Date.now()),
++      Math.min(expiresAt - Date.now(), MAX_TIMEOUT),
++    );
++    return () => window.clearTimeout(timer);
++  }, [expiresAt, now]);
++  return now;
++}
++
++/**
++ * Protects live one-time messages until they are copied or removed. Register the whole result, including rows
++ * outside the visible table page. Use the same message object when reporting a successful copy.
++ */
++export function usePreparedMailGuard(
++  mails: readonly Pick<PreparedMessage, "expiresAt">[],
++) {
++  const [copied] = useState(() => new WeakSet<object>());
++  const [, update] = useReducer((current: number) => current + 1, 0);
++  let expiresAt = 0;
++  for (const mail of mails) {
++    if (copied.has(mail)) continue;
++    expiresAt = Math.max(expiresAt, Date.parse(mail.expiresAt ?? "") || 0);
++  }
++  const now = useMailboxClock(expiresAt);
++  const guard = useLeaveGuard({
++    isUnsaved: false,
++    mailExpiresAt: expiresAt > now ? expiresAt : undefined,
++  });
++  return {
++    confirmLeave: guard.confirmLeave,
++    markCopied: (mail: Pick<PreparedMessage, "expiresAt">) => {
++      copied.add(mail);
++      update();
++    },
++  };
++}
++
+ /** Displays the one text used for both clipboard and the draft in the user's mail client. */
+ export function PreparedMail({
+   mail,
+   inTable = false,
++  onCopied,
+ }: {
+   mail: PreparedMessage;
+   inTable?: boolean;
++  onCopied: () => void;
+ }) {
+   const fieldId = useId();
+   const { message } = App.useApp();
+   const expiresAt = Date.parse(mail.expiresAt ?? "");
+-  const [now, setNow] = useState(Date.now);
+-  useEffect(() => {
+-    if (!(expiresAt > now)) return;
+-    const timer = window.setTimeout(
+-      () => setNow(Date.now()),
+-      Math.min(expiresAt - Date.now(), MAX_TIMEOUT),
+-    );
+-    return () => window.clearTimeout(timer);
+-  }, [expiresAt, now]);
++  const now = useMailboxClock(expiresAt);
+ 
+   async function copy() {
+     try {
+       await navigator.clipboard.writeText(mail.body);
++      onCopied();
+       void message.success("Текст скопирован");
+     } catch {
+       const field = document.getElementById(fieldId);
+diff --git a/web/src/app/authFlow.test.tsx b/web/src/app/authFlow.test.tsx
+index 3872b3d4..bff87b20 100644
+--- a/web/src/app/authFlow.test.tsx
++++ b/web/src/app/authFlow.test.tsx
+@@ -1,4 +1,4 @@
+-import { render, screen } from "@testing-library/react";
++import { act, fireEvent, render, screen } from "@testing-library/react";
+ import userEvent from "@testing-library/user-event";
+ import { RouterProvider } from "react-router";
+ import { beforeEach, describe, expect, it } from "vitest";
+@@ -7,6 +7,11 @@ import { queryClient } from "../api/queryClient";
+ import { currentUserQueryKey } from "../features/auth/useCurrentUser";
+ import { paths } from "../features/org-structure/paths";
+ import { deferred, fakeApi, problem } from "../test/fakeApi";
++import {
++  findConfirmation,
++  finishClosing,
++  MAIL_LOSS,
++} from "../test/guardedRoutes";
+ import { HOME_PATH, LOGIN_PATH } from "./featureContract";
+ import { Providers } from "./Providers";
+ import { router } from "./router";
+@@ -227,4 +232,66 @@ describe("session ended mid-session (AC-6, AC-13)", () => {
+     expect(queryClient.getQueryData(MARKER_KEY)).toBeUndefined();
+     expect(window.history.length).toBe(entriesBefore);
+   });
++
++  it("dismisses the one-time draft warning when a session expires (AC-3, AC-5)", async () => {
++    const invited = {
++      id: "invited",
++      email: "invited@test.local",
++      roles: [],
++      employeeId: null,
++      employeeName: null,
++      version: 3,
++      isBlocked: false,
++      isInvited: true,
++      mailSent: null,
++    };
++    const usersResponse = { items: [invited], total: 1, page: 1, pageSize: 20 };
++    fakeApi.on("GET /api/v1/auth/me", () =>
++      Response.json({ ...ACCOUNT, roles: ["GlobalAdmin"] }),
++    );
++    fakeApi.on("GET /api/v1/users", () => Response.json(usersResponse));
++    fakeApi.on("GET /api/v1/employees", () =>
++      Response.json({ ...usersResponse, items: [], total: 0 }),
++    );
++    fakeApi.on("GET /api/v1/mail-settings", () =>
++      Response.json({ smtpEnabled: false }),
++    );
++    fakeApi.on("POST /api/v1/users/invited/resend-invitation", () =>
++      Response.json({
++        ...invited,
++        preparedMail: {
++          recipient: invited.email,
++          subject: "Приглашение",
++          body: "https://kalibr.test/accept-invitation#token=test-only",
++          expiresAt: "2099-12-01T10:00:00Z",
++        },
++      }),
++    );
++    await openApp("/users");
++    await screen.findByText(invited.email);
++    fireEvent.click(
++      screen.getByRole("button", {
++        name: `Действия с пользователем ${invited.email}`,
++      }),
++    );
++    fireEvent.click(
++      await screen.findByRole("menuitem", { name: /Создать приглашение/ }),
++    );
++    fireEvent.click(
++      await screen.findByRole("button", { name: "Создать ссылку" }),
++    );
++    await screen.findByLabelText("Текст сообщения");
++    await act(() => router.navigate(paths.tree));
++    const warning = await findConfirmation(MAIL_LOSS);
++
++    fakeApi.on("GET /api/v1/users", () => problem(401));
++    await api.GET("/api/v1/users", {
++      params: { query: { page: 1, pageSize: 1 } },
++    });
++
++    expect(
++      await screen.findByRole("heading", { name: SIGN_IN_HEADING }),
++    ).toBeVisible();
++    await finishClosing(warning);
++  });
+ });
+diff --git a/web/src/app/leaveGuard.test.tsx b/web/src/app/leaveGuard.test.tsx
+index 567e7fe3..bf85b17d 100644
+--- a/web/src/app/leaveGuard.test.tsx
++++ b/web/src/app/leaveGuard.test.tsx
+@@ -43,7 +43,9 @@ async function dialogGone() {
+ 
+ function Screen() {
+   const [edits, setEdits] = useState<LeaveEdits>({ isUnsaved: false });
++  const [secondFormChanged, setSecondFormChanged] = useState(false);
+   const { confirmLeave, leaveAfterSave } = useLeaveGuard(edits);
++  useLeaveGuard({ isUnsaved: secondFormChanged });
+   const navigate = useNavigate();
+   return (
+     <div>
+@@ -51,6 +53,9 @@ function Screen() {
+       <button type="button" onClick={() => setEdits({ isUnsaved: true })}>
+         править
+       </button>
++      <button type="button" onClick={() => setSecondFormChanged(true)}>
++        править вторую форму
++      </button>
+       <button
+         type="button"
+         onClick={() => setEdits({ isUnsaved: true, isSaving: true })}
+@@ -208,6 +213,22 @@ describe("the guard against losing edits (AC-61)", () => {
+     expect(await screen.findByText("Другая страница")).toBeInTheDocument();
+   });
+ 
++  it("uses one warning for a second unsaved form after the first form saves (AC-61)", async () => {
++    const { user } = renderGuarded();
++    await user.click(
++      screen.getByRole("button", { name: "править вторую форму" }),
++    );
++    await user.click(screen.getByRole("button", { name: "сохранять" }));
++    await user.click(screen.getByRole("link", { name: "ссылка" }));
++
++    expect(screen.queryByRole("dialog")).toBeNull();
++    await user.click(screen.getByRole("button", { name: "сохранено" }));
++    await screen.findByRole("dialog", { name: DIALOG_TITLE });
++    expect(screen.getAllByRole("dialog")).toHaveLength(1);
++    await user.click(screen.getByRole("button", { name: LEAVE }));
++    expect(await screen.findByText("Другая страница")).toBeVisible();
++  });
++
+   it("lets a move that follows the caller's own save go without asking", async () => {
+     const { router, user } = renderGuarded();
+     await user.click(screen.getByRole("button", { name: "править" }));
+diff --git a/web/src/app/leaveGuard.tsx b/web/src/app/leaveGuard.tsx
+index a2f1ff18..5f68aeb1 100644
+--- a/web/src/app/leaveGuard.tsx
++++ b/web/src/app/leaveGuard.tsx
+@@ -6,6 +6,7 @@ import {
+   useContext,
+   useEffect,
+   useId,
++  useLayoutEffect,
+   useMemo,
+   useReducer,
+   useRef,
+@@ -19,21 +20,30 @@ export interface LeaveEdits {
+   isUnsaved: boolean;
+   /** A save is in flight: leaving waits for it. */
+   isSaving?: boolean;
++  /** Latest expiry of an uncopied one-time message on the screen. */
++  mailExpiresAt?: number;
+ }
+ 
+ /** Edits of a screen with nothing to lose. */
+ export const NO_LEAVE_EDITS: LeaveEdits = { isUnsaved: false, isSaving: false };
+ 
+ interface LeaveGuard {
+-  setEdits: (id: string, edits: LeaveEdits | undefined) => void;
+-  confirmLeave: (action: () => void) => void;
++  setEdits: (id: string, edits: GuardEntry | undefined) => void;
++  confirmLeave: (
++    action: () => void,
++    options?: { keepsPreparedMail: boolean },
++  ) => void;
+   leaveAfterSave: (action: () => void) => void;
++  isPreparingMail: () => boolean;
+ }
+ 
++type GuardEntry = LeaveEdits & { isPreparingMail?: boolean };
++
+ const NO_GUARD: LeaveGuard = {
+   setEdits: () => {},
+   confirmLeave: (action) => action(),
+   leaveAfterSave: (action) => action(),
++  isPreparingMail: () => false,
+ };
+ 
+ const LeaveGuardContext = createContext<LeaveGuard>(NO_GUARD);
+@@ -46,44 +56,89 @@ const DIALOG = {
+   stay: "Остаться",
+ };
+ 
++const PREPARED_MAIL_DIALOG = {
++  title: "Закрыть подготовленный текст?",
++  content:
++    "Текст с одноразовой ссылкой нельзя будет открыть снова. Если он вам ещё нужен, останьтесь и скопируйте его.",
++  leave: "Уйти",
++};
++
+ function warnBeforeUnload(event: BeforeUnloadEvent) {
+   event.preventDefault();
+   event.returnValue = true;
+ }
+ 
+ /**
+- * The single guard against losing edits: asks for confirmation on router navigation, wizard steps, sign-out and closing
+- * a dialog, and lets the browser warn on closing or reloading the tab. Never forbids leaving.
++ * The single guard against losing edits or one-time messages when leaving an app screen or closing the tab.
+  */
+ export function LeaveGuardProvider({ children }: { children: ReactNode }) {
+   const { modal } = App.useApp();
+-  const edits = useRef(new Map<string, LeaveEdits>());
++  const edits = useRef(new Map<string, GuardEntry>());
+   const [, rerender] = useReducer((tick: number) => tick + 1, 0);
+-  const isDialogOpen = useRef(false);
++  const openDialog = useRef<{
++    kind: "local" | "router";
++    instance: ReturnType<typeof modal.confirm>;
++  } | null>(null);
++  const pendingLocalLeave = useRef<(() => void) | null>(null);
+   const isPassed = useRef(false);
+ 
++  useLayoutEffect(
++    () => () => {
++      const dialog = openDialog.current;
++      openDialog.current = null;
++      pendingLocalLeave.current = null;
++      dialog?.instance.destroy();
++    },
++    [],
++  );
++
+   const isUnsaved = useCallback(
+     () => [...edits.current.values()].some((entry) => entry.isUnsaved),
+     [],
+   );
+-  const isSaving = () =>
+-    [...edits.current.values()].some((entry) => entry.isSaving);
+-  const isGuarded = isUnsaved() || isSaving();
++  const isSaving = useCallback(
++    () => [...edits.current.values()].some((entry) => entry.isSaving),
++    [],
++  );
++  const isPreparingMail = useCallback(
++    () => [...edits.current.values()].some((entry) => entry.isPreparingMail),
++    [],
++  );
++  const hasPreparedMail = useCallback(() => {
++    const now = Date.now();
++    return [...edits.current.values()].some(
++      (entry) => (entry.mailExpiresAt ?? 0) > now,
++    );
++  }, []);
++  const isSavingNow = isSaving();
++  const isGuarded = isUnsaved() || isSavingNow || hasPreparedMail();
+ 
+-  const setEdits = useCallback((id: string, next: LeaveEdits | undefined) => {
++  const setEdits = useCallback((id: string, next: GuardEntry | undefined) => {
+     if (next) edits.current.set(id, next);
+     else edits.current.delete(id);
+     rerender();
+   }, []);
+ 
+   const ask = useCallback(
+-    (onLeave: () => void, onStay?: () => void) => {
+-      if (isDialogOpen.current) return;
+-      isDialogOpen.current = true;
+-      modal.confirm({
+-        title: DIALOG.title,
+-        content: DIALOG.content,
+-        okText: DIALOG.leave,
++    (onLeave: () => void, onStay?: () => void, keepsPreparedMail = false) => {
++      const losesMail = !keepsPreparedMail && hasPreparedMail();
++      const losesEdits = isUnsaved();
++      if (!losesMail && !losesEdits) {
++        onLeave();
++        return;
++      }
++      if (openDialog.current) {
++        if (openDialog.current.kind === "local") onStay?.();
++        return;
++      }
++      const dialog = losesMail ? PREPARED_MAIL_DIALOG : DIALOG;
++      const instance = modal.confirm({
++        title: dialog.title,
++        content:
++          losesMail && losesEdits
++            ? `${dialog.content} Несохранённые правки будут потеряны.`
++            : dialog.content,
++        okText: dialog.leave,
+         okType: "default",
+         cancelText: DIALOG.stay,
+         cancelButtonProps: { type: "primary" },
+@@ -95,19 +150,35 @@ export function LeaveGuardProvider({ children }: { children: ReactNode }) {
+             <CancelBtn />
+           </>
+         ),
+-        onOk: onLeave,
+-        onCancel: onStay,
++        onOk: () => {
++          if (openDialog.current?.instance !== instance) return;
++          return onLeave();
++        },
++        onCancel: () => {
++          if (openDialog.current?.instance !== instance) return;
++          return onStay?.();
++        },
+         afterClose: () => {
+-          isDialogOpen.current = false;
++          if (openDialog.current?.instance === instance)
++            openDialog.current = null;
+         },
+       });
++      openDialog.current = { kind: onStay ? "router" : "local", instance };
+     },
+-    [modal],
++    [hasPreparedMail, isUnsaved, modal],
+   );
+ 
+-  const confirmLeave = useCallback(
+-    (action: () => void) => (isUnsaved() ? ask(action) : action()),
+-    [ask, isUnsaved],
++  const confirmLeave: LeaveGuard["confirmLeave"] = useCallback(
++    (action, options) => {
++      const leave = () => ask(action, undefined, options?.keepsPreparedMail);
++      if (isPreparingMail()) {
++        pendingLocalLeave.current = leave;
++        return;
++      }
++      pendingLocalLeave.current = null;
++      leave();
++    },
++    [ask, isPreparingMail],
+   );
+ 
+   const leaveAfterSave = useCallback((action: () => void) => {
+@@ -119,10 +190,8 @@ export function LeaveGuardProvider({ children }: { children: ReactNode }) {
+   }, []);
+ 
+   const blocker = useBlocker(({ currentLocation, nextLocation }) => {
+-    if (isPassed.current) {
+-      isPassed.current = false;
+-      return false;
+-    }
++    const passed = isPassed.current;
++    isPassed.current = false;
+     if (nextLocation.pathname === LOGIN_PATH) return false;
+     if (
+       nextLocation.pathname === currentLocation.pathname &&
+@@ -130,25 +199,34 @@ export function LeaveGuardProvider({ children }: { children: ReactNode }) {
+     ) {
+       return false;
+     }
+-    return isUnsaved() || isSaving();
++    return (
++      hasPreparedMail() ||
++      isPreparingMail() ||
++      (!passed && (isUnsaved() || isSaving()))
++    );
+   });
+ 
+-  const isSavingNow = isSaving();
+   useEffect(() => {
+-    if (blocker.state !== "blocked" || isSavingNow) return;
+-    if (isUnsaved()) ask(blocker.proceed, blocker.reset);
+-    else blocker.proceed();
+-  }, [ask, blocker, isSavingNow, isUnsaved]);
++    if (isSavingNow || isSaving()) return;
++    const leave = pendingLocalLeave.current;
++    pendingLocalLeave.current = null;
++    if (blocker.state === "blocked") ask(blocker.proceed, blocker.reset);
++    else leave?.();
++  }, [ask, blocker, isSaving, isSavingNow]);
+ 
+-  useEffect(() => {
++  useLayoutEffect(() => {
+     if (!isGuarded) return;
+-    window.addEventListener("beforeunload", warnBeforeUnload);
+-    return () => window.removeEventListener("beforeunload", warnBeforeUnload);
+-  }, [isGuarded]);
++    const warn = (event: BeforeUnloadEvent) => {
++      if (isUnsaved() || isSaving() || hasPreparedMail())
++        warnBeforeUnload(event);
++    };
++    window.addEventListener("beforeunload", warn);
++    return () => window.removeEventListener("beforeunload", warn);
++  }, [hasPreparedMail, isGuarded, isSaving, isUnsaved]);
+ 
+   const guard = useMemo(
+-    () => ({ setEdits, confirmLeave, leaveAfterSave }),
+-    [setEdits, confirmLeave, leaveAfterSave],
++    () => ({ setEdits, confirmLeave, leaveAfterSave, isPreparingMail }),
++    [setEdits, confirmLeave, leaveAfterSave, isPreparingMail],
+   );
+   return (
+     <LeaveGuardContext.Provider value={guard}>
+@@ -159,21 +237,51 @@ export function LeaveGuardProvider({ children }: { children: ReactNode }) {
+ 
+ /**
+  * Registers the caller's edits with the guard until it unmounts (nothing without an argument) and returns the ways to
+- * leave: `confirmLeave` asks when any registered edits are unsaved, `leaveAfterSave` runs a navigation right after the
+- * caller's own successful save without asking.
++ * leave: `confirmLeave` checks for edits or prepared mail, and `leaveAfterSave` skips the form's own warning.
+  */
+ export function useLeaveGuard(registered?: LeaveEdits) {
+   const guard = useContext(LeaveGuardContext);
+   const id = useId();
+   const isUnsaved = registered?.isUnsaved;
+   const isSaving = registered?.isSaving;
++  const mailExpiresAt = registered?.mailExpiresAt;
+   const { setEdits } = guard;
+-  useEffect(() => {
++  useLayoutEffect(() => {
+     if (isUnsaved === undefined) return;
+-    setEdits(id, { isUnsaved, isSaving });
++    setEdits(id, { isUnsaved, isSaving, mailExpiresAt });
+     return () => setEdits(id, undefined);
+-  }, [id, isUnsaved, isSaving, setEdits]);
++  }, [id, isUnsaved, isSaving, mailExpiresAt, setEdits]);
++
++  const { confirmLeave, leaveAfterSave, isPreparingMail } = guard;
++  return { confirmLeave, leaveAfterSave, isPreparingMail };
++}
++
++/**
++ * Holds navigation from the start of issuance until React commits the response or error. A component showing
++ * the response can register its one-time mail before the blocker resumes the pending navigation.
++ */
++export function useMailPreparation() {
++  const { setEdits } = useContext(LeaveGuardContext);
++  const id = useId();
++  const inFlight = useRef(0);
++  const [completion, finish] = useReducer((current: number) => current + 1, 0);
++
++  useLayoutEffect(() => {
++    if (completion !== 0 && inFlight.current === 0) setEdits(id, undefined);
++  }, [completion, id, setEdits]);
++  useLayoutEffect(() => () => setEdits(id, undefined), [id, setEdits]);
+ 
+-  const { confirmLeave, leaveAfterSave } = guard;
+-  return { confirmLeave, leaveAfterSave };
++  return useCallback(
++    async (issue: () => Promise<unknown>) => {
++      inFlight.current += 1;
++      setEdits(id, { isUnsaved: false, isSaving: true, isPreparingMail: true });
++      try {
++        await issue();
++      } finally {
++        inFlight.current -= 1;
++        if (inFlight.current === 0) finish();
++      }
++    },
++    [id, setEdits],
++  );
+ }
+diff --git a/web/src/features/desk/ConnectUnitPage.test.tsx b/web/src/features/desk/ConnectUnitPage.test.tsx
+index 627f8b50..8ba5095f 100644
+--- a/web/src/features/desk/ConnectUnitPage.test.tsx
++++ b/web/src/features/desk/ConnectUnitPage.test.tsx
+@@ -1,10 +1,14 @@
+-import { render, screen, waitFor, within } from "@testing-library/react";
++import { act, screen, waitFor, within } from "@testing-library/react";
+ import userEvent from "@testing-library/user-event";
+-import { createMemoryRouter, RouterProvider } from "react-router";
+ import { beforeEach, describe, expect, it } from "vitest";
+ import { queryClient } from "../../api/queryClient";
+-import { Providers } from "../../app/Providers";
+ import { deferred, fakeApi, problem } from "../../test/fakeApi";
++import {
++  findConfirmation,
++  finishClosing,
++  MAIL_LOSS,
++  renderGuardedRoutes,
++} from "../../test/guardedRoutes";
+ import { LONG_FLOW_TIMEOUT } from "../../test/timeouts";
+ import { ConnectUnitPage } from "./ConnectUnitPage";
+ 
+@@ -90,22 +94,15 @@ function serve(rows: SetupRows = BOTH_PRESENT) {
+   );
+ }
+ 
+-function renderPage() {
+-  render(
+-    <Providers>
+-      <RouterProvider
+-        router={createMemoryRouter(
+-          [
+-            {
+-              path: "/desk/connect-unit/:unitId",
+-              element: <ConnectUnitPage />,
+-            },
+-          ],
+-          { initialEntries: ["/desk/connect-unit/u1"] },
+-        )}
+-      />
+-    </Providers>,
++function renderUnitRoute() {
++  return renderGuardedRoutes(
++    [{ path: "/desk/connect-unit/:unitId", element: <ConnectUnitPage /> }],
++    ["/desk/connect-unit/u1"],
+   );
++}
++
++function renderPage() {
++  renderUnitRoute();
+   return userEvent.setup();
+ }
+ 
+@@ -303,3 +300,51 @@ it("offers retry after a delivery settings error and confirms the manual invitat
+     `"${INVITED_HEAD_ACCOUNT.version}"`,
+   );
+ });
++
++it("closes confirmation on unit change and guards a live invitation when changing units (AC-3, AC-5)", async () => {
++  serve({ ...BOTH_PRESENT, headAccount: INVITED_HEAD_ACCOUNT });
++  fakeApi.on("GET /api/v1/career/org-units/u2/setup", () =>
++    Response.json({
++      ...setupOf(BOTH_PRESENT),
++      unit: [{ id: "u2", name: "Соседняя команда" }],
++    }),
++  );
++  const body = "https://kalibr.test/accept-invitation#token=test-only";
++  fakeApi.on(RESEND_ROUTE, () =>
++    Response.json({
++      ...INVITED_HEAD_ACCOUNT,
++      preparedMail: {
++        recipient: INVITED_HEAD_ACCOUNT.email,
++        subject: "Приглашение",
++        body,
++        expiresAt: "2099-12-01T10:00:00Z",
++      },
++    }),
++  );
++  const { router } = renderUnitRoute();
++  const user = userEvent.setup();
++  const resend = () =>
++    screen.findByRole("button", { name: "Отправить приглашение повторно" });
++  await user.click(await resend());
++  const abandoned = await screen.findByRole("dialog");
++  await act(() => router.navigate("/desk/connect-unit/u2"));
++  expect(await screen.findByText("Соседняя команда")).toBeVisible();
++  await finishClosing(abandoned);
++  expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(0);
++
++  await act(() => router.navigate(-1));
++  await user.click(await resend());
++  await user.click(
++    within(await screen.findByRole("dialog")).getByRole("button", {
++      name: "Отправить",
++    }),
++  );
++  expect(await screen.findByLabelText("Текст сообщения")).toHaveValue(body);
++  await act(() => router.navigate("/desk/connect-unit/u2"));
++  await findConfirmation(MAIL_LOSS);
++  expect(screen.queryByText("Соседняя команда")).toBeNull();
++  await user.click(screen.getByRole("button", { name: "Уйти" }));
++  expect(await screen.findByText("Соседняя команда")).toBeVisible();
++  expect(screen.queryByLabelText("Текст сообщения")).toBeNull();
++  expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(1);
++});
+diff --git a/web/src/features/desk/ConnectUnitPage.tsx b/web/src/features/desk/ConnectUnitPage.tsx
+index 797d8e1d..c2cbc09d 100644
+--- a/web/src/features/desk/ConnectUnitPage.tsx
++++ b/web/src/features/desk/ConnectUnitPage.tsx
+@@ -101,6 +101,10 @@ const ACCOUNT_STATES: Record<Account["state"], string> = {
+ /** «Подключить подразделение»: what the unit lacks to work, row by row, and the action that closes each gap on the spot. */
+ export function ConnectUnitPage() {
+   const { unitId } = useParams();
++  return <ConnectUnit key={unitId} unitId={unitId} />;
++}
++
++function ConnectUnit({ unitId }: { unitId?: string }) {
+   const navigate = useNavigate();
+   const resend = useResendInvitation();
+   const setup = useQuery({
+@@ -135,12 +139,7 @@ export function ConnectUnitPage() {
+         </Typography.Text>
+       )}
+       {unitId ? (
+-        <SetupScreen
+-          key={unitId}
+-          unitId={unitId}
+-          setup={setup}
+-          resend={resend}
+-        />
++        <SetupScreen unitId={unitId} setup={setup} resend={resend} />
+       ) : (
+         <Typography.Text type="secondary">
+           Выберите подразделение, чтобы увидеть, чего ему не хватает.
+diff --git a/web/src/features/desk/CreateAccountForm.tsx b/web/src/features/desk/CreateAccountForm.tsx
+index ae656a40..37f5bfcb 100644
+--- a/web/src/features/desk/CreateAccountForm.tsx
++++ b/web/src/features/desk/CreateAccountForm.tsx
+@@ -5,7 +5,7 @@ import { api } from "../../api/client";
+ import { unwrap } from "../../api/unwrap";
+ import { ErrorAlert } from "../../app/ErrorAlert";
+ import type { UserRole } from "../../app/featureContract";
+-import type { LeaveEdits } from "../../app/leaveGuard";
++import { type LeaveEdits, useMailPreparation } from "../../app/leaveGuard";
+ import { invalidateOrgStructure } from "../org-structure/orgStructureApi";
+ import { UserForm, type UserInput } from "../users/UserForm";
+ import { type UserResponse, usersQueryKey } from "../users/usersApi";
+@@ -37,6 +37,7 @@ export function CreateAccountForm({
+   scenarioActions,
+ }: CreateAccountFormProps) {
+   const queryClient = useQueryClient();
++  const prepareMail = useMailPreparation();
+   const [isDirty, setIsDirty] = useState(false);
+   const create = useMutation({
+     mutationFn: async (input: UserInput) => {
+@@ -64,7 +65,7 @@ export function CreateAccountForm({
+         isNew
+         lockedTo={{ employeeId, roles }}
+         submitLabel={submitLabel}
+-        onSubmit={(input) => create.mutateAsync(input)}
++        onSubmit={(input) => prepareMail(() => create.mutateAsync(input))}
+         onCancel={onCancel}
+         onDirtyChange={setIsDirty}
+         scenarioActions={scenarioActions}
+diff --git a/web/src/features/desk/DeskPage.test.tsx b/web/src/features/desk/DeskPage.test.tsx
+index 9e6a4910..5d00d901 100644
+--- a/web/src/features/desk/DeskPage.test.tsx
++++ b/web/src/features/desk/DeskPage.test.tsx
+@@ -1,4 +1,5 @@
+ import {
++  act,
+   fireEvent,
+   render,
+   screen,
+@@ -6,11 +7,18 @@ import {
+   within,
+ } from "@testing-library/react";
+ import userEvent from "@testing-library/user-event";
+-import { MemoryRouter } from "react-router";
++import { App } from "antd";
++import { MemoryRouter, Outlet } from "react-router";
+ import { beforeEach, describe, expect, it } from "vitest";
+ import { queryClient } from "../../api/queryClient";
+ import { Providers } from "../../app/Providers";
+ import { deferred, fakeApi, problem } from "../../test/fakeApi";
++import {
++  findConfirmation,
++  finishClosing,
++  finishOpening,
++  renderGuardedRoutes,
++} from "../../test/guardedRoutes";
+ import { DeskPage } from "./DeskPage";
+ import type { Desk, DeskGroup, DeskItem, DeskKind } from "./deskApi";
+ 
+@@ -90,6 +98,23 @@ function renderDesk() {
+   );
+ }
+ 
++function WithIndependentDialog() {
++  const { modal } = App.useApp();
++  return (
++    <>
++      <button
++        type="button"
++        onClick={() =>
++          modal.info({ title: "Независимый диалог", okText: "Понятно" })
++        }
++      >
++        Открыть независимый диалог
++      </button>
++      <Outlet />
++    </>
++  );
++}
++
+ beforeEach(() => {
+   queryClient.clear();
+   fakeApi.on(MAIL_SETTINGS, () => Response.json({ smtpEnabled: true }));
+@@ -633,7 +658,18 @@ describe("an invitation sent again from the desk (AC-39, AC-40)", () => {
+       }),
+     );
+     const user = userEvent.setup();
+-    renderDesk();
++    const { router } = renderGuardedRoutes(
++      [
++        {
++          element: <WithIndependentDialog />,
++          children: [
++            { path: "/", element: <h1>Предыдущая страница</h1> },
++            { path: "/desk", element: <DeskPage /> },
++          ],
++        },
++      ],
++      ["/", "/desk"],
++    );
+ 
+     await openResend(user);
+     expect(fakeApi.calls(MAIL_SETTINGS)).toHaveLength(0);
+@@ -651,6 +687,25 @@ describe("an invitation sent again from the desk (AC-39, AC-40)", () => {
+     });
+     expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(0);
+ 
++    await openResend(user);
++    const abandoned = await screen.findByRole("dialog");
++    fireEvent.click(
++      screen.getByRole("button", { name: "Открыть независимый диалог" }),
++    );
++    const independent = await findConfirmation("Независимый диалог");
++    await act(() => router.navigate(-1));
++    expect(
++      screen.getByRole("heading", { name: "Предыдущая страница" }),
++    ).toBeVisible();
++    await finishClosing(abandoned);
++    await finishOpening(independent);
++    expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(0);
++    await user.click(
++      within(independent).getByRole("button", { name: "Понятно" }),
++    );
++    await finishClosing(independent);
++
++    await act(() => router.navigate(1));
+     await openResend(user);
+     expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(0);
+     await confirmResend(user);
+diff --git a/web/src/features/desk/OnboardEmployeePage.test.tsx b/web/src/features/desk/OnboardEmployeePage.test.tsx
+index 0613c53f..9fa6d7bd 100644
+--- a/web/src/features/desk/OnboardEmployeePage.test.tsx
++++ b/web/src/features/desk/OnboardEmployeePage.test.tsx
+@@ -1,11 +1,16 @@
+ import { focusManager, onlineManager } from "@tanstack/react-query";
+-import { act, render, screen, waitFor } from "@testing-library/react";
++import { act, screen, waitFor, within } from "@testing-library/react";
+ import userEvent from "@testing-library/user-event";
+-import { createMemoryRouter, RouterProvider } from "react-router";
+ import { beforeEach, describe, expect, it } from "vitest";
+ import { queryClient } from "../../api/queryClient";
+-import { Providers } from "../../app/Providers";
+ import { deferred, fakeApi, problem } from "../../test/fakeApi";
++import {
++  browserWouldWarn,
++  findConfirmation,
++  finishClosing,
++  MAIL_LOSS,
++  renderGuardedRoutes,
++} from "../../test/guardedRoutes";
+ import { LONG_FLOW_TIMEOUT } from "../../test/timeouts";
+ import { OnboardEmployeePage } from "./OnboardEmployeePage";
+ 
+@@ -88,24 +93,9 @@ function serve() {
+ }
+ 
+ function renderPage() {
+-  render(
+-    <Providers>
+-      <RouterProvider
+-        router={createMemoryRouter(
+-          [
+-            {
+-              path: "/desk/onboard-employee",
+-              element: <OnboardEmployeePage />,
+-            },
+-          ],
+-          {
+-            initialEntries: [
+-              `/desk/onboard-employee?unitId=${UNIT.id}&positionId=${POSITION.id}`,
+-            ],
+-          },
+-        )}
+-      />
+-    </Providers>,
++  renderGuardedRoutes(
++    [{ path: "/desk/onboard-employee", element: <OnboardEmployeePage /> }],
++    [`/desk/onboard-employee?unitId=${UNIT.id}&positionId=${POSITION.id}`],
+   );
+   return userEvent.setup();
+ }
+@@ -318,4 +308,51 @@ describe("the scenario that takes an employee on", {
+       ).not.toBeInTheDocument(),
+     );
+   });
++
++  it("keeps the invitation between wizard steps and asks before starting another employee (AC-3, AC-5)", async () => {
++    serve();
++    const body =
++      "Передайте https://kalibr.test/accept-invitation#token=test-only";
++    fakeApi.on(CREATE_ACCOUNT_ROUTE, () =>
++      Response.json({
++        id: "acc",
++        email: "new@test.local",
++        preparedMail: {
++          recipient: "new@test.local",
++          subject: "Приглашение",
++          body,
++          expiresAt: "2099-12-01T10:00:00Z",
++        },
++      }),
++    );
++    const user = renderPage();
++    await createEmployee(user);
++    await user.type(await screen.findByLabelText("E-mail"), "new@test.local");
++    await user.click(screen.getByRole("button", { name: ACCOUNT_LABEL }));
++    await screen.findByRole("button", {
++      name: "Принять ещё одного сотрудника",
++    });
++    const field = () => screen.getByLabelText("Текст сообщения");
++    expect(field()).toHaveValue(body);
++    await user.click(screen.getByRole("button", { name: "Назад" }));
++    expect(field()).toHaveValue(body);
++    expect(screen.queryByRole("dialog", { name: MAIL_LOSS })).toBeNull();
++    expect(browserWouldWarn()).toBe(true);
++
++    await user.click(screen.getByRole("button", { name: "Далее" }));
++    await user.click(
++      screen.getByRole("button", { name: "Принять ещё одного сотрудника" }),
++    );
++    const warning = await findConfirmation(MAIL_LOSS);
++    await user.click(within(warning).getByRole("button", { name: "Остаться" }));
++    await finishClosing(warning);
++    expect(field()).toHaveValue(body);
++    await user.click(screen.getByRole("button", { name: "Копировать текст" }));
++    await user.click(
++      screen.getByRole("button", { name: "Принять ещё одного сотрудника" }),
++    );
++    expect(await screen.findByLabelText("Фамилия")).toHaveValue("");
++    expect(screen.queryByRole("dialog", { name: MAIL_LOSS })).toBeNull();
++    expect(browserWouldWarn()).toBe(false);
++  });
+ });
+diff --git a/web/src/features/desk/OnboardEmployeePage.tsx b/web/src/features/desk/OnboardEmployeePage.tsx
+index 5cb6429b..7179c93c 100644
+--- a/web/src/features/desk/OnboardEmployeePage.tsx
++++ b/web/src/features/desk/OnboardEmployeePage.tsx
+@@ -11,7 +11,7 @@ import {
+   NO_LEAVE_EDITS,
+   useLeaveGuard,
+ } from "../../app/leaveGuard";
+-import { PreparedMail } from "../../app/PreparedMail";
++import { PreparedMail, usePreparedMailGuard } from "../../app/PreparedMail";
+ import { isStaleVersion } from "../../app/useEditBase";
+ import { useMailSettings } from "../../app/useMailSettings";
+ import { useIsAdmin } from "../auth/useCurrentUser";
+@@ -118,6 +118,14 @@ export function OnboardEmployeePage() {
+   const [round, setRound] = useState(0);
+   const [edits, setEdits] = useState(NO_LEAVE_EDITS);
+   const { confirmLeave, leaveAfterSave } = useLeaveGuard(edits);
++  const isAdmin = useIsAdmin();
++  const preparedMail = isAdmin ? outcome?.account?.preparedMail : undefined;
++  const { markCopied } = usePreparedMailGuard(
++    preparedMail ? [preparedMail] : [],
++  );
++  const onCopied = () => {
++    if (preparedMail) markCopied(preparedMail);
++  };
+   const navigate = useNavigate();
+   const origin = useReturnLink();
+   const selection: Selection = round === 0 ? requested : {};
+@@ -135,7 +143,9 @@ export function OnboardEmployeePage() {
+         current={step}
+         reached={reached}
+         isLocked={edits.isSaving}
+-        onChange={(next) => confirmLeave(() => goTo(next))}
++        onChange={(next) =>
++          confirmLeave(() => goTo(next), { keepsPreparedMail: true })
++        }
+       />
+       {step === EMPLOYEE_STEP && requested.isPending && <Skeleton active />}
+       {step === EMPLOYEE_STEP && !requested.isPending && (
+@@ -164,18 +174,22 @@ export function OnboardEmployeePage() {
+           }}
+           onBack={() => goTo(EMPLOYEE_STEP)}
+           onEditsChange={setEdits}
++          onCopied={onCopied}
+         />
+       )}
+       {step === SUMMARY_STEP && outcome && (
+         <SummaryStep
+           outcome={outcome}
+           onBack={() => goTo(ACCOUNT_STEP)}
+-          onAnother={() => {
+-            setOutcome(undefined);
+-            setIsRefused(false);
+-            setRound((count) => count + 1);
+-            goTo(EMPLOYEE_STEP);
+-          }}
++          onCopied={onCopied}
++          onAnother={() =>
++            confirmLeave(() => {
++              setOutcome(undefined);
++              setIsRefused(false);
++              setRound((count) => count + 1);
++              goTo(EMPLOYEE_STEP);
++            })
++          }
+         />
+       )}
+     </ScenarioPage>
+@@ -360,6 +374,7 @@ interface AccountStepProps {
+   onDone: (outcome: Outcome) => void;
+   onBack: () => void;
+   onEditsChange: (edits: LeaveEdits) => void;
++  onCopied: () => void;
+ }
+ 
+ function AccountStep({
+@@ -367,6 +382,7 @@ function AccountStep({
+   onDone,
+   onBack,
+   onEditsChange,
++  onCopied,
+ }: AccountStepProps) {
+   const { employee, account } = outcome;
+   const isAdmin = useIsAdmin();
+@@ -386,7 +402,7 @@ function AccountStep({
+         <>
+           <ResultTable rows={accountRows(account)} />
+           {isAdmin && account.preparedMail && (
+-            <PreparedMail mail={account.preparedMail} />
++            <PreparedMail mail={account.preparedMail} onCopied={onCopied} />
+           )}
+           <ActionBar start={<Button onClick={onBack}>Назад</Button>}>
+             <Button
+@@ -536,15 +552,21 @@ interface SummaryStepProps {
+   outcome: Outcome;
+   onBack: () => void;
+   onAnother: () => void;
++  onCopied: () => void;
+ }
+ 
+-function SummaryStep({ outcome, onBack, onAnother }: SummaryStepProps) {
++function SummaryStep({
++  outcome,
++  onBack,
++  onAnother,
++  onCopied,
++}: SummaryStepProps) {
+   const isAdmin = useIsAdmin();
+   return (
+     <FormColumn>
+       <ResultTable rows={resultRows(outcome, isAdmin)} />
+       {isAdmin && outcome.account?.preparedMail && (
+-        <PreparedMail mail={outcome.account.preparedMail} />
++        <PreparedMail mail={outcome.account.preparedMail} onCopied={onCopied} />
+       )}
+       <ActionBar start={<Button onClick={onBack}>Назад</Button>}>
+         <Button onClick={onAnother}>Принять ещё одного сотрудника</Button>
+diff --git a/web/src/features/desk/useResendInvitation.ts b/web/src/features/desk/useResendInvitation.ts
+index e2a82621..5a6666e1 100644
+--- a/web/src/features/desk/useResendInvitation.ts
++++ b/web/src/features/desk/useResendInvitation.ts
+@@ -1,6 +1,6 @@
+ import { useMutation, useQueryClient } from "@tanstack/react-query";
+ import { App } from "antd";
+-import { useState } from "react";
++import { useLayoutEffect, useRef, useState } from "react";
+ import { api } from "../../api/client";
+ import { ifMatchOf } from "../../api/ifMatch";
+ import { deskQueryKey } from "../../api/queryClient";
+@@ -8,6 +8,7 @@ import type { components } from "../../api/schema";
+ import { unwrap } from "../../api/unwrap";
+ import { describeApiError } from "../../app/apiErrors";
+ import { destructiveConfirm } from "../../app/destructiveConfirm";
++import { useMailPreparation } from "../../app/leaveGuard";
+ import { useMailSettings } from "../../app/useMailSettings";
+ import { type PreparedAccountMail, usersQueryKey } from "../users/usersApi";
+ 
+@@ -36,14 +37,24 @@ export interface InvitationResend {
+  */
+ export function useResendInvitation(): InvitationResend {
+   const { message, modal } = App.useApp();
++  const prepareMail = useMailPreparation();
+   const mailSettings = useMailSettings();
+   const isManual = mailSettings.data?.smtpEnabled === false;
+   const canSend = mailSettings.isSuccess && !mailSettings.isFetching;
+   const unavailableLabel = mailSettings.isError
+     ? "Выдача ссылки недоступна"
+     : "Уточняем режим доставки…";
++  const confirmation = useRef<ReturnType<typeof modal.confirm> | null>(null);
+   const [prepared, setPrepared] = useState<PreparedAccountMail>();
+   const queryClient = useQueryClient();
++  useLayoutEffect(
++    () => () => {
++      const dialog = confirmation.current;
++      confirmation.current = null;
++      dialog?.destroy();
++    },
++    [],
++  );
+   const resend = useMutation({
+     mutationFn: async (invitation: DeskInvitation) => {
+       const account = unwrap(
+@@ -84,8 +95,9 @@ export function useResendInvitation(): InvitationResend {
+ 
+   return {
+     send: (invitation) => {
+-      if (!canSend || resend.isPending || prepared) return;
+-      modal.confirm({
++      if (!canSend || resend.isPending || prepared || confirmation.current)
++        return;
++      const dialog = modal.confirm({
+         title: isManual
+           ? "Создать новое приглашение?"
+           : "Отправить приглашение повторно?",
+@@ -93,8 +105,17 @@ export function useResendInvitation(): InvitationResend {
+         okText: isManual ? "Создать ссылку" : "Отправить",
+         cancelText: "Отмена",
+         ...destructiveConfirm(false, {}, true),
+-        onOk: () => resend.mutateAsync(invitation).catch(() => undefined),
++        onOk: () => {
++          if (confirmation.current !== dialog) return;
++          return prepareMail(() => resend.mutateAsync(invitation)).catch(
++            () => undefined,
++          );
++        },
++        afterClose: () => {
++          if (confirmation.current === dialog) confirmation.current = null;
++        },
+       });
++      confirmation.current = dialog;
+     },
+     sendingAccountId: resend.isPending
+       ? (resend.variables?.accountId ?? null)
+diff --git a/web/src/features/promotion/RatingMessagesPage.test.tsx b/web/src/features/promotion/RatingMessagesPage.test.tsx
+index f532336b..2511badf 100644
+--- a/web/src/features/promotion/RatingMessagesPage.test.tsx
++++ b/web/src/features/promotion/RatingMessagesPage.test.tsx
+@@ -1,14 +1,21 @@
+-import { render, screen, within } from "@testing-library/react";
++import { act, render, screen, within } from "@testing-library/react";
+ import userEvent from "@testing-library/user-event";
+ import { StrictMode } from "react";
+-import { MemoryRouter, Route, Routes } from "react-router";
++import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
+ import { beforeEach, describe, expect, it, vi } from "vitest";
+ import { queryClient } from "../../api/queryClient";
++import { LeaveGuardProvider } from "../../app/leaveGuard";
+ import { Providers } from "../../app/Providers";
+-import { fakeApi, problem } from "../../test/fakeApi";
++import { deferred, fakeApi, problem } from "../../test/fakeApi";
++import {
++  browserWouldWarn,
++  findConfirmation,
++  finishClosing,
++  MAIL_LOSS,
++} from "../../test/guardedRoutes";
+ import { currentUserQueryKey } from "../auth/useCurrentUser";
+ import { CommissionSessions } from "./CommissionSessions";
+-import type { RatingMessage } from "./promotionApi";
++import { PROMOTION_PAGE_SIZE, type RatingMessage } from "./promotionApi";
+ import { RatingMessagesPage } from "./RatingMessagesPage";
+ 
+ const WAVE = "wave-1";
+@@ -41,21 +48,36 @@ const WITHOUT_TEXT: RatingMessage = {
+ };
+ 
+ function openPage(address = MESSAGE_PATH) {
+-  return render(
++  const router = createMemoryRouter(
++    [
++      {
++        element: (
++          <LeaveGuardProvider>
++            <Outlet />
++          </LeaveGuardProvider>
++        ),
++        children: [
++          {
++            path: "/promotion/rating-messages/:waveId",
++            element: <RatingMessagesPage />,
++          },
++          { path: "/promotion", element: <CommissionSessions /> },
++        ],
++      },
++    ],
++    {
++      initialEntries:
++        address === MESSAGE_PATH ? ["/promotion", address] : [address],
++    },
++  );
++  render(
+     <StrictMode>
+       <Providers>
+-        <MemoryRouter initialEntries={[address]}>
+-          <Routes>
+-            <Route
+-              path="/promotion/rating-messages/:waveId"
+-              element={<RatingMessagesPage />}
+-            />
+-            <Route path="/promotion" element={<CommissionSessions />} />
+-          </Routes>
+-        </MemoryRouter>
++        <RouterProvider router={router} />
+       </Providers>
+     </StrictMode>,
+   );
++  return router;
+ }
+ 
+ beforeEach(() => {
+@@ -160,6 +182,100 @@ describe("manual rating messages (sprint 009 AC-4, AC-5, AC-10)", () => {
+     ).toHaveValue(READY.body);
+   });
+ 
++  it("holds Back until the first preparation returns and protects uncopied messages across pages", async () => {
++    const later = {
++      ...READY,
++      employeeId: "last",
++      employeeName: "Другой оценивающий",
++      body: "https://kalibr.test/accept-invitation#token=another-test-only",
++    };
++    const filler = Array.from(
++      { length: PROMOTION_PAGE_SIZE - 1 },
++      (_, index): RatingMessage => ({
++        ...WITHOUT_TEXT,
++        employeeId: `excluded-${index}`,
++        employeeName: `Исключённый сотрудник ${index}`,
++        status: "Excluded",
++      }),
++    );
++    const response = deferred<Response>();
++    fakeApi.on(PREPARE, () => response.promise);
++    fakeApi.on(COMMISSIONS, () => Response.json({ items: [], total: 0 }));
++    const router = openPage();
++    const user = userEvent.setup();
++    await screen.findByRole("heading", { name: "Круговая оценка" });
++    await act(() => router.navigate(-1));
++    expect(
++      screen.getByRole("heading", { name: "Круговая оценка" }),
++    ).toBeVisible();
++    expect(screen.queryByRole("dialog", { name: MAIL_LOSS })).toBeNull();
++    expect(browserWouldWarn()).toBe(true);
++
++    await act(async () =>
++      response.resolve(Response.json([READY, ...filler, later])),
++    );
++    const warning = await findConfirmation(MAIL_LOSS);
++    await user.click(within(warning).getByRole("button", { name: "Остаться" }));
++    await finishClosing(warning);
++    expect(screen.getByLabelText("Текст сообщения")).toHaveValue(READY.body);
++    expect(screen.queryByText(later.employeeName)).toBeNull();
++    const copy = vi.spyOn(navigator.clipboard, "writeText");
++    await user.click(screen.getByRole("button", { name: "Копировать текст" }));
++    expect(copy).toHaveBeenLastCalledWith(READY.body);
++    expect(browserWouldWarn()).toBe(true);
++
++    await user.click(screen.getByTitle("2"));
++    expect(await screen.findByText(later.employeeName)).toBeVisible();
++    const mailto = screen.getByRole("link", { name: "Подготовить письмо" });
++    mailto.addEventListener("click", (event) => event.preventDefault(), {
++      once: true,
++    });
++    await user.click(mailto);
++    expect(browserWouldWarn()).toBe(true);
++    await user.click(screen.getByRole("button", { name: "Копировать текст" }));
++    expect(copy).toHaveBeenLastCalledWith(later.body);
++    expect(browserWouldWarn()).toBe(false);
++    await act(() => router.navigate(-1));
++    expect(screen.queryByRole("dialog", { name: MAIL_LOSS })).toBeNull();
++    expect(
++      screen.queryByRole("heading", { name: "Круговая оценка" }),
++    ).toBeNull();
++    expect(fakeApi.calls(PREPARE)).toHaveLength(1);
++    copy.mockRestore();
++  });
++
++  it.each(["registered", "expired"] as const)(
++    "allows leaving a %s message without a temporary link that still works",
++    async (kind) => {
++      const expired = kind === "expired";
++      const row = {
++        ...READY,
++        body: expired
++          ? READY.body
++          : "Оцените кандидатов: https://kalibr.test/promotion",
++        expiresAt: expired ? "2000-01-01T10:00:00Z" : null,
++      };
++      fakeApi.on(PREPARE, () => Response.json([row]));
++      fakeApi.on(COMMISSIONS, () => Response.json({ items: [], total: 0 }));
++      const router = openPage();
++      expect(await screen.findByText(READY.employeeName)).toBeVisible();
++      if (expired) {
++        expect(
++          screen.queryByRole("button", { name: "Копировать текст" }),
++        ).toBeNull();
++      } else {
++        expect(screen.getByLabelText("Текст сообщения")).toHaveValue(row.body);
++      }
++      expect(browserWouldWarn()).toBe(false);
++
++      await act(() => router.navigate(-1));
++      expect(screen.queryByRole("dialog", { name: MAIL_LOSS })).toBeNull();
++      expect(
++        screen.queryByRole("heading", { name: "Круговая оценка" }),
++      ).toBeNull();
++    },
++  );
++
+   it("exposes draft, review and missing-feedback actions through commission discovery", async () => {
+     fakeApi.on(COMMISSIONS, () =>
+       Response.json({
+diff --git a/web/src/features/promotion/RatingMessagesPage.tsx b/web/src/features/promotion/RatingMessagesPage.tsx
+index a666da94..8a72dfb1 100644
+--- a/web/src/features/promotion/RatingMessagesPage.tsx
++++ b/web/src/features/promotion/RatingMessagesPage.tsx
+@@ -11,12 +11,13 @@ import {
+   Typography,
+   theme,
+ } from "antd";
+-import { useEffect, useRef, useState } from "react";
++import { useEffect, useLayoutEffect, useRef, useState } from "react";
+ import { Link, useParams } from "react-router";
+ import { ApiError } from "../../api/ApiError";
+ import { destructiveConfirm } from "../../app/destructiveConfirm";
+ import { ErrorAlert } from "../../app/ErrorAlert";
+-import { PreparedMail } from "../../app/PreparedMail";
++import { useMailPreparation } from "../../app/leaveGuard";
++import { PreparedMail, usePreparedMailGuard } from "../../app/PreparedMail";
+ import { contentMaxWidth } from "../../app/theme";
+ import { useCurrentUser } from "../auth/useCurrentUser";
+ import { Panel } from "./Panel";
+@@ -96,6 +97,7 @@ export function RatingMessagesPage() {
+ function RaterMessages({ waveId }: { waveId: string }) {
+   const { modal } = App.useApp();
+   const { token } = theme.useToken();
++  const prepareMail = useMailPreparation();
+   const [prepared, setPrepared] = useState<RatingMessage[] | null>(null);
+   const [busy, setBusy] = useState<string | null>(null);
+   const inFlight = useRef(false);
+@@ -103,25 +105,39 @@ function RaterMessages({ waveId }: { waveId: string }) {
+   const confirmation = useRef<ReturnType<typeof modal.confirm> | null>(null);
+   const [actionError, setActionError] = useState<unknown>(null);
+   const [stale, setStale] = useState(false);
++  const { markCopied } = usePreparedMailGuard(
++    prepared?.filter(
++      (row) =>
++        row.status === "Ready" && row.recipient && row.subject && row.body,
++    ) ?? [],
++  );
+ 
+   useEffect(() => {
+     let active = true;
+-    initialRequest.current ??= prepareRatingMessages(waveId);
+-    void initialRequest.current.then(
+-      (rows) => {
+-        initialRequest.current = null;
++    void prepareMail(async () => {
++      try {
++        initialRequest.current ??= prepareRatingMessages(waveId);
++        const rows = await initialRequest.current;
+         if (active) setPrepared(rows);
+-      },
+-      (error: unknown) => {
+-        initialRequest.current = null;
++      } catch (error) {
+         if (active) setActionError(error);
+-      },
+-    );
++      } finally {
++        initialRequest.current = null;
++      }
++    });
+     return () => {
+       active = false;
+-      confirmation.current?.destroy();
+     };
+-  }, [waveId]);
++  }, [prepareMail, waveId]);
++
++  useLayoutEffect(
++    () => () => {
++      const dialog = confirmation.current;
++      confirmation.current = null;
++      dialog?.destroy();
++    },
++    [],
++  );
+ 
+   async function refresh() {
+     try {
+@@ -165,8 +181,8 @@ function RaterMessages({ waveId }: { waveId: string }) {
+ 
+   function confirmReplacement(row: RatingMessage) {
+     const { employeeId, version } = row;
+-    if (version == null) return;
+-    confirmation.current = modal.confirm({
++    if (version == null || confirmation.current) return;
++    const dialog = modal.confirm({
+       title: `Создать новое приглашение для сотрудника «${row.employeeName}»?`,
+       content:
+         row.status === "PreviouslyIssued"
+@@ -175,17 +191,29 @@ function RaterMessages({ waveId }: { waveId: string }) {
+       okText: "Создать приглашение",
+       cancelText: "Отмена",
+       ...destructiveConfirm(false, {}, true),
+-      onOk: () =>
+-        run(employeeId, async () => {
+-          const fresh = await replaceRatingMessage(waveId, employeeId, version);
+-          setPrepared(
+-            (previous) =>
+-              previous?.map((item) =>
+-                item.employeeId === employeeId ? fresh : item,
+-              ) ?? null,
+-          );
+-        }),
++      onOk: () => {
++        if (confirmation.current !== dialog) return;
++        return prepareMail(() =>
++          run(employeeId, async () => {
++            const fresh = await replaceRatingMessage(
++              waveId,
++              employeeId,
++              version,
++            );
++            setPrepared(
++              (previous) =>
++                previous?.map((item) =>
++                  item.employeeId === employeeId ? fresh : item,
++                ) ?? null,
++            );
++          }),
++        );
++      },
++      afterClose: () => {
++        if (confirmation.current === dialog) confirmation.current = null;
++      },
+     });
++    confirmation.current = dialog;
+   }
+ 
+   if (prepared === null && actionError != null) {
+@@ -194,9 +222,11 @@ function RaterMessages({ waveId }: { waveId: string }) {
+         title="Не удалось подготовить список оценивающих"
+         error={actionError}
+         onRetry={() =>
+-          void run("load", async () => {
+-            setPrepared(await prepareRatingMessages(waveId));
+-          })
++          void prepareMail(() =>
++            run("load", async () => {
++              setPrepared(await prepareRatingMessages(waveId));
++            }),
++          )
+         }
+       />
+     );
+@@ -221,6 +251,7 @@ function RaterMessages({ waveId }: { waveId: string }) {
+             <PreparedMail
+               mail={{ recipient, subject, body, expiresAt }}
+               inTable
++              onCopied={() => markCopied(row)}
+             />
+           ) : (
+             <Typography.Text type="secondary">
+diff --git a/web/src/features/users/PreparedAccountMailModal.tsx b/web/src/features/users/PreparedAccountMailModal.tsx
+index f86f7412..f1fb8ebb 100644
+--- a/web/src/features/users/PreparedAccountMailModal.tsx
++++ b/web/src/features/users/PreparedAccountMailModal.tsx
+@@ -1,6 +1,6 @@
+ import { Button, Flex, Typography } from "antd";
+ import { AppModal } from "../../app/AppModal";
+-import { PreparedMail } from "../../app/PreparedMail";
++import { PreparedMail, usePreparedMailGuard } from "../../app/PreparedMail";
+ import type { PreparedAccountMail } from "./usersApi";
+ 
+ export function PreparedAccountMailModal({
+@@ -12,23 +12,26 @@ export function PreparedAccountMailModal({
+   kind: "invitation" | "reset";
+   onClose: () => void;
+ }) {
++  const { confirmLeave, markCopied } = usePreparedMailGuard([mail]);
++  const close = () => confirmLeave(onClose);
+   return (
+     <AppModal
+       open
++      protectPreparedMail
+       title={
+         kind === "invitation"
+           ? "Приглашение пользователя"
+           : "Восстановление доступа"
+       }
+       onCancel={onClose}
+-      footer={<Button onClick={onClose}>Закрыть</Button>}
++      footer={<Button onClick={close}>Закрыть</Button>}
+     >
+       <Flex vertical gap="middle">
+         <Typography.Text>
+           Проверьте личность получателя и передайте ссылку по доверенному
+           каналу.
+         </Typography.Text>
+-        <PreparedMail mail={mail} />
++        <PreparedMail mail={mail} onCopied={() => markCopied(mail)} />
+       </Flex>
+     </AppModal>
+   );
+diff --git a/web/src/features/users/UserModal.tsx b/web/src/features/users/UserModal.tsx
+index a94b308b..1df1b7af 100644
+--- a/web/src/features/users/UserModal.tsx
++++ b/web/src/features/users/UserModal.tsx
+@@ -7,6 +7,7 @@ import { ifMatchOf } from "../../api/ifMatch";
+ import { unwrap } from "../../api/unwrap";
+ import { AppModal } from "../../app/AppModal";
+ import { ErrorAlert } from "../../app/ErrorAlert";
++import { useMailPreparation } from "../../app/leaveGuard";
+ import { useEditBase } from "../../app/useEditBase";
+ import { invalidateOrgStructure } from "../org-structure/orgStructureApi";
+ import { PreparedAccountMailModal } from "./PreparedAccountMailModal";
+@@ -119,6 +120,7 @@ function UserEditor({
+   const queryClient = useQueryClient();
+   const { message } = App.useApp();
+   const reportMail = useMailReport();
++  const prepareMail = useMailPreparation();
+   const { base: existing, noteSaveFailure } = useEditBase(latest);
+   const save = useMutation({
+     mutationFn: async (account: UserInput) => {
+@@ -182,7 +184,11 @@ function UserEditor({
+         rolesError={rolesError}
+         isNew={!existing}
+         submitLabel={existing ? "Сохранить" : "Создать"}
+-        onSubmit={(input) => save.mutateAsync(input)}
++        onSubmit={(input) =>
++          existing
++            ? save.mutateAsync(input)
++            : prepareMail(() => save.mutateAsync(input))
++        }
+         onCancel={onClose}
+       />
+     </Space>
+diff --git a/web/src/features/users/useSendUserMail.ts b/web/src/features/users/useSendUserMail.ts
+index f7e27583..7859d16b 100644
+--- a/web/src/features/users/useSendUserMail.ts
++++ b/web/src/features/users/useSendUserMail.ts
+@@ -1,11 +1,12 @@
+ import { useMutation, useQueryClient } from "@tanstack/react-query";
+ import { App } from "antd";
+-import { useState } from "react";
++import { useLayoutEffect, useRef, useState } from "react";
+ import { api } from "../../api/client";
+ import { ifMatchOf } from "../../api/ifMatch";
+ import { unwrap } from "../../api/unwrap";
+ import { describeApiError } from "../../app/apiErrors";
+ import { destructiveConfirm } from "../../app/destructiveConfirm";
++import { useMailPreparation } from "../../app/leaveGuard";
+ import { useMailSettings } from "../../app/useMailSettings";
+ import {
+   type PreparedAccountMail,
+@@ -40,15 +41,25 @@ const SENDING_KEY = "send-user-mail";
+  */
+ export function useSendUserMail() {
+   const { message, modal } = App.useApp();
++  const prepareMail = useMailPreparation();
+   const reportMail = useMailReport();
+   const mailSettings = useMailSettings();
+   const isManual = mailSettings.data?.smtpEnabled === false;
+   const canSend = mailSettings.isSuccess && !mailSettings.isFetching;
++  const confirmation = useRef<ReturnType<typeof modal.confirm> | null>(null);
+   const [prepared, setPrepared] = useState<{
+     mail: PreparedAccountMail;
+     kind: "invitation" | "reset";
+   }>();
+   const queryClient = useQueryClient();
++  useLayoutEffect(
++    () => () => {
++      const dialog = confirmation.current;
++      confirmation.current = null;
++      dialog?.destroy();
++    },
++    [],
++  );
+   const send = useMutation({
+     mutationFn: async (user: UserResponse) => {
+       const params = {
+@@ -94,8 +105,9 @@ export function useSendUserMail() {
+ 
+   return {
+     sendMail: (user: UserResponse) => {
+-      if (!canSend || send.isPending || prepared) return;
+-      modal.confirm({
++      if (!canSend || send.isPending || prepared || confirmation.current)
++        return;
++      const dialog = modal.confirm({
+         title: user.isInvited
+           ? isManual
+             ? "Создать новое приглашение?"
+@@ -107,8 +119,17 @@ export function useSendUserMail() {
+         okText: isManual ? "Создать ссылку" : "Отправить",
+         cancelText: "Отмена",
+         ...destructiveConfirm(false, {}, true),
+-        onOk: () => send.mutateAsync(user).catch(() => undefined),
++        onOk: () => {
++          if (confirmation.current !== dialog) return;
++          return prepareMail(() => send.mutateAsync(user)).catch(
++            () => undefined,
++          );
++        },
++        afterClose: () => {
++          if (confirmation.current === dialog) confirmation.current = null;
++        },
+       });
++      confirmation.current = dialog;
+     },
+     isSending: send.isPending,
+     isManual,
+diff --git a/web/src/features/users/userMail.test.tsx b/web/src/features/users/userMail.test.tsx
+index 032cd246..bf956f49 100644
+--- a/web/src/features/users/userMail.test.tsx
++++ b/web/src/features/users/userMail.test.tsx
+@@ -7,10 +7,19 @@ import {
+   within,
+ } from "@testing-library/react";
+ import userEvent from "@testing-library/user-event";
+-import { beforeEach, describe, expect, it } from "vitest";
++import { beforeEach, describe, expect, it, vi } from "vitest";
+ import { queryClient } from "../../api/queryClient";
+ import { Providers } from "../../app/Providers";
+ import { deferred, fakeApi, problem } from "../../test/fakeApi";
++import {
++  browserWouldWarn,
++  dialogOf,
++  findConfirmation,
++  finishClosing,
++  finishOpening,
++  MAIL_LOSS,
++  renderGuardedRoutes,
++} from "../../test/guardedRoutes";
+ import { UserListPage } from "./UserListPage";
+ import type { UserResponse } from "./usersApi";
+ 
+@@ -46,6 +55,13 @@ const OLD_RESET = /Сбросить пароль/;
+ const MAIL_NOT_SENT = /Почтовый сервер не принял письмо/;
+ const MAIL_SETTINGS = "GET /api/v1/mail-settings";
+ const LOADING_DELIVERY = "Уточняем режим доставки…";
++const INVITATION_ROUTE = "POST /api/v1/users/invited/resend-invitation";
++const LIVE_INVITATION = {
++  recipient: INVITED.email,
++  subject: "Новая ссылка",
++  body: "https://kalibr.test/accept-invitation#token=test-only",
++  expiresAt: "2099-12-01T10:00:00Z",
++};
+ 
+ function serveUsers() {
+   fakeApi.on("GET /api/v1/users", () =>
+@@ -69,6 +85,17 @@ async function openUsers() {
+   await screen.findByText(INVITED.email);
+ }
+ 
++function renderUsersInHistory() {
++  serveUsers();
++  return renderGuardedRoutes(
++    [
++      { path: "/", element: <h1>Предыдущая страница</h1> },
++      { path: "/users", element: <UserListPage /> },
++    ],
++    ["/", "/users"],
++  );
++}
++
+ async function openMenuOf(
+   user: ReturnType<typeof userEvent.setup>,
+   row: UserResponse,
+@@ -225,36 +252,105 @@ describe("row menu (AC-6, AC-9, AC-11)", () => {
+           preparedMail: { recipient: row.email, subject: "Новая ссылка", body },
+         }),
+       );
+-      await openUsers();
+-      const user = userEvent.setup();
+-
+-      await openMenuOf(user, row);
+-      await user.click(await screen.findByRole("menuitem", { name: item }));
++      const { router } = renderUsersInHistory();
++
++      async function openConfirmation() {
++        fireEvent.click(
++          await screen.findByRole("button", {
++            name: `Действия с пользователем ${row.email}`,
++          }),
++        );
++        fireEvent.click(await screen.findByRole("menuitem", { name: item }));
++        return screen.findByRole("dialog");
++      }
++
++      const dialog = await openConfirmation();
+       expect(fakeApi.calls(MAIL_SETTINGS)).toHaveLength(0);
+       expect(fakeApi.calls(route)).toHaveLength(0);
+-      const dialog = await screen.findByRole("dialog");
+       const confirm = within(dialog);
+       expect(
+         confirm.getByText(/прежняя ссылка.*перестанет работать/),
+       ).toBeInTheDocument();
+-      await user.click(confirm.getByRole("button", { name: "Отмена" }));
+-      await waitFor(() => {
+-        fireEvent.animationEnd(dialog);
+-        fireEvent.transitionEnd(dialog);
+-        expect(screen.queryByRole("dialog")).toBeNull();
+-      });
++      fireEvent.click(confirm.getByRole("button", { name: "Отмена" }));
++      await finishClosing(dialog);
+       expect(fakeApi.calls(route)).toHaveLength(0);
+ 
+-      await openMenuOf(user, row);
+-      await user.click(await screen.findByRole("menuitem", { name: item }));
++      const abandoned = await openConfirmation();
++      await act(() => router.navigate(-1));
++      expect(
++        screen.getByRole("heading", { name: "Предыдущая страница" }),
++      ).toBeVisible();
++      await finishClosing(abandoned);
+       expect(fakeApi.calls(route)).toHaveLength(0);
+-      await confirmSend(user);
++
++      await act(() => router.navigate(1));
++      const retry = within(await openConfirmation());
++      expect(fakeApi.calls(route)).toHaveLength(0);
++      fireEvent.click(retry.getByRole("button", { name: "Отправить" }));
+ 
+       expect(await screen.findByLabelText("Текст сообщения")).toHaveValue(body);
+       expect(fakeApi.calls(route)).toHaveLength(1);
+     },
+   );
+ 
++  it.each(["manual", "SMTP", "error"] as const)(
++    "holds Back during account mail issuance and handles a %s response (AC-3, AC-5)",
++    async (result) => {
++      const response = deferred<Response>();
++      fakeApi.on(INVITATION_ROUTE, () => response.promise);
++      const { router } = renderUsersInHistory();
++      const user = userEvent.setup();
++      await screen.findByText(INVITED.email);
++      await openMenuOf(user, INVITED);
++      await user.click(await screen.findByRole("menuitem", { name: RESEND }));
++      await confirmSend(user);
++
++      await waitFor(() =>
++        expect(fakeApi.calls(INVITATION_ROUTE)).toHaveLength(1),
++      );
++      await act(() => router.navigate(-1));
++      expect(
++        screen.queryByRole("heading", { name: "Предыдущая страница" }),
++      ).toBeNull();
++      expect(screen.queryByRole("dialog", { name: MAIL_LOSS })).toBeNull();
++      expect(browserWouldWarn()).toBe(true);
++
++      await act(async () =>
++        response.resolve(
++          result === "error"
++            ? problem(412)
++            : Response.json({
++                ...INVITED,
++                mailSent: result === "SMTP",
++                preparedMail: result === "manual" ? LIVE_INVITATION : undefined,
++              }),
++        ),
++      );
++
++      if (result === "manual") {
++        const warning = await findConfirmation(MAIL_LOSS);
++        fireEvent.click(
++          within(warning).getByRole("button", { name: "Остаться" }),
++        );
++        await finishClosing(warning);
++        expect(screen.getByLabelText("Текст сообщения")).toHaveValue(
++          LIVE_INVITATION.body,
++        );
++        expect(browserWouldWarn()).toBe(true);
++        await act(() => router.navigate(-1));
++        const leaveWarning = within(await findConfirmation(MAIL_LOSS));
++        fireEvent.click(leaveWarning.getByRole("button", { name: "Уйти" }));
++      }
++
++      expect(
++        await screen.findByRole("heading", { name: "Предыдущая страница" }),
++      ).toBeVisible();
++      expect(screen.queryByRole("dialog", { name: MAIL_LOSS })).toBeNull();
++      expect(browserWouldWarn()).toBe(false);
++      expect(fakeApi.calls(INVITATION_ROUTE)).toHaveLength(1);
++    },
++  );
++
+   it.each([
+     ["resend-invitation", INVITED, "Создать приглашение", "accept-invitation"],
+     [
+@@ -389,6 +485,104 @@ describe("row menu (AC-6, AC-9, AC-11)", () => {
+ });
+ 
+ describe("new account (AC-4, AC-11)", () => {
++  it("warns before Escape and footer close until the invitation is copied successfully (AC-3, AC-5)", async () => {
++    fakeApi.on("POST /api/v1/users", () =>
++      Response.json(
++        { ...INVITED, preparedMail: LIVE_INVITATION },
++        { status: 201 },
++      ),
++    );
++    renderUsersInHistory();
++    const user = userEvent.setup();
++    await user.click(
++      await screen.findByRole("button", { name: "Создать пользователя" }),
++    );
++    await user.type(await screen.findByLabelText("E-mail"), INVITED.email);
++    await user.click(screen.getByRole("button", { name: "Создать" }));
++    const field = await screen.findByLabelText("Текст сообщения");
++    const draft = dialogOf(field);
++    await finishOpening(draft);
++    const copy = vi.spyOn(navigator.clipboard, "writeText");
++    copy.mockRejectedValueOnce(new Error("Clipboard unavailable"));
++    await user.click(
++      within(draft).getByRole("button", { name: "Копировать текст" }),
++    );
++    expect(
++      await screen.findByText("Скопируйте выделенный текст вручную"),
++    ).toBeInTheDocument();
++    expect(field).toHaveFocus();
++    expect(browserWouldWarn()).toBe(true);
++
++    await user.keyboard("{Escape}");
++    const warning = await findConfirmation(MAIL_LOSS);
++    await user.click(within(warning).getByRole("button", { name: "Остаться" }));
++    await finishClosing(warning);
++    expect(field).toHaveValue(LIVE_INVITATION.body);
++
++    const close = within(draft).getByText("Закрыть", {
++      selector: ".ant-modal-footer *",
++    });
++    await user.click(close);
++    const secondWarning = await findConfirmation(MAIL_LOSS);
++    await user.click(
++      within(secondWarning).getByRole("button", { name: "Остаться" }),
++    );
++    await finishClosing(secondWarning);
++    await user.click(
++      within(draft).getByRole("button", { name: "Копировать текст" }),
++    );
++    expect(copy).toHaveBeenLastCalledWith(LIVE_INVITATION.body);
++    expect(browserWouldWarn()).toBe(false);
++    await user.click(close);
++    await finishClosing(draft);
++    expect(screen.queryByRole("dialog", { name: MAIL_LOSS })).toBeNull();
++    copy.mockRestore();
++  });
++
++  it("rechecks a close requested during account creation when the manual draft arrives (AC-3, AC-5)", async () => {
++    const response = deferred<Response>();
++    fakeApi.on("POST /api/v1/users", () => response.promise);
++    renderUsersInHistory();
++    const user = userEvent.setup();
++    await user.click(
++      await screen.findByRole("button", { name: "Создать пользователя" }),
++    );
++    const editor = dialogOf(await screen.findByLabelText("E-mail"));
++    await user.type(within(editor).getByLabelText("E-mail"), "new@test.local");
++    await user.click(within(editor).getByRole("button", { name: "Создать" }));
++    await waitFor(() =>
++      expect(fakeApi.calls("POST /api/v1/users")).toHaveLength(1),
++    );
++    await user.click(
++      within(editor).getByRole("button", { name: /Close|Закрыть/ }),
++    );
++    expect(editor).toBeInTheDocument();
++    expect(screen.queryByRole("dialog", { name: MAIL_LOSS })).toBeNull();
++
++    await act(async () =>
++      response.resolve(
++        Response.json(
++          {
++            ...INVITED,
++            email: "new@test.local",
++            preparedMail: { ...LIVE_INVITATION, recipient: "new@test.local" },
++          },
++          { status: 201 },
++        ),
++      ),
++    );
++    const warning = await findConfirmation(MAIL_LOSS);
++    expect(screen.getByLabelText("Текст сообщения")).toHaveValue(
++      LIVE_INVITATION.body,
++    );
++    await user.click(within(warning).getByRole("button", { name: "Уйти" }));
++    await waitFor(() =>
++      expect(screen.queryByLabelText("Текст сообщения")).toBeNull(),
++    );
++    expect(browserWouldWarn()).toBe(false);
++    expect(fakeApi.calls("POST /api/v1/users")).toHaveLength(1);
++  });
++
+   it("asks for no password, sends none and reports whether the invitation went out", async () => {
+     fakeApi.on("POST /api/v1/users", () =>
+       Response.json({ ...INVITED, mailSent: false }, { status: 201 }),
+diff --git a/web/src/test/guardedRoutes.tsx b/web/src/test/guardedRoutes.tsx
+new file mode 100644
+index 00000000..23bc08f2
+--- /dev/null
++++ b/web/src/test/guardedRoutes.tsx
+@@ -0,0 +1,73 @@
++import { fireEvent, render, screen, waitFor } from "@testing-library/react";
++import {
++  createMemoryRouter,
++  Outlet,
++  type RouteObject,
++  RouterProvider,
++} from "react-router";
++import { expect } from "vitest";
++import { LeaveGuardProvider } from "../app/leaveGuard";
++import { Providers } from "../app/Providers";
++
++export const MAIL_LOSS = "Закрыть подготовленный текст?";
++
++export function renderGuardedRoutes(
++  routes: RouteObject[],
++  initialEntries: string[],
++) {
++  const router = createMemoryRouter(
++    [
++      {
++        element: (
++          <LeaveGuardProvider>
++            <Outlet />
++          </LeaveGuardProvider>
++        ),
++        children: routes,
++      },
++    ],
++    { initialEntries },
++  );
++  const view = render(
++    <Providers>
++      <RouterProvider router={router} />
++    </Providers>,
++  );
++  return { router, ...view };
++}
++
++export function browserWouldWarn() {
++  const event = new Event("beforeunload", { cancelable: true });
++  return !window.dispatchEvent(event);
++}
++
++export function dialogOf(element: HTMLElement) {
++  const dialog = element.closest<HTMLElement>('[role="dialog"]');
++  if (!dialog) throw new Error("Expected an element inside a dialog");
++  return dialog;
++}
++
++export async function findConfirmation(title: string) {
++  return dialogOf(
++    await screen.findByText(title, { selector: ".ant-modal-confirm-title" }),
++  );
++}
++
++function finishAnimation(dialog: HTMLElement) {
++  fireEvent.animationEnd(dialog);
++  fireEvent.transitionEnd(dialog);
++}
++
++export async function finishOpening(dialog: HTMLElement) {
++  await waitFor(() => {
++    finishAnimation(dialog);
++    expect(dialog).toBeVisible();
++  });
++}
++
++export async function finishClosing(dialog: HTMLElement) {
++  await waitFor(() => {
++    finishAnimation(dialog);
++    expect(screen.queryAllByRole("dialog")).not.toContain(dialog);
++  });
++}

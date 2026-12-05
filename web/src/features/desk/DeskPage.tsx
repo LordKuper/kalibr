@@ -11,6 +11,7 @@ import { ErrorAlert } from "../../app/ErrorAlert";
 import { contentMaxWidth } from "../../app/theme";
 import { useCurrentUser, useIsAdmin, useIsHr } from "../auth/useCurrentUser";
 import { useProcessRoles } from "../career/careerApi";
+import { PreparedAccountMailModal } from "../users/PreparedAccountMailModal";
 import { ActionGroup, DeskPanel, ReferenceGroup } from "./DeskGroups";
 import { DeskScenarios, type SessionRoles } from "./DeskScenarios";
 import { type Desk, useDesk } from "./deskApi";
@@ -109,6 +110,14 @@ function ExpectedActions({
   const referenceGroups = desk.groups.filter((group) => group.isReference);
   return (
     <>
+      {resend.mailSettings.error &&
+        actionGroups.some((group) => group.group === "Invitations") && (
+          <ErrorAlert
+            title="Не удалось загрузить параметры доставки"
+            error={resend.mailSettings.error}
+            onRetry={() => void resend.mailSettings.refetch()}
+          />
+        )}
       {actionGroups.length > 0 ? (
         actionGroups.map((group) => (
           <ActionGroup key={group.group} group={group} resend={resend} />
@@ -118,6 +127,13 @@ function ExpectedActions({
       )}
       {referenceGroups.length > 0 && (
         <ReferenceGroup groups={referenceGroups} />
+      )}
+      {resend.prepared && (
+        <PreparedAccountMailModal
+          mail={resend.prepared}
+          kind="invitation"
+          onClose={resend.closePrepared}
+        />
       )}
     </>
   );

@@ -14,10 +14,11 @@ data:
   # Files in the image never change at runtime, and every config watcher spends one instance
   # of the node-wide inotify limit.
   DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE: "false"
-  # Address users open the application at; every link in an e-mail starts with it. The app does not start without
-  # an absolute http(s) URL here.
+  # Absolute http(s) address users open the application at. Both delivery modes use it for links.
   App__PublicBaseUrl: "<PUBLIC_BASE_URL>"
-  # Corporate SMTP relay. Credentials, when the relay needs them, go to the Secret (Smtp__UserName, Smtp__Password).
+  # Set to "false" for manual delivery. In that mode the Smtp__* entries may be omitted.
+  App__SmtpEnabled: "true"
+  # Corporate SMTP relay. When the relay requires credentials, set both in the Secret.
   Smtp__Host: "<SMTP_HOST>"
   Smtp__Port: "587"
   # None, Auto, SslOnConnect (port 465), StartTls (port 587) or StartTlsWhenAvailable. None sends mail unencrypted.

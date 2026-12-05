@@ -15,7 +15,7 @@ public sealed class PromotionResultsTests(PromotionHost fixture, TestEnvironment
     private const string Applications = "/api/v1/promotion/applications";
 
     [Fact]
-    public async Task Ac32_Ac70_Ac36_TheChairChangesADecisionUntilTheStageEnds_ThenTheUndecidedAreListedForTheHr_TheResultsAreMailed_AndTheUnmarkedFeedbackIsReported()
+    public async Task Ac32_Ac70_Ac36_Ac10_TheChairChangesADecisionUntilTheStageEnds_ThenTheUndecidedAreListedForTheHr_TheResultsAreMailed_AndTheUnmarkedFeedbackIsReported()
     {
         var scene = await fixture.NewSceneAsync();
         var hr = scene.Org.Hr.User.Email;
@@ -47,6 +47,12 @@ public sealed class PromotionResultsTests(PromotionHost fixture, TestEnvironment
         (await scene.StatusNowAsync(rejectedCandidate, rejected.Id)).Should().Be("FormalRejected");
         var decidedName = decided.Json!["candidateName"]!.GetValue<string>();
         var undecidedName = undecided.Json!["candidateName"]!.GetValue<string>();
+        var filtered = (await scene.Org.Hr.Client.GetAsync(
+            $"/api/v1/promotion/waves/{scene.WaveId}/applications?status=NoDecision")).Expect(HttpStatusCode.OK);
+        var row = filtered.Json!["items"]!.AsArray().Should().ContainSingle().Subject!;
+        row["id"]!.GetValue<Guid>().Should().Be(undecided.Id);
+        row["candidateName"]!.GetValue<string>().Should().Be(undecidedName);
+        row["status"]!.GetValue<string>().Should().Be("NoDecision");
         var unsettled = (await environment.Mail.WaitForContainingAsync(hr, "не принято решение")).Should().ContainSingle().Subject;
         unsettled.Text.Should().Contain(undecidedName).And.NotContain(decidedName);
         foreach (var published in new[] { decidedCandidate, undecidedCandidate })

@@ -123,8 +123,7 @@ function LinkPasswordPage({
             showIcon
             title={invalidLink?.title ?? "Ссылка недействительна"}
             description={
-              invalidLink?.detail ??
-              "В адресе нет ключа ссылки. Откройте ссылку из письма полностью."
+              invalidLink?.detail ?? "Откройте полученную ссылку целиком."
             }
           />
           <Flex

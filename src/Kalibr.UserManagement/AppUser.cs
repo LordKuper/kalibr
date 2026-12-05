@@ -10,7 +10,7 @@ namespace Kalibr.UserManagement;
 /// A local account that signs in with an e-mail address and password.
 /// An account holds any set of roles and may be bound to one employee, whatever its roles, and one employee has at most one account.
 /// Accounts are never deleted: blocking ends them.
-/// The properties Identity maintains (hash, stamps, lockout) and the e-mailed link are deliberately not audited.
+/// The properties Identity maintains (hash, stamps, lockout) and the account link are deliberately not audited.
 /// </summary>
 [Audited]
 internal sealed class AppUser : IdentityUser<Guid>, IVersioned
@@ -42,7 +42,7 @@ internal sealed class AppUser : IdentityUser<Guid>, IVersioned
     public int Version { get; private set; }
 
     /// <summary>
-    /// SHA-256 of the token of the one link e-mailed to the account; the token itself is never stored, so a database leak yields no usable link.
+    /// SHA-256 of the account's current link token; the token itself is never stored.
     /// </summary>
     public byte[]? LinkTokenHash { get; private set; }
 
@@ -111,8 +111,10 @@ internal sealed class AppUser : IdentityUser<Guid>, IVersioned
     /// <param name="now">The current time.</param>
     /// <returns><see langword="true"/> when the link may be redeemed.</returns>
     public bool HasValidLink(byte[] tokenHash, DateTimeOffset now) =>
-        LinkTokenHash is not null
-        && CryptographicOperations.FixedTimeEquals(LinkTokenHash, tokenHash)
+        HasCurrentLink(now) && CryptographicOperations.FixedTimeEquals(LinkTokenHash!, tokenHash);
+
+    public bool HasCurrentLink(DateTimeOffset now) =>
+        !IsBlocked && LinkTokenHash is not null
         && now < LinkExpiresAt
         && LinkSecurityStamp == SecurityStamp;
 

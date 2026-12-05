@@ -1,6 +1,7 @@
 using Kalibr.Platform;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Kalibr.Promotion;
 
@@ -29,7 +30,9 @@ internal sealed class WaveStep(
     PromotionLocks locks,
     PromotionCalendar calendar,
     StageActions actions,
+    RatingRecipients ratingRecipients,
     PromotionMail mail,
+    IOptions<AppOptions> app,
     ILogger<WaveStep> logger)
 {
     /// <summary>
@@ -50,10 +53,13 @@ internal sealed class WaveStep(
         DueStep due;
         IReadOnlyDictionary<Guid, int> arrivals;
         IReadOnlyDictionary<Guid, int> held;
-        await using (var transaction = await locks.BeginSharedAsync(cancellationToken))
+        var smtpEnabled = app.Value.SmtpEnabled;
+        var exclusiveTree = !smtpEnabled && await MayFinishFormalCheckAsync(waveId, cancellationToken);
+        await using (var transaction = await locks.BeginSharedAsync(cancellationToken, exclusiveTree))
         {
             if (await locks.FindWaveForUpdateSkippingLockedAsync(waveId, cancellationToken) is not { } locked
                 || DueStep.Next(locked, calendar, await HasArrivalsAsync(waveId, cancellationToken), await HasAdmittedAsync(waveId, locked.ProcessedStage, cancellationToken)) is not { } next
+                || !smtpEnabled && next is { Kind: DueKind.EndStage, Stage: PromotionStage.FormalCheck } && !exclusiveTree
                 || await ApplyAsync(locked, next, cancellationToken) is not { } applied)
             {
                 return StepResult.Idle;
@@ -63,15 +69,28 @@ internal sealed class WaveStep(
                 ? await actions.TakeArrivalsAsync(waveId, cancellationToken)
                 : new Dictionary<Guid, int>();
             await context.SaveChangesAsync(cancellationToken);
+            if (!smtpEnabled && next is { Kind: DueKind.EndStage, Stage: PromotionStage.FormalCheck })
+            {
+                await ratingRecipients.ProvisionAsync(locked, cancellationToken);
+            }
+
             await transaction.CommitAsync(cancellationToken);
             wave = locked;
             due = next;
             held = applied;
         }
 
-        await TellAsync(wave, due, arrivals, held, cancellationToken);
+        if (smtpEnabled)
+        {
+            await TellAsync(wave, due, arrivals, held, cancellationToken);
+        }
+
         return StepResult.Done;
     }
+
+    private async Task<bool> MayFinishFormalCheckAsync(Guid waveId, CancellationToken cancellationToken) =>
+        await context.Set<PromotionWave>().AsNoTracking().FirstOrDefaultAsync(wave => wave.Id == waveId, cancellationToken) is { } wave
+        && DueStep.Next(wave, calendar, hasArrivals: false) is { Kind: DueKind.EndStage, Stage: PromotionStage.FormalCheck };
 
     private Task<bool> HasArrivalsAsync(Guid waveId, CancellationToken cancellationToken) =>
         context.Set<PromotionApplication>().AnyAsync(application => application.WaveId == waveId && application.ReviewLetterPending, cancellationToken);

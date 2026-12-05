@@ -16,8 +16,13 @@ namespace Kalibr.Platform;
 /// Thread-safe: it holds no connection between calls, so request handlers and background services share one instance.
 /// Never call it inside a database transaction or under a lock: it waits on the network for up to <see cref="SmtpOptions.Timeout"/>.
 /// </summary>
-public sealed class MailSender(IOptions<SmtpOptions> options, ILogger<MailSender> logger)
+public sealed class MailSender(IOptions<SmtpOptions> options, IOptions<AppOptions> app, ILogger<MailSender> logger)
 {
+    /// <summary>
+    /// Whether callers can send a message through SMTP.
+    /// </summary>
+    public bool IsEnabled => app.Value.SmtpEnabled;
+
     /// <summary>
     /// Sends one message. A failure is logged by exception type only, so the recipient, the content and the server reply stay out of the log.
     /// </summary>
@@ -25,9 +30,14 @@ public sealed class MailSender(IOptions<SmtpOptions> options, ILogger<MailSender
     /// <param name="subject">The subject line.</param>
     /// <param name="body">The text body, written by the rule above.</param>
     /// <param name="cancellationToken">Cancels the send; a cancellation by the caller is rethrown, not reported as a failure.</param>
-    /// <returns><see langword="true"/> when the server accepted the message; <see langword="false"/> when sending failed or timed out.</returns>
+    /// <returns><see langword="true"/> only when the server accepted the message.</returns>
     public async Task<bool> SendAsync(string recipient, string subject, string body, CancellationToken cancellationToken)
     {
+        if (!IsEnabled)
+        {
+            return false;
+        }
+
         var settings = options.Value;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(settings.Timeout);

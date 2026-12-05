@@ -53,14 +53,40 @@ public interface IUserDirectory
     Task<string?> EmailProblemAsync(string email, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Creates an account without roles bound to a working employee who has none, with the given address, and e-mails it the invitation to set a
-    /// password. Takes the employee tree lock itself, so call it outside a transaction.
+    /// Creates an account without roles bound to a working employee who has none and e-mails the invitation.
+    /// Call in SMTP mode, outside a transaction, because this method takes the employee tree lock itself.
     /// </summary>
     /// <param name="employeeId">The employee.</param>
     /// <param name="email">The address of the new account.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
+    /// <param name="followUp">An optional subject and text to append after the registration instructions.</param>
     /// <returns>What came of it.</returns>
-    Task<EmployeeInvitation> InviteEmployeeAsync(Guid employeeId, string email, CancellationToken cancellationToken = default);
+    Task<EmployeeInvitation> InviteEmployeeAsync(
+        Guid employeeId, string email, CancellationToken cancellationToken = default, (string Subject, string Body)? followUp = null);
+
+    /// <summary>
+    /// Creates an employee account without a link in manual mode. The caller holds the exclusive employee tree lock and commits the transaction.
+    /// </summary>
+    /// <param name="employeeId">The working employee to bind.</param>
+    /// <param name="email">The confirmed account address.</param>
+    /// <param name="cancellationToken">Cancels the lookups.</param>
+    /// <returns>Whether the account was created.</returns>
+    Task<bool> CreatePendingEmployeeAsync(Guid employeeId, string email, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Prepares an invitation in manual mode for an unblocked, unregistered account of an assigned rater.
+    /// Under its transaction and the employee tree lock, the caller verifies the rating stage, its current headship and the
+    /// working employee's assignment to a candidate in its scope. This method checks the account and retains its row lock until the transaction ends.
+    /// The caller invokes this method in ascending account ID order.
+    /// Commit the mutation before disclosing the returned message. Responses carrying the message must never be cached.
+    /// </summary>
+    /// <param name="accountId">The account to lock.</param>
+    /// <param name="employeeId">The employee the caller is authorized to invite, still bound to that account.</param>
+    /// <param name="replaceVersion">The account version observed before confirming replacement of a working link; null to leave any working link in place.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>The prepared message, the existing link's expiration and version, or null when the account is ineligible.</returns>
+    Task<EmployeeInvitationPreparation?> PrepareEmployeeInvitationAsync(
+        Guid accountId, Guid employeeId, int? replaceVersion, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -83,3 +109,11 @@ public enum EmployeeInvitation
     /// </summary>
     Refused,
 }
+
+/// <summary>
+/// The result of preparing an invitation for manual delivery from another module.
+/// </summary>
+/// <param name="Mail">A newly issued message, or null if a valid link already exists.</param>
+/// <param name="ExpiresAt">The newly issued or existing link's expiration.</param>
+/// <param name="Version">The account version to pass back for an explicitly confirmed replacement.</param>
+public sealed record EmployeeInvitationPreparation(PreparedAccountMail? Mail, DateTimeOffset ExpiresAt, int Version);

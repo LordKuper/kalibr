@@ -30,10 +30,13 @@ internal sealed class PromotionLocks(AppDbContext context, IEmployeeDirectory em
     /// Starts a transaction for any other change of a wave, an application or a commission, which may run alongside each other.
     /// </summary>
     /// <param name="cancellationToken">Cancels the wait for the locks.</param>
+    /// <param name="exclusiveTree">Whether this step also creates employee accounts under the exclusive tree lock.</param>
     /// <returns>The open transaction; the caller commits it, and disposing it releases the locks.</returns>
-    public async Task<IDbContextTransaction> BeginSharedAsync(CancellationToken cancellationToken)
+    public async Task<IDbContextTransaction> BeginSharedAsync(CancellationToken cancellationToken, bool exclusiveTree = false)
     {
-        var transaction = await employees.BeginSharedAsync(cancellationToken);
+        var transaction = exclusiveTree
+            ? await employees.BeginExclusiveAsync(cancellationToken)
+            : await employees.BeginSharedAsync(cancellationToken);
         await context.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock_shared({LockKey})", cancellationToken);
         return transaction;
     }

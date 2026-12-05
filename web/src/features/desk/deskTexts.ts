@@ -16,6 +16,9 @@ export interface DeskLink {
   path: string;
 }
 
+export const INVITATION_RECIPIENT_CHANGED =
+  "Получатель приглашения изменился или теперь указан в другом подразделении. Закройте форму и откройте её заново из нужной строки.";
+
 /** Addresses of the desk and its scenario screens, and of the promotion screens its items open; the review, rework and drafts addresses are sent in e-mails. */
 export const deskPaths = {
   desk: HOME_PATH,

@@ -24,6 +24,7 @@ import {
 } from "antd";
 import { useState } from "react";
 import { ErrorAlert } from "../../app/ErrorAlert";
+import { PreparedAccountMailModal } from "./PreparedAccountMailModal";
 import { formatRoles, ROLE_FILTER_OPTIONS, type UserRoleFilter } from "./roles";
 import { UserModal } from "./UserModal";
 import { UserStatusTag } from "./UserStatusTag";
@@ -59,7 +60,15 @@ type UserDialog = { kind: "create" } | { kind: "edit"; userId: string };
 export function UserListPage() {
   const { token } = antdTheme.useToken();
   const confirmBlockChange = useBlockUser();
-  const { sendMail, isSending } = useSendUserMail();
+  const {
+    sendMail,
+    isSending,
+    isManual,
+    canSend,
+    mailSettings,
+    prepared,
+    closePrepared,
+  } = useSendUserMail();
   const [dialog, setDialog] = useState<UserDialog | null>(null);
   const [params, setParams] = useState<UserListParams>({
     page: 1,
@@ -67,6 +76,9 @@ export function UserListPage() {
   });
   const { data, error, isFetching, refetch } = useQuery(userListQuery(params));
   const closeDialog = () => setDialog(null);
+  const unavailableMailLabel = mailSettings.isError
+    ? "Выдача ссылки недоступна"
+    : "Уточняем режим доставки…";
 
   const columns: TableColumnsType<UserResponse> = [
     { title: "E-mail", dataIndex: "email" },
@@ -107,10 +119,16 @@ export function UserListPage() {
                     {
                       key: "sendMail",
                       icon: user.isInvited ? <MailOutlined /> : <KeyOutlined />,
-                      label: user.isInvited
-                        ? "Отправить приглашение повторно"
-                        : "Отправить ссылку для сброса пароля",
-                      disabled: isSending,
+                      label: !canSend
+                        ? unavailableMailLabel
+                        : user.isInvited
+                          ? isManual
+                            ? "Создать приглашение"
+                            : "Отправить приглашение повторно"
+                          : isManual
+                            ? "Создать ссылку для сброса пароля"
+                            : "Отправить ссылку для сброса пароля",
+                      disabled: !canSend || isSending,
                       onClick: () => sendMail(user),
                     },
                   ]),
@@ -207,6 +225,27 @@ export function UserListPage() {
           onRetry={() => void refetch()}
         />
       )}
+      {mailSettings.error && (
+        <ErrorAlert
+          title="Не удалось загрузить параметры доставки"
+          error={mailSettings.error}
+          onRetry={() => void mailSettings.refetch()}
+        />
+      )}
+      {!canSend &&
+        !mailSettings.isError &&
+        data?.items.some((user) => !user.isBlocked) && (
+          <Typography.Text
+            role="status"
+            style={{
+              color: token.colorTextTertiary,
+              fontSize: token.fontSizeSM,
+              lineHeight: token.lineHeightSM,
+            }}
+          >
+            {unavailableMailLabel}
+          </Typography.Text>
+        )}
       <Table<UserResponse>
         data-tour="users-table"
         rowKey="id"
@@ -234,6 +273,9 @@ export function UserListPage() {
       {dialog?.kind === "create" && <UserModal onClose={closeDialog} />}
       {dialog?.kind === "edit" && (
         <UserModal userId={dialog.userId} onClose={closeDialog} />
+      )}
+      {prepared && (
+        <PreparedAccountMailModal {...prepared} onClose={closePrepared} />
       )}
     </Space>
   );

@@ -1,0 +1,819 @@
+diff --git a/.asd/sprints/009-asd-update/test-plan.md b/.asd/sprints/009-asd-update/test-plan.md
+index b3877bde..f57b98cf 100644
+--- a/.asd/sprints/009-asd-update/test-plan.md
++++ b/.asd/sprints/009-asd-update/test-plan.md
+@@ -21,6 +21,7 @@ responsibility:
+ | 9 | cd405240 | delta since entry 8 |
+ | 10 | b5095c70 | delta since entry 9 |
+ | 11 | e4527747 | delta since entry 10 |
++| 12 | fb566130 | delta since entry 11 |
+ 
+ До выбора новых проверок запущены существующие серверный и веб-наборы на `d782a17ef3ca1715731264330386229686e35bfa`. Платформа, управление пользователями, продвижение, рабочий стол, OpenAPI и общие компоненты SPA затронуты одновременно. После применения исключений consumer-review в diff 158 файлов, среди которых есть изменения от обновления ASD. Прогоны использовали рабочие команды проекта, веб-набор запускался под Node 24.15.0 и npm 11.12.1. Для следующего полного прогона запускать сервер и веб по очереди.
+ 
+@@ -44,6 +45,8 @@ responsibility:
+ 
+ В записи 11 предварительный прогон `npm --prefix web test -- --maxWorkers=6 src/app src/features/auth src/features/career src/features/desk src/features/org-import src/features/org-structure src/features/positions src/features/promotion src/features/users` на `7d77183c2f98caebf7039bbc38b0ab823ebb33c5` прошёл, 896 из 896 тестов в 84 файлах, exit 0. HEAD совпал до и после прогона, пути к коду, тестам, OpenAPI и заглушкам были чисты с учётом неотслеживаемых файлов. Дельта затронула явную отмену в `AccountModal`. В набор вошли тесты `ConnectUnitPage`, рабочий стол, управление пользователями и общие механизмы закрытия окна и ухода. Использован Node 24.15.0. В выводе были сообщения jsdom о `getComputedStyle` с псевдоэлементами.
+ 
++В записи 12 предварительный прогон на `921dbcf5a78d424f42d1bf5165a7b91a48064f8b` прошёл, 342 из 342 серверных тестов и 638 из 638 веб-тестов в 61 файле. Оба раннера завершились с кодом 0. Серверный набор включал первое создание и перевыпуск, активацию ссылки, права и HTTP-контракт, операции с аккаунтами, оргдерево и HR. Веб-набор `npm --prefix web test -- --maxWorkers=6 src/app src/features/auth src/features/desk src/features/org-import src/features/org-structure src/features/promotion src/features/users` запущен на Node 24.15.0. В выводе были сообщения jsdom о `getComputedStyle` с псевдоэлементами. HEAD совпал до и после обоих прогонов. Пути к коду, тестам, OpenAPI и заглушкам были чисты с учётом неотслеживаемых файлов.
++
+ ## Area runs
+ 
+ | Stage | Area | Command | Relevant paths | State | HEAD | Result |
+@@ -56,7 +59,8 @@ responsibility:
+ 
+ | Change | Material risk | Chosen check | Decision | Reason |
+ |---|---|---|---|---|
+-| AC-3, AC-5 и `user-management` AC-47 · Явная отмена при смене получателя | Повторный запрос подтверждения оставляет форму открытой после явной отмены. | Компонентный через клиент API | none | Два варианта `guards closing the stale $who draft and honors explicit Cancel` в `ConnectUnitPage.test.tsx` воспроизвели D-3 до исправления (запись 10, exit 1), а после исправления проходят. Они проверяют закрытие кнопкой «Отмена» без предупреждения, сохранение адреса после «Остаться» на предупреждении от «×» и чистое поле при открытии формы для нового получателя. |
++| AC-3, AC-5 · Первое приглашение руководителю или HR из подразделения | Между чтением строки и созданием аккаунта может измениться назначение или источник HR. | HTTP с PostgreSQL и SMTP-приёмником | none | Два случая `ACreateWaitingForAUnitAssignmentChange` воспроизводят смену назначения под блокировкой дерева и проверяют 412, отсутствие аккаунта, токена и письма. `CreateForTheCurrentUnitAssignment_IssuesAUsableLink` проверяет верный и неверный источник HR и погашение новой ручной ссылки. Fail-first зафиксирован в записи 11. |
++| AC-3, AC-5 · Контекст создания и ответ 412 в форме | Неполный контекст или неверная роль могут пройти проверку. После отказа форма может потерять адрес или позволить повторить запрос для прежнего получателя. | HTTP-контракт и компонентный тест | none | `UnitCreateValidatesContextRolesAndAdministratorAccess` проверяет роли, доступ и неполный контекст. Варианты `reloads setup after a rejected $who invitation and keeps the stale address` проверяют query, повторное чтение, сохранение адреса и блокировку повторной отправки. Прежнее создание без query покрыто в `UnitInvitationRaceTests`, в разделе «Пользователи» и в сценарии приёма сотрудника. |
+ 
+ ## Removed tests
+ 
+@@ -70,6 +74,28 @@ responsibility:
+ 
+ ## Suite run
+ 
++Контрольный прогон записи 12 на ожидаемом HEAD. Перед каждым набором `suite-git-check` подтвердил чистоту путей и версию; веб-набор запускался под Node 24.15.0.
++
++- Command: `dotnet test --project tests/Kalibr.Tests/Kalibr.Tests.csproj -c Release` с отдельными `--filter-class` для `Kalibr.Tests.UnitInvitationRaceTests`, `Kalibr.Tests.UnitSetup*`, `Kalibr.Tests.AccountLink*`, `Kalibr.Tests.NoSmtpTests`, `Kalibr.Tests.DeskAdministratorTests`, `Kalibr.Tests.DeskRulesTests`, `Kalibr.Tests.DeskPrerequisiteTests`, `Kalibr.Tests.OptimisticConcurrencyTests`, `Kalibr.Tests.ContractTests`, `Kalibr.Tests.AuthorizationTests`, `Kalibr.Tests.OrgUnitHrTests`, `Kalibr.Tests.HrRoleTests`, `Kalibr.Tests.HrOrgStructureTests`, `Kalibr.Tests.EmployeeMoveTests`, `Kalibr.Tests.EmployeeDepartureTests`, `Kalibr.Tests.DismissalRaceTests`, `Kalibr.Tests.UserBindingTests`, `Kalibr.Tests.LastAdministratorTests`, `Kalibr.Tests.UnitDeletionTests`, `Kalibr.Tests.OrgImportApplyTests`, `Kalibr.Tests.OrgImportRaceTests`, `Kalibr.Tests.AuditTests`, `Kalibr.Tests.MailFailureTests`, `Kalibr.Tests.MailTransportTests`, `Kalibr.Tests.PlatformTests`, `Kalibr.Tests.PromotionRatingMessageTests`, `Kalibr.Tests.SessionTests`, `Kalibr.Tests.UnicodePasswordTests`; затем `npm --prefix web test -- --maxWorkers=6 src/app src/features/auth src/features/desk src/features/org-import src/features/org-structure src/features/promotion src/features/users`.
++- Scope: impacted
++- Scope evidence: серверный набор проверяет создание и перевыпуск приглашений, гонки назначения подразделения, HR и сотрудников, права и HTTP-контракты, оргструктуру, удаление подразделения, импорт оргструктуры, почту, продвижение, платформу и пользователей. Веб-набор охватывает оболочку, авторизацию, рабочий стол, импорт и структуру организации, продвижение и пользователей. Пути `src`, `tests`, `web`, `openapi` и `.asd/project/stubs.md` оставались чистыми; HEAD до и после прогонов — `6d1b7d23d896ee6a0dbcdb79c570a0963f7f23ea`.
++- Result: pass — 342 из 342 серверных тестов и 638 из 638 веб-тестов в 61 файле, оба exit 0. Пропусков и сбоев нет. В выводе веб-раннера были сообщения jsdom о `getComputedStyle` с псевдоэлементами.
++- Lint / build: pass — `npm --prefix web run lint`, `dotnet build Kalibr.slnx --tl:off -c Release` (0 предупреждений, 0 ошибок) и `npm --prefix web run build` завершились с кодом 0.
++- Smoke: skipped — в `commands.yaml` команда `smoke` не задана.
++- Allowance: новая серверная гонка проверяет, что перевыпуск, ожидающий смены назначения подразделения, оставляет прежнюю ссылку действующей; новые проверки подтверждают полный контекст назначения и доступ администратора. Веб-сценарии покрывают ожидающий запрос, отложенное закрытие и сохранение адреса для повторной отправки (AC-3, AC-5, AC-8).
++- HEAD: 6d1b7d23d896ee6a0dbcdb79c570a0963f7f23ea
++- Line delta since entry 11: tests +180/−0; other +173/−52.
++
++Адресная проверка находки 1 ревью 07. PostgreSQL и SMTP-приёмник запущены тестовой инфраструктурой, веб-тесты выполнены на Node 24.15.0.
++
++- Command: `dotnet test --project tests/Kalibr.Tests/Kalibr.Tests.csproj -c Release --no-build --filter-class 'Kalibr.Tests.UnitInvitationRaceTests' --filter-class 'Kalibr.Tests.UnitSetup*' --filter-class 'Kalibr.Tests.AccountLink*' --filter-class 'Kalibr.Tests.NoSmtpTests' --filter-class 'Kalibr.Tests.DeskAdministratorTests' --filter-class 'Kalibr.Tests.OptimisticConcurrencyTests' --filter-class 'Kalibr.Tests.ContractTests' --filter-class 'Kalibr.Tests.AuthorizationTests' --filter-class 'Kalibr.Tests.OrgUnitHrTests'` и `npm --prefix web test -- --maxWorkers=6 src/app src/features/desk src/features/users`.
++- Scope: impacted
++- Scope evidence: проверены новое создание и прежний перевыпуск, чтение состояния подразделения, права и контракт, активация ссылки, интерфейс рабочего стола и раздела «Пользователи». HEAD и чистые пути `src`, `web`, `tests`, `openapi` и `.asd/project/stubs.md` сверены до и после прогонов.
++- Result: pass — 102 серверных теста за 40 с и 411 веб-тестов в 35 файлах за 52 с, оба exit 0. Пропусков и сбоев нет. Веб-раннер выводил сообщения jsdom о `getComputedStyle` с псевдоэлементами.
++- Lint / build: pass — `dotnet build Kalibr.slnx --tl:off -c Release` завершился без предупреждений и ошибок. `npm --prefix web run lint`, `npm --prefix web run build` и `npm --prefix web run check:api` завершились с кодом 0.
++- Allowance: шесть серверных случаев проверяют гонки, права, валидацию и первую ручную ссылку. Два веб-случая проверяют реакцию формы на 412.
++- HEAD: d15b7b74b7496c188925d5abfc006043256caec0
++
+ Адресный прогон записи 10 на уточнённом тесте подтвердил D-3.
+ 
+ - Command: `npm --prefix web test -- --maxWorkers=2 src/features/desk/ConnectUnitPage.test.tsx -t 'honors explicit Cancel'`.
+@@ -118,7 +144,7 @@ responsibility:
+ - Smoke: skipped — в `commands.yaml` команда `smoke` не задана.
+ - Allowance: прогон покрывает очистку предупреждения после 401, отмену и повторное открытие предупреждения при переходах, а также сохранение выданного приглашения и данных подключения при ошибках обновления (AC-3, AC-5, AC-10).
+ - HEAD: 19e482fb315591c6f61bd5126b2f8c7a7cc78321
+-- Line delta: tests +2470/−95 (net 2375); other +8284/−4074 (net 4210)
++- Line delta: tests +2650/−95 (net 2555); other +8420/−4089 (net 4331)
+ 
+ Полный контрольный прогон выполнен последовательно. Предварительные результаты сохранены в `Area runs`.
+ 
+diff --git a/openapi/openapi.json b/openapi/openapi.json
+index 8207fc68..dd9de94e 100644
+--- a/openapi/openapi.json
++++ b/openapi/openapi.json
+@@ -3848,6 +3848,31 @@
+           "Users"
+         ],
+         "operationId": "CreateUser",
++        "parameters": [
++          {
++            "name": "unitId",
++            "in": "query",
++            "schema": {
++              "type": "string",
++              "format": "uuid"
++            }
++          },
++          {
++            "name": "row",
++            "in": "query",
++            "schema": {
++              "$ref": "#/components/schemas/InvitationAssignmentRow"
++            }
++          },
++          {
++            "name": "sourceUnitId",
++            "in": "query",
++            "schema": {
++              "type": "string",
++              "format": "uuid"
++            }
++          }
++        ],
+         "requestBody": {
+           "content": {
+             "application/json": {
+@@ -3916,6 +3941,16 @@
+                 }
+               }
+             }
++          },
++          "412": {
++            "description": "Precondition Failed",
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ProblemDetails"
++                }
++              }
++            }
+           }
+         }
+       }
+diff --git a/src/Kalibr.UserManagement/CreateUserRequest.cs b/src/Kalibr.UserManagement/CreateUserRequest.cs
+index bc8711d8..4c9b262a 100644
+--- a/src/Kalibr.UserManagement/CreateUserRequest.cs
++++ b/src/Kalibr.UserManagement/CreateUserRequest.cs
+@@ -17,12 +17,23 @@ internal sealed record CreateUserRequest
+     /// <summary>
+     /// Checks the fields that need no lookup.
+     /// </summary>
++    /// <param name="row">The unit row the invitation is for, or <see langword="null"/> for general account creation.</param>
+     /// <returns>The problems found by field name; empty when the request is valid.</returns>
+-    public Dictionary<string, string[]> Validate()
++    public Dictionary<string, string[]> Validate(InvitationAssignmentRow? row)
+     {
+         var errors = new Dictionary<string, string[]>();
+         CredentialChecks.CheckEmail(errors, "email", Email);
+         EmployeeBinding.CheckRoles(errors, Roles);
++        if (row == InvitationAssignmentRow.Head && Roles is { Count: > 0 })
++        {
++            errors["roles"] = ["Для приглашения руководителя из подразделения оставьте список ролей пустым."];
++        }
++
++        if (row == InvitationAssignmentRow.Hr && (Roles is not { Count: > 0 } || Roles.Any(role => role != UserRole.Hr)))
++        {
++            errors["roles"] = ["Для приглашения ответственного HR из подразделения укажите только роль «HR»."];
++        }
++
+         return errors;
+     }
+ }
+diff --git a/src/Kalibr.UserManagement/ResendInvitationQuery.cs b/src/Kalibr.UserManagement/UnitInvitationQuery.cs
+similarity index 89%
+rename from src/Kalibr.UserManagement/ResendInvitationQuery.cs
+rename to src/Kalibr.UserManagement/UnitInvitationQuery.cs
+index 433726f4..225e829d 100644
+--- a/src/Kalibr.UserManagement/ResendInvitationQuery.cs
++++ b/src/Kalibr.UserManagement/UnitInvitationQuery.cs
+@@ -11,8 +11,8 @@ internal enum InvitationAssignmentRow
+     Hr,
+ }
+ 
+-/// <summary>The unit view's assignment, omitted for invitations opened directly on an account.</summary>
+-internal sealed record ResendInvitationQuery(
++/// <summary>The unit view's assignment, omitted when issuing an invitation outside that view.</summary>
++internal sealed record UnitInvitationQuery(
+     [FromQuery(Name = "unitId")] Guid? UnitId = null,
+     [FromQuery(Name = "row")] InvitationAssignmentRow? Row = null,
+     [FromQuery(Name = "sourceUnitId")] Guid? SourceUnitId = null)
+diff --git a/src/Kalibr.UserManagement/UserEndpoints.cs b/src/Kalibr.UserManagement/UserEndpoints.cs
+index ae7f0d5d..74bee8b0 100644
+--- a/src/Kalibr.UserManagement/UserEndpoints.cs
++++ b/src/Kalibr.UserManagement/UserEndpoints.cs
+@@ -17,8 +17,8 @@ namespace Kalibr.UserManagement;
+ /// so that no account is ever bound to or unblocked with an employee who is being dismissed; those that could remove an administrator
+ /// also lock the active administrators, after it.
+ /// A new account has no password and receives a link to set one. Administrators never set passwords: they give a registered account
+-/// a password reset link instead, which leaves its password as it is. Repeated invitations and reset links lock the account row; a repeat
+-/// from the unit view first takes the shared tree lock to check that the assignment shown there still matches the account.
++/// a password reset link instead, which leaves its password as it is. Initial and repeated invitations from the unit view check the
++/// assignment under the tree lock. Repeated invitations and reset links lock the account row after any tree lock.
+ /// Once the change commits, the response reports the SMTP result or provides a message for manual delivery.
+ /// Accounts are never deleted: blocking ends them. Blocking and a change of roles or employee end the account's sessions.
+ /// The HR role stays while the account's employee is the responsible HR of any unit, checked under the same tree lock that assigning an HR takes.
+@@ -51,7 +51,8 @@ internal static class UserEndpoints
+         administrators.MapGet("/{id:guid}", GetAsync).WithName("GetUser").ProducesETag()
+             .ProducesProblem(StatusCodes.Status404NotFound);
+         administrators.MapPost(string.Empty, CreateAsync).WithName("CreateUser").ProducesETag()
+-            .ProducesProblem(StatusCodes.Status409Conflict);
++            .ProducesProblem(StatusCodes.Status409Conflict)
++            .ProducesProblem(StatusCodes.Status412PreconditionFailed);
+         administrators.MapPut("/{id:guid}", UpdateAsync).WithName("UpdateUser").ProducesETag()
+             .ProducesProblem(StatusCodes.Status404NotFound)
+             .ProducesProblem(StatusCodes.Status409Conflict);
+@@ -148,9 +149,11 @@ internal static class UserEndpoints
+ 
+     private static async Task<Results<Created<UserResponse>, ValidationProblem, ProblemHttpResult>> CreateAsync(
+         CreateUserRequest request,
++        [AsParameters] UnitInvitationQuery assignment,
+         UserManager<AppUser> users,
+         AppDbContext context,
+         IEmployeeDirectory employees,
++        IHrAssignments hrAssignments,
+         IAuditWriter audit,
+         AccountMail mail,
+         IOptions<AccountLinkOptions> links,
+@@ -158,16 +161,27 @@ internal static class UserEndpoints
+         HttpResponse response,
+         CancellationToken cancellationToken)
+     {
+-        var errors = request.Validate();
++        if (assignment.Validate() is { } assignmentProblem)
++        {
++            return Rejection.Invalid(string.Empty, assignmentProblem);
++        }
++
++        var errors = request.Validate(assignment.Row);
+         if (errors.Count > 0)
+         {
+             return TypedResults.ValidationProblem(errors);
+         }
+ 
+         await using var transaction = await employees.BeginExclusiveAsync(cancellationToken);
++        if (assignment.UnitId is { } unitId
++            && !await MatchesInvitationAssignmentAsync(unitId, request.EmployeeId, assignment, employees, hrAssignments, cancellationToken))
++        {
++            return InvitationRecipientChanged();
++        }
++
+         if (request.EmployeeId is { } employeeId)
+         {
+-            if (await employees.ProblemAsync(employeeId, cancellationToken) is { } problem)
++            if (assignment.UnitId is null && await employees.ProblemAsync(employeeId, cancellationToken) is { } problem)
+             {
+                 return Rejection.Invalid("employeeId", problem);
+             }
+@@ -204,7 +218,7 @@ internal static class UserEndpoints
+     /// </summary>
+     private static async Task<Results<Ok<UserResponse>, NotFound, ProblemHttpResult>> ResendInvitationAsync(
+         Guid id,
+-        [AsParameters] ResendInvitationQuery assignment,
++        [AsParameters] UnitInvitationQuery assignment,
+         IfMatch ifMatch,
+         UserManager<AppUser> users,
+         AppDbContext context,
+@@ -236,12 +250,9 @@ internal static class UserEndpoints
+         }
+ 
+         if (assignment.UnitId is { } unitId
+-            && (user.EmployeeId is not { } employeeId
+-                || !await MatchesInvitationAssignmentAsync(unitId, employeeId, assignment, employees, hrAssignments, cancellationToken)))
++            && !await MatchesInvitationAssignmentAsync(unitId, user.EmployeeId, assignment, employees, hrAssignments, cancellationToken))
+         {
+-            return TypedResults.Problem(
+-                detail: "Получатель приглашения изменился. Откройте приглашение заново из нужной строки.",
+-                statusCode: StatusCodes.Status412PreconditionFailed);
++            return InvitationRecipientChanged();
+         }
+ 
+         if (!user.IsInvited || user.IsBlocked)
+@@ -268,14 +279,25 @@ internal static class UserEndpoints
+ 
+     private static async Task<bool> MatchesInvitationAssignmentAsync(
+         Guid unitId,
+-        Guid employeeId,
+-        ResendInvitationQuery assignment,
++        Guid? assignedEmployeeId,
++        UnitInvitationQuery assignment,
+         IEmployeeDirectory employees,
+         IHrAssignments hrAssignments,
+-        CancellationToken cancellationToken) => assignment.Row == InvitationAssignmentRow.Head
++        CancellationToken cancellationToken)
++    {
++        if (assignedEmployeeId is not { } employeeId || await employees.FindAsync(employeeId, cancellationToken) is not { IsActive: true })
++        {
++            return false;
++        }
++
++        return assignment.Row == InvitationAssignmentRow.Head
+             ? (await employees.FindUnitAsync(unitId, cancellationToken))?.HeadEmployeeId == employeeId
+-                && await employees.FindAsync(employeeId, cancellationToken) is { IsActive: true }
+             : await hrAssignments.MatchesNearestAsync(unitId, assignment.SourceUnitId ?? unitId, employeeId, cancellationToken);
++    }
++
++    private static ProblemHttpResult InvitationRecipientChanged() => TypedResults.Problem(
++        detail: "Получатель приглашения изменился или теперь указан в другом подразделении. Откройте приглашение заново из нужной строки.",
++        statusCode: StatusCodes.Status412PreconditionFailed);
+ 
+     private static async Task<Results<Ok<UserResponse>, NotFound, ValidationProblem, ProblemHttpResult>> UpdateAsync(
+         Guid id,
+diff --git a/tests/Kalibr.Tests/UnitInvitationRaceTests.cs b/tests/Kalibr.Tests/UnitInvitationRaceTests.cs
+index 1e7c4f5d..c7bc4a93 100644
+--- a/tests/Kalibr.Tests/UnitInvitationRaceTests.cs
++++ b/tests/Kalibr.Tests/UnitInvitationRaceTests.cs
+@@ -7,6 +7,126 @@ namespace Kalibr.Tests;
+ 
+ public sealed class UnitInvitationRaceTests(TestEnvironment environment)
+ {
++    private const string CreateUser = "/api/v1/users";
++
++    [Theory]
++    [InlineData("Head")]
++    [InlineData("Hr")]
++    public async Task Ac3_Ac5_ACreateWaitingForAUnitAssignmentChange_DoesNotIssueAnInvitation(string row)
++    {
++        await using var host = await environment.StartHostAsync();
++        using var admin = await host.AdminAsync();
++        var root = await admin.CreateUnitAsync();
++        var parent = await admin.CreateUnitAsync(root.Id);
++        var unit = await admin.CreateUnitAsync(parent.Id);
++        var employee = await admin.CreateEmployeeAsync(row == "Head" ? unit.Id : root.Id);
++        var route = $"{CreateUser}?unitId={unit.Id}&row={row}";
++        Func<Task<ApiResponse>> changeAssignment;
++        var assignmentStatus = HttpStatusCode.OK;
++        if (row == "Head")
++        {
++            (await admin.SetHeadAsync(unit, employee.Id)).Expect(HttpStatusCode.OK);
++            var successor = await admin.CreateEmployeeAsync(unit.Id);
++            changeAssignment = () => admin.SetHeadAsync(unit, successor.Id);
++        }
++        else
++        {
++            await host.ExecuteAsync($"INSERT INTO org_unit_hr (org_unit_id, employee_id) VALUES ('{root.Id}', '{employee.Id}')");
++            var successor = await admin.HrCandidateAsync(host, parent.Id);
++            changeAssignment = () => admin.AssignHrAsync(parent.Id, successor.EmployeeId);
++            assignmentStatus = HttpStatusCode.NoContent;
++            route += $"&sourceUnitId={root.Id}";
++        }
++
++        var email = $"{Scenarios.Unique("stale")}@test.local";
++        var request = new { email, roles = Scenarios.RolesOf(row == "Head" ? Scenarios.User : Scenarios.Hr), employeeId = employee.Id };
++        var accounts = await host.ScalarAsync<long>("SELECT count(*) FROM users");
++        var tokens = await host.ScalarAsync<long>("SELECT count(link_token_hash) FROM users");
++        await using var gate = await RowLock.HoldAdvisoryAsync(host, RowLock.TreeKey);
++        var assignment = await RowLock.StartWaitingAsync(host, 1, changeAssignment);
++        var create = await RowLock.StartWaitingAsync(host, 2, () => admin.PostAsync(route, request));
++        await gate.ReleaseAsync();
++
++        (await assignment).Expect(assignmentStatus);
++        var rejected = (await create).Expect(HttpStatusCode.PreconditionFailed);
++        rejected.Json!["preparedMail"].Should().BeNull();
++        (await host.ScalarAsync<long>("SELECT count(*) FROM users")).Should().Be(accounts);
++        (await host.ScalarAsync<long>("SELECT count(link_token_hash) FROM users")).Should().Be(tokens);
++        (await environment.Mail.FindAsync(email)).Should().BeEmpty();
++
++        (await admin.PostAsync(CreateUser, request)).Expect(HttpStatusCode.Created);
++        (await environment.Mail.WaitForAsync(email)).Should().ContainSingle();
++    }
++
++    [Theory]
++    [InlineData("Head", false)]
++    [InlineData("Hr", false)]
++    [InlineData("Hr", true)]
++    public async Task Ac3_Ac5_CreateForTheCurrentUnitAssignment_IssuesAUsableLink(string row, bool inherited)
++    {
++        await using var host = await environment.StartHostAsync(
++            new Dictionary<string, string> { ["App__SmtpEnabled"] = "false" }, withMail: false);
++        using var admin = await host.AdminAsync();
++        var parent = await admin.CreateUnitAsync();
++        var unit = await admin.CreateUnitAsync(parent.Id);
++        var source = inherited ? parent : unit;
++        var employee = await admin.CreateEmployeeAsync(source.Id);
++        var route = $"{CreateUser}?unitId={unit.Id}&row={row}";
++        var roles = Scenarios.RolesOf(row == "Head" ? Scenarios.User : Scenarios.Hr);
++        var request = new { email = $"{Scenarios.Unique("current")}@test.local", roles, employeeId = employee.Id };
++        if (row == "Head")
++        {
++            (await admin.SetHeadAsync(unit, employee.Id)).Expect(HttpStatusCode.OK);
++        }
++        else
++        {
++            await host.ExecuteAsync($"INSERT INTO org_unit_hr (org_unit_id, employee_id) VALUES ('{source.Id}', '{employee.Id}')");
++            var wrongSource = inherited ? unit : parent;
++            (await admin.PostAsync(route + $"&sourceUnitId={wrongSource.Id}", request)).Expect(HttpStatusCode.PreconditionFailed);
++            if (inherited)
++            {
++                route += $"&sourceUnitId={source.Id}";
++            }
++        }
++
++        var created = (await admin.PostAsync(route, request)).Expect(HttpStatusCode.Created);
++        created.Json!["employeeId"]!.GetValue<Guid>().Should().Be(employee.Id);
++        created.Json["roles"]!.AsArray().Select(role => role!.GetValue<string>()).Should().Equal(roles);
++        var message = created.Json["preparedMail"]!["body"]!.GetValue<string>();
++        var token = new CapturedMail(string.Empty, message).Token;
++        using var anonymous = host.Anonymous();
++        (await anonymous.PostAsync(
++            "/api/v1/auth/accept-invitation",
++            new { token, password = Scenarios.UserPassword })).Expect(HttpStatusCode.NoContent);
++    }
++
++    [Fact]
++    public async Task Ac3_Ac5_UnitCreateValidatesContextRolesAndAdministratorAccess()
++    {
++        await using var host = await environment.StartHostAsync();
++        using var admin = await host.AdminAsync();
++        var unit = await admin.CreateUnitAsync();
++        var employee = await admin.CreateEmployeeAsync(unit.Id);
++        (await admin.SetHeadAsync(unit, employee.Id)).Expect(HttpStatusCode.OK);
++        var route = $"{CreateUser}?unitId={unit.Id}&row=Head";
++        var body = new { email = "head@test.local", roles = Scenarios.NoRoles, employeeId = employee.Id };
++        var regular = await admin.CreateUserAsync();
++        using var user = await regular.SignInAsync(host);
++        using var anonymous = host.Anonymous();
++
++        (await anonymous.PostAsync(route, body)).Expect(HttpStatusCode.Unauthorized);
++        (await user.PostAsync(route, body)).Expect(HttpStatusCode.Forbidden);
++        (await admin.PostAsync($"{CreateUser}?unitId={unit.Id}", body)).Expect(HttpStatusCode.BadRequest);
++        (await admin.PostAsync($"{CreateUser}?row=Head", body)).Expect(HttpStatusCode.BadRequest);
++        (await admin.PostAsync(route + $"&sourceUnitId={unit.Id}", body)).Expect(HttpStatusCode.BadRequest);
++        (await admin.PostAsync($"{CreateUser}?unitId={Guid.NewGuid()}&row=Head", body))
++            .Expect(HttpStatusCode.PreconditionFailed);
++        (await admin.PostAsync(route, body with { roles = [Scenarios.Hr] }))
++            .Expect(HttpStatusCode.BadRequest).FieldErrors("roles").Should().NotBeEmpty();
++        (await admin.PostAsync($"{CreateUser}?unitId={unit.Id}&row=Hr", body))
++            .Expect(HttpStatusCode.BadRequest).FieldErrors("roles").Should().NotBeEmpty();
++    }
++
+     [Theory]
+     [InlineData("Head")]
+     [InlineData("Hr")]
+diff --git a/web/src/api/schema.d.ts b/web/src/api/schema.d.ts
+index 0aca0ad8..5cb42f9d 100644
+--- a/web/src/api/schema.d.ts
++++ b/web/src/api/schema.d.ts
+@@ -7450,7 +7450,11 @@ export interface operations {
+     };
+     CreateUser: {
+         parameters: {
+-            query?: never;
++            query?: {
++                unitId?: string;
++                row?: components["schemas"]["InvitationAssignmentRow"];
++                sourceUnitId?: string;
++            };
+             header?: never;
+             path?: never;
+             cookie?: never;
+@@ -7508,6 +7512,15 @@ export interface operations {
+                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                 };
+             };
++            /** @description Precondition Failed */
++            412: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/problem+json": components["schemas"]["ProblemDetails"];
++                };
++            };
+         };
+     };
+     GetUser: {
+diff --git a/web/src/features/desk/AccountModal.tsx b/web/src/features/desk/AccountModal.tsx
+index 8b524610..61cc8c9c 100644
+--- a/web/src/features/desk/AccountModal.tsx
++++ b/web/src/features/desk/AccountModal.tsx
+@@ -6,20 +6,17 @@ import { useMailSettings } from "../../app/useMailSettings";
+ import type { PreparedAccountMail } from "../users/usersApi";
+ import { useMailReport } from "../users/useSendUserMail";
+ import { CreateAccountForm } from "./CreateAccountForm";
++import type { UnitInvitationQuery } from "./useResendInvitation";
+ 
+-/** Whose account the dialog creates: the unit's head, or its assigned HR. */
+-export type AccountAddressee = "head" | "hr";
+-
+-const TITLES: Record<AccountAddressee, string> = {
+-  head: "Учётная запись руководителя",
+-  hr: "Учётная запись HR",
++const TITLES: Record<UnitInvitationQuery["row"], string> = {
++  Head: "Учётная запись руководителя",
++  Hr: "Учётная запись HR",
+ };
+ 
+ interface AccountModalProps {
+   /** The employee the account is created for and bound to. */
+   employee: { id: string; fullName: string };
+-  /** An HR's account gets the role «HR», without which the assignment does not act. */
+-  addressee: AccountAddressee;
++  assignment: UnitInvitationQuery;
+   recipientChanged: boolean;
+   prepareMail: ReturnType<typeof useMailPreparation>;
+   submitAvailability: ComponentProps<
+@@ -33,7 +30,7 @@ interface AccountModalProps {
+ /** Dialog that creates the account of a unit's head or HR with an invitation. Mount it only while it is shown. */
+ export function AccountModal({
+   employee,
+-  addressee,
++  assignment,
+   recipientChanged,
+   prepareMail,
+   submitAvailability,
+@@ -43,12 +40,12 @@ export function AccountModal({
+ }: AccountModalProps) {
+   const reportMail = useMailReport();
+   const { data: settings } = useMailSettings();
+-  const isHr = addressee === "hr";
++  const isHr = assignment.row === "Hr";
+ 
+   return (
+     <AppModal
+       open
+-      title={TITLES[addressee]}
++      title={TITLES[assignment.row]}
+       isCloseCurrent={isCloseCurrent}
+       onCancel={onClose}
+       footer={null}
+@@ -61,6 +58,7 @@ export function AccountModal({
+       <CreateAccountForm
+         employeeId={employee.id}
+         roles={isHr ? ["Hr"] : undefined}
++        assignment={assignment}
+         prepareMail={prepareMail}
+         submitAvailability={submitAvailability}
+         submitLabel={
+diff --git a/web/src/features/desk/ConnectUnitPage.test.tsx b/web/src/features/desk/ConnectUnitPage.test.tsx
+index 2f758a01..129d9fb5 100644
+--- a/web/src/features/desk/ConnectUnitPage.test.tsx
++++ b/web/src/features/desk/ConnectUnitPage.test.tsx
+@@ -511,6 +511,66 @@ describe("a gap in the account of the unit's head or HR is closed on the spot fo
+       );
+ 
+       expect(await createdBody()).toEqual({ email: "who@test.local", ...sent });
++      const [request] = fakeApi.calls(CREATE_ROUTE);
++      expect.assert(request, "Expected a create request");
++      expect(Object.fromEntries(new URL(request.url).searchParams)).toEqual({
++        unitId: "u1",
++        row: place === HEAD_ACCOUNT_ROW ? "Head" : "Hr",
++      });
++    },
++  );
++
++  it.each(ACCOUNT_ROWS)(
++    "reloads setup after a rejected $who invitation and keeps the stale address (AC-3, AC-5)",
++    async ({ place, sent, replacement, next, previousName }) => {
++      const inheritedHr = {
++        ...HR,
++        orgUnitId: "u-grandparent",
++        orgUnitName: "Дирекция",
++        account: NO_ACCOUNT,
++      };
++      serve({ ...BOTH_PRESENT, hr: inheritedHr });
++      const user = renderPage();
++      await openAccountDialog(user, place);
++      const dialog = await screen.findByRole("dialog");
++      await finishOpening(dialog);
++      const form = within(dialog);
++      const address = form.getByLabelText("E-mail");
++      await user.type(address, "stale@test.local");
++      const reads = fakeApi.calls(SETUP_ROUTE).length;
++      const reread = deferred<Response>();
++      fakeApi.on(SETUP_ROUTE, () => reread.promise);
++      fakeApi.on(CREATE_ROUTE, () => problem(412));
++      const submit = form.getByRole("button", { name: CREATE_LABEL });
++      await user.click(submit);
++
++      expect(await createdBody()).toEqual({
++        email: "stale@test.local",
++        ...sent,
++      });
++      await waitFor(() =>
++        expect(fakeApi.calls(SETUP_ROUTE)).toHaveLength(reads + 1),
++      );
++      expect(
++        await form.findByText(/Получатель приглашения изменился/),
++      ).toBeVisible();
++      expect(address).toHaveValue("stale@test.local");
++      expect(submit).toBeDisabled();
++      const [request] = fakeApi.calls(CREATE_ROUTE);
++      expect.assert(request, "Expected a create request");
++      expect(Object.fromEntries(new URL(request.url).searchParams)).toEqual(
++        place === HEAD_ACCOUNT_ROW
++          ? { unitId: "u1", row: "Head" }
++          : { unitId: "u1", row: "Hr", sourceUnitId: "u-grandparent" },
++      );
++
++      reread.resolve(Response.json(setupOf(replacement)));
++      expect(await screen.findByText(next.name)).toBeVisible();
++      expect(form.getByText(new RegExp(previousName))).toBeVisible();
++      expect(address).toHaveValue("stale@test.local");
++      expect(submit).toBeDisabled();
++      await user.click(submit);
++      expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(1);
+     },
+   );
+ 
+diff --git a/web/src/features/desk/ConnectUnitPage.tsx b/web/src/features/desk/ConnectUnitPage.tsx
+index fba3a19c..3d9f3e1e 100644
+--- a/web/src/features/desk/ConnectUnitPage.tsx
++++ b/web/src/features/desk/ConnectUnitPage.tsx
+@@ -19,15 +19,16 @@ import { UnitPositionsModal } from "../org-structure/UnitPositionsModal";
+ import { PreparedAccountMailModal } from "../users/PreparedAccountMailModal";
+ import { useBlockUser } from "../users/useBlockUser";
+ import type { PreparedAccountMail } from "../users/usersApi";
+-import { type AccountAddressee, AccountModal } from "./AccountModal";
++import { AccountModal } from "./AccountModal";
+ import { AssignHeadModal } from "./AssignHeadModal";
+ import { type UnitSetup, unitSetupQuery } from "./deskApi";
+-import { deskPaths } from "./deskTexts";
++import { deskPaths, INVITATION_RECIPIENT_CHANGED } from "./deskTexts";
+ import { LinkButton } from "./LinkButton";
+ import { CompactAlert, ContextLine } from "./ScenarioContext";
+ import { LoadFailure, ScenarioPage } from "./ScenarioPage";
+ import {
+   type InvitationResend,
++  type UnitInvitationQuery,
+   useResendInvitation,
+ } from "./useResendInvitation";
+ 
+@@ -37,7 +38,7 @@ type AccountRow = "HeadAccount" | "HrAccount";
+ type Dialog = "head" | "hr" | "positions" | null;
+ 
+ interface AccountRecipient {
+-  addressee: AccountAddressee;
++  assignment: UnitInvitationQuery;
+   employee: { id: string; fullName: string };
+ }
+ 
+@@ -205,9 +206,16 @@ function ConnectUnitView({
+       : undefined;
+   const recipient = accountDialog?.isPrepared ? undefined : dialogRecipient;
+   const currentEmployeeId =
+-    recipient?.addressee === "head" ? data?.head?.id : data?.hr?.employeeId;
++    recipient?.assignment.row === "Head"
++      ? data?.head?.id
++      : data?.hr?.employeeId;
+   const recipientChanged =
+-    !!recipient && !!data && recipient.employee.id !== currentEmployeeId;
++    !!recipient &&
++    !!data &&
++    (recipient.employee.id !== currentEmployeeId ||
++      (recipient.assignment.row === "Hr" &&
++        (recipient.assignment.sourceUnitId ?? recipient.assignment.unitId) !==
++          data.hr?.orgUnitId));
+ 
+   function closeAccount(target: AccountRecipient) {
+     setAccountDialog((current) =>
+@@ -296,7 +304,7 @@ function ConnectUnitView({
+           recipientChanged={recipientChanged}
+           submitAvailability={{
+             disabledReason: recipientChanged
+-              ? "Получатель приглашения изменился. Закройте форму и откройте её заново из нужной строки."
++              ? INVITATION_RECIPIENT_CHANGED
+               : error
+                 ? "Обновите данные подразделения, чтобы выдать приглашение."
+                 : creatingFor !== recipient
+@@ -379,11 +387,15 @@ function SetupRows({
+     { employee, account, hrUnitId }: ReturnType<typeof accountTarget>,
+   ): ReactNode {
+     if (!account) return null;
++    const assignment: UnitInvitationQuery = {
++      unitId,
++      row: row === "HeadAccount" ? "Head" : "Hr",
++      sourceUnitId: hrUnitId === unitId ? undefined : hrUnitId,
++    };
+     if (account.state === "None") {
+-      const addressee = row === "HeadAccount" ? "head" : "hr";
+       return (
+         employee && (
+-          <Button onClick={() => onOpenAccount({ addressee, employee })}>
++          <Button onClick={() => onOpenAccount({ assignment, employee })}>
+             {resend.isManual
+               ? "Создать и подготовить приглашение"
+               : "Создать и отправить приглашение"}
+@@ -402,11 +414,7 @@ function SetupRows({
+             resend.send(
+               { accountId: id, version },
+               {
+-                query: {
+-                  unitId,
+-                  row: row === "HeadAccount" ? "Head" : "Hr",
+-                  sourceUnitId: hrUnitId === unitId ? undefined : hrUnitId,
+-                },
++                query: assignment,
+                 isCurrent: async () => {
+                   const latest = await readSetup();
+                   if (!latest) return false;
+diff --git a/web/src/features/desk/CreateAccountForm.tsx b/web/src/features/desk/CreateAccountForm.tsx
+index 208c9ade..0ff5c259 100644
+--- a/web/src/features/desk/CreateAccountForm.tsx
++++ b/web/src/features/desk/CreateAccountForm.tsx
+@@ -1,6 +1,7 @@
+ import { useMutation, useQueryClient } from "@tanstack/react-query";
+ import { Space } from "antd";
+ import { type ComponentProps, useEffect, useState } from "react";
++import { ApiError } from "../../api/ApiError";
+ import { api } from "../../api/client";
+ import { unwrap } from "../../api/unwrap";
+ import { ErrorAlert } from "../../app/ErrorAlert";
+@@ -9,12 +10,16 @@ import type { LeaveEdits, useMailPreparation } from "../../app/leaveGuard";
+ import { invalidateOrgStructure } from "../org-structure/orgStructureApi";
+ import { UserForm, type UserInput } from "../users/UserForm";
+ import { type UserResponse, usersQueryKey } from "../users/usersApi";
++import { unitSetupQuery } from "./deskApi";
++import { INVITATION_RECIPIENT_CHANGED } from "./deskTexts";
++import type { UnitInvitationQuery } from "./useResendInvitation";
+ 
+ interface CreateAccountFormProps {
+   /** The employee the account is created for and bound to. */
+   employeeId: string;
+   /** The roles the account gets; none, the role «Пользователь», when omitted. */
+   roles?: UserRole[];
++  assignment?: UnitInvitationQuery;
+   prepareMail: ReturnType<typeof useMailPreparation>;
+   submitLabel: string;
+   submitAvailability?: ComponentProps<typeof UserForm>["submitAvailability"];
+@@ -32,6 +37,7 @@ interface CreateAccountFormProps {
+ export function CreateAccountForm({
+   employeeId,
+   roles,
++  assignment,
+   prepareMail,
+   submitLabel,
+   submitAvailability,
+@@ -44,15 +50,31 @@ export function CreateAccountForm({
+   const [isDirty, setIsDirty] = useState(false);
+   const create = useMutation({
+     mutationFn: async (input: UserInput) => {
+-      const account = unwrap(await api.POST("/api/v1/users", { body: input }));
++      const account = unwrap(
++        await api.POST("/api/v1/users", {
++          body: input,
++          params: { query: assignment },
++        }),
++      );
+       onCreated(account);
+     },
++    onError: (error) => {
++      if (assignment && error instanceof ApiError && error.status === 412) {
++        void queryClient.invalidateQueries({
++          queryKey: unitSetupQuery(assignment.unitId).queryKey,
++        });
++      }
++    },
+     onSettled: () =>
+       Promise.all([
+         queryClient.invalidateQueries({ queryKey: usersQueryKey }),
+         invalidateOrgStructure(queryClient),
+       ]),
+   });
++  const recipientChanged =
++    assignment &&
++    create.error instanceof ApiError &&
++    create.error.status === 412;
+   const isSaving = create.isPending;
+   useEffect(
+     () => onEditsChange?.({ isUnsaved: isDirty, isSaving }),
+@@ -61,14 +83,21 @@ export function CreateAccountForm({
+ 
+   return (
+     <Space orientation="vertical" size="large" style={{ display: "flex" }}>
+-      {create.isError && (
++      {create.isError && !recipientChanged && (
+         <ErrorAlert title="Учётная запись не создана" error={create.error} />
+       )}
+       <UserForm
+         isNew
+         lockedTo={{ employeeId, roles }}
+         submitLabel={submitLabel}
+-        submitAvailability={submitAvailability}
++        submitAvailability={
++          recipientChanged
++            ? {
++                disabledReason: INVITATION_RECIPIENT_CHANGED,
++                canSubmit: () => false,
++              }
++            : submitAvailability
++        }
+         onSubmit={(input) => prepareMail(() => create.mutateAsync(input))}
+         onCancel={onCancel}
+         onDirtyChange={setIsDirty}
+diff --git a/web/src/features/desk/deskTexts.ts b/web/src/features/desk/deskTexts.ts
+index c309ba27..8af87bca 100644
+--- a/web/src/features/desk/deskTexts.ts
++++ b/web/src/features/desk/deskTexts.ts
+@@ -16,6 +16,9 @@ export interface DeskLink {
+   path: string;
+ }
+ 
++export const INVITATION_RECIPIENT_CHANGED =
++  "Получатель приглашения изменился или теперь указан в другом подразделении. Закройте форму и откройте её заново из нужной строки.";
++
+ /** Addresses of the desk and its scenario screens, and of the promotion screens its items open; the review, rework and drafts addresses are sent in e-mails. */
+ export const deskPaths = {
+   desk: HOME_PATH,
+diff --git a/web/src/features/desk/useResendInvitation.ts b/web/src/features/desk/useResendInvitation.ts
+index b1b03033..5f5b7257 100644
+--- a/web/src/features/desk/useResendInvitation.ts
++++ b/web/src/features/desk/useResendInvitation.ts
+@@ -14,12 +14,14 @@ import { type PreparedAccountMail, usersQueryKey } from "../users/usersApi";
+ 
+ type DeskInvitation = components["schemas"]["DeskInvitation"];
+ 
++export interface UnitInvitationQuery {
++  unitId: string;
++  row: NonNullable<components["schemas"]["InvitationAssignmentRow"]>;
++  sourceUnitId?: string;
++}
++
+ interface UnitInvitationAssignment {
+-  query: {
+-    unitId: string;
+-    row: NonNullable<components["schemas"]["InvitationAssignmentRow"]>;
+-    sourceUnitId?: string;
+-  };
++  query: UnitInvitationQuery;
+   isCurrent: () => Promise<boolean>;
+ }
+ 
+@@ -76,7 +78,7 @@ export function useResendInvitation(
+       query,
+     }: {
+       invitation: DeskInvitation;
+-      query?: UnitInvitationAssignment["query"];
++      query?: UnitInvitationQuery;
+     }) => {
+       const account = unwrap(
+         await api.POST("/api/v1/users/{id}/resend-invitation", {

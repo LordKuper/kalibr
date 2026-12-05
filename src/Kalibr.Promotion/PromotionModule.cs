@@ -38,6 +38,7 @@ public static class PromotionModule
         services.AddScoped<ApplicationReader>();
         services.AddScoped<ReviewReader>();
         services.AddScoped<StageActions>();
+        services.AddScoped<RatingRecipients>();
         services.AddScoped<PromotionMail>();
         services.AddScoped<WaveStep>();
         services.AddScoped<WaveRollback>();
@@ -60,12 +61,14 @@ public static class PromotionModule
         SettingsEndpoints.Map(endpoints);
         RaterExclusionEndpoints.Map(endpoints);
         CommissionEndpoints.Map(endpoints);
+        CommissionSessionEndpoints.Map(endpoints);
         WaveEndpoints.Map(endpoints);
         WaveRollbackEndpoints.Map(endpoints);
         WaveApplicationEndpoints.Map(endpoints);
         ApplicationEndpoints.Map(endpoints);
         ApplicationStageEndpoints.Map(endpoints);
         RatingEndpoints.Map(endpoints);
+        RatingMessageEndpoints.Map(endpoints);
         ReviewEndpoints.Map(endpoints);
         return endpoints;
     }

@@ -16,9 +16,10 @@ namespace Kalibr.UserManagement;
 /// Changes carry <c>If-Match</c>. Creating, changing, blocking and unblocking an account run under the employee tree lock, taken first,
 /// so that no account is ever bound to or unblocked with an employee who is being dismissed; those that could remove an administrator
 /// also lock the active administrators, after it.
-/// A new account is invited: it has no password and is e-mailed a link to set one. Administrators never set passwords: they send a registered account
-/// a password reset link instead, which leaves its password as it is. A repeated invitation and a reset link lock only the account row.
-/// Links are e-mailed after the change is committed and its locks released, and the response tells whether the mail server accepted them.
+/// A new account has no password and receives a link to set one. Administrators never set passwords: they give a registered account
+/// a password reset link instead, which leaves its password as it is. Initial and repeated invitations from the unit view check the
+/// assignment under the tree lock. Repeated invitations and reset links lock the account row after any tree lock.
+/// Once the change commits, the response reports the SMTP result or provides a message for manual delivery.
 /// Accounts are never deleted: blocking ends them. Blocking and a change of roles or employee end the account's sessions.
 /// The HR role stays while the account's employee is the responsible HR of any unit, checked under the same tree lock that assigning an HR takes.
 /// </summary>
@@ -50,7 +51,8 @@ internal static class UserEndpoints
         administrators.MapGet("/{id:guid}", GetAsync).WithName("GetUser").ProducesETag()
             .ProducesProblem(StatusCodes.Status404NotFound);
         administrators.MapPost(string.Empty, CreateAsync).WithName("CreateUser").ProducesETag()
-            .ProducesProblem(StatusCodes.Status409Conflict);
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status412PreconditionFailed);
         administrators.MapPut("/{id:guid}", UpdateAsync).WithName("UpdateUser").ProducesETag()
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
@@ -147,9 +149,11 @@ internal static class UserEndpoints
 
     private static async Task<Results<Created<UserResponse>, ValidationProblem, ProblemHttpResult>> CreateAsync(
         CreateUserRequest request,
+        [AsParameters] UnitInvitationQuery assignment,
         UserManager<AppUser> users,
         AppDbContext context,
         IEmployeeDirectory employees,
+        IHrAssignments hrAssignments,
         IAuditWriter audit,
         AccountMail mail,
         IOptions<AccountLinkOptions> links,
@@ -157,16 +161,27 @@ internal static class UserEndpoints
         HttpResponse response,
         CancellationToken cancellationToken)
     {
-        var errors = request.Validate();
+        if (assignment.Validate() is { } assignmentProblem)
+        {
+            return Rejection.Invalid(string.Empty, assignmentProblem);
+        }
+
+        var errors = request.Validate(assignment.Row);
         if (errors.Count > 0)
         {
             return TypedResults.ValidationProblem(errors);
         }
 
         await using var transaction = await employees.BeginExclusiveAsync(cancellationToken);
+        if (assignment.UnitId is { } unitId
+            && !await MatchesInvitationAssignmentAsync(unitId, request.EmployeeId, assignment, employees, hrAssignments, cancellationToken))
+        {
+            return InvitationRecipientChanged();
+        }
+
         if (request.EmployeeId is { } employeeId)
         {
-            if (await employees.ProblemAsync(employeeId, cancellationToken) is { } problem)
+            if (assignment.UnitId is null && await employees.ProblemAsync(employeeId, cancellationToken) is { } problem)
             {
                 return Rejection.Invalid("employeeId", problem);
             }
@@ -179,7 +194,7 @@ internal static class UserEndpoints
 
         var user = new AppUser { EmployeeId = request.EmployeeId };
         user.SetEmail(request.Email.Trim());
-        var (result, mailSent) = await NewAccount.InviteAsync(
+        var (result, token) = await NewAccount.CreateAsync(
             user,
             transaction,
             () => users.SetRolesAsync(user, request.Roles, audit, context),
@@ -194,30 +209,50 @@ internal static class UserEndpoints
             return Rejections.From(result);
         }
 
-        var created = await RespondAsync(user, await users.RolesAsync(user), employees, response, cancellationToken) with { MailSent = mailSent };
+        var created = await RespondInvitationAsync(user, token!, isRepeat: false, mail, users, employees, response, cancellationToken);
         return TypedResults.Created($"{Route}/{created.Id}", created);
     }
 
     /// <summary>
-    /// Replaces the link of an account that has not set its password yet and e-mails it again, so the earlier invitation no longer works.
+    /// Replaces the link of an account that has not set its password yet, so the earlier invitation no longer works.
     /// </summary>
     private static async Task<Results<Ok<UserResponse>, NotFound, ProblemHttpResult>> ResendInvitationAsync(
         Guid id,
+        [AsParameters] UnitInvitationQuery assignment,
         IfMatch ifMatch,
         UserManager<AppUser> users,
         AppDbContext context,
         IEmployeeDirectory employees,
+        IHrAssignments hrAssignments,
         AccountMail mail,
         IOptions<AccountLinkOptions> links,
         TimeProvider time,
         HttpResponse response,
         CancellationToken cancellationToken)
     {
-        await using var transaction = await context.BeginAccountLockAsync(id, cancellationToken);
+        if (assignment.Validate() is { } problem)
+        {
+            return TypedResults.Problem(detail: problem, statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        await using var transaction = assignment.UnitId is null
+            ? await context.BeginAccountLockAsync(id, cancellationToken)
+            : await employees.BeginSharedAsync(cancellationToken);
+        if (assignment.UnitId is not null)
+        {
+            await context.LockAccountAsync(id, cancellationToken);
+        }
+
         var user = await users.FindByIdAsync(id.ToString());
         if (user is null)
         {
             return TypedResults.NotFound();
+        }
+
+        if (assignment.UnitId is { } unitId
+            && !await MatchesInvitationAssignmentAsync(unitId, user.EmployeeId, assignment, employees, hrAssignments, cancellationToken))
+        {
+            return InvitationRecipientChanged();
         }
 
         if (!user.IsInvited || user.IsBlocked)
@@ -227,6 +262,11 @@ internal static class UserEndpoints
 
         ifMatch.ApplyTo(context, user);
         var token = user.IssueLink(time.GetUtcNow(), links.Value.InvitationLifetime);
+        if (!mail.IsEnabled)
+        {
+            mail.StageInvitationPrepared(user, isRepeat: true, context);
+        }
+
         var result = await users.UpdateAsync(user);
         if (!result.Succeeded)
         {
@@ -234,9 +274,30 @@ internal static class UserEndpoints
         }
 
         await transaction.CommitAsync(cancellationToken);
-        var mailSent = await mail.SendInvitationAsync(user, token, isRepeat: true, cancellationToken);
-        return TypedResults.Ok(await RespondAsync(user, await users.RolesAsync(user), employees, response, cancellationToken) with { MailSent = mailSent });
+        return TypedResults.Ok(await RespondInvitationAsync(user, token, isRepeat: true, mail, users, employees, response, cancellationToken));
     }
+
+    private static async Task<bool> MatchesInvitationAssignmentAsync(
+        Guid unitId,
+        Guid? assignedEmployeeId,
+        UnitInvitationQuery assignment,
+        IEmployeeDirectory employees,
+        IHrAssignments hrAssignments,
+        CancellationToken cancellationToken)
+    {
+        if (assignedEmployeeId is not { } employeeId || await employees.FindAsync(employeeId, cancellationToken) is not { IsActive: true })
+        {
+            return false;
+        }
+
+        return assignment.Row == InvitationAssignmentRow.Head
+            ? (await employees.FindUnitAsync(unitId, cancellationToken))?.HeadEmployeeId == employeeId
+            : await hrAssignments.MatchesNearestAsync(unitId, assignment.SourceUnitId ?? unitId, employeeId, cancellationToken);
+    }
+
+    private static ProblemHttpResult InvitationRecipientChanged() => TypedResults.Problem(
+        detail: "Получатель приглашения изменился или теперь указан в другом подразделении. Откройте приглашение заново из нужной строки.",
+        statusCode: StatusCodes.Status412PreconditionFailed);
 
     private static async Task<Results<Ok<UserResponse>, NotFound, ValidationProblem, ProblemHttpResult>> UpdateAsync(
         Guid id,
@@ -382,7 +443,7 @@ internal static class UserEndpoints
     }
 
     /// <summary>
-    /// Issues a password reset link to an active registered account and e-mails it, the same link the account could ask for itself;
+    /// Issues a password reset link to an active registered account for delivery by SMTP or by the administrator;
     /// the password stays as it is until the user sets a new one from the link, and an earlier link no longer works.
     /// </summary>
     private static async Task<Results<Ok<UserResponse>, NotFound, ProblemHttpResult>> SendPasswordResetAsync(
@@ -420,8 +481,34 @@ internal static class UserEndpoints
         }
 
         await transaction.CommitAsync(cancellationToken);
-        var mailSent = await mail.SendPasswordResetAsync(user, token, requestId: null, cancellationToken);
-        return TypedResults.Ok(await RespondAsync(user, await users.RolesAsync(user), employees, response, cancellationToken) with { MailSent = mailSent });
+        bool? mailSent = mail.IsEnabled ? await mail.SendPasswordResetAsync(user, token, requestId: null, cancellationToken) : null;
+        var account = await RespondAsync(user, await users.RolesAsync(user), employees, response, cancellationToken);
+        return TypedResults.Ok(mailSent.HasValue
+            ? account with { MailSent = mailSent }
+            : WithPreparedMail(account, mail.PreparePasswordReset(user, token), response));
+    }
+
+    private static async Task<UserResponse> RespondInvitationAsync(
+        AppUser user,
+        string token,
+        bool isRepeat,
+        AccountMail mail,
+        UserManager<AppUser> users,
+        IEmployeeDirectory employees,
+        HttpResponse response,
+        CancellationToken cancellationToken)
+    {
+        bool? mailSent = mail.IsEnabled ? await mail.SendInvitationAsync(user, token, isRepeat, cancellationToken) : null;
+        var account = await RespondAsync(user, await users.RolesAsync(user), employees, response, cancellationToken);
+        return mailSent.HasValue
+            ? account with { MailSent = mailSent }
+            : WithPreparedMail(account, mail.PrepareInvitation(user, token), response);
+    }
+
+    private static UserResponse WithPreparedMail(UserResponse account, PreparedAccountMail mail, HttpResponse response)
+    {
+        response.Headers.CacheControl = "no-store";
+        return account with { PreparedMail = mail };
     }
 
     /// <summary>

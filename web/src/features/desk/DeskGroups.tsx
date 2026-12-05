@@ -195,12 +195,31 @@ function GroupRows({
   const isTruncated =
     !isLoadingMore && items.length < requested && items.length < total;
   const isSending = resend?.sendingAccountId != null;
+  const hasInvitationActions = items.some((item) => item.invitation);
   const footerStyle: CSSProperties = {
     padding: `${token.paddingSM}px ${token.padding}px`,
     borderTop: `${token.lineWidth}px solid ${token.colorBorderSecondary}`,
   };
   return (
     <>
+      {resend &&
+        !resend.canSend &&
+        !resend.mailSettings.isError &&
+        hasInvitationActions && (
+          <Typography.Text
+            role="status"
+            style={{
+              display: "block",
+              paddingInline: token.padding,
+              paddingBottom: token.paddingXS,
+              color: token.colorTextTertiary,
+              fontSize: token.fontSizeSM,
+              lineHeight: token.lineHeightSM,
+            }}
+          >
+            {resend.resendLabel}
+          </Typography.Text>
+        )}
       <Table<DeskItem>
         rowKey={(item) => `${item.object.type}:${item.object.id}`}
         columns={columnsOf(group, resend)}
@@ -240,7 +259,7 @@ function GroupRows({
           </Flex>
         )
       )}
-      {isSending && items.some((item) => item.invitation) && (
+      {isSending && hasInvitationActions && (
         <Flex style={footerStyle}>
           <Typography.Text
             style={{
@@ -450,11 +469,18 @@ function ActionsCell({
           type="link"
           size="small"
           loading={isSendingThis}
-          disabled={resend.sendingAccountId != null && !isSendingThis}
+          disabled={
+            !resend.canSend ||
+            (resend.sendingAccountId != null && !isSendingThis)
+          }
           onClick={() => resend.send(invitation)}
           style={{ paddingInline: 0 }}
         >
-          {isSendingThis ? "Отправка…" : "Отправить приглашение повторно"}
+          {isSendingThis
+            ? resend.isManual
+              ? "Подготовка…"
+              : "Отправка…"
+            : resend.resendLabel}
         </Button>
       )}
     </Flex>

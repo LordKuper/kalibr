@@ -75,6 +75,20 @@ export function RankingView({ items, isLoading, currentId }: RankingViewProps) {
       render: (_, item) => <DecisionCell item={item} />,
     },
   ];
+  if (items.some((item) => item.feedbackReceived != null)) {
+    columns.push({
+      title: "Обратная связь",
+      key: "feedback",
+      render: (_, { feedbackReceived }) => {
+        if (feedbackReceived == null) return "—";
+        return feedbackReceived ? (
+          <Tag color="success">Получение подтверждено</Tag>
+        ) : (
+          <Tag color="warning">Нет подтверждения</Tag>
+        );
+      },
+    });
+  }
   return (
     <Table<RankingItem>
       data-tour="ranking-table"

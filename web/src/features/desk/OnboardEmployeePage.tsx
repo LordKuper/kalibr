@@ -10,8 +10,11 @@ import {
   type LeaveEdits,
   NO_LEAVE_EDITS,
   useLeaveGuard,
+  useMailPreparation,
 } from "../../app/leaveGuard";
+import { PreparedMail, usePreparedMailGuard } from "../../app/PreparedMail";
 import { isStaleVersion } from "../../app/useEditBase";
+import { useMailSettings } from "../../app/useMailSettings";
 import { useIsAdmin } from "../auth/useCurrentUser";
 import { EmployeeForm } from "../org-structure/EmployeeForm";
 import {
@@ -116,6 +119,14 @@ export function OnboardEmployeePage() {
   const [round, setRound] = useState(0);
   const [edits, setEdits] = useState(NO_LEAVE_EDITS);
   const { confirmLeave, leaveAfterSave } = useLeaveGuard(edits);
+  const isAdmin = useIsAdmin();
+  const preparedMail = isAdmin ? outcome?.account?.preparedMail : undefined;
+  const { markCopied } = usePreparedMailGuard(
+    preparedMail ? [preparedMail] : [],
+  );
+  const onCopied = () => {
+    if (preparedMail) markCopied(preparedMail);
+  };
   const navigate = useNavigate();
   const origin = useReturnLink();
   const selection: Selection = round === 0 ? requested : {};
@@ -133,7 +144,9 @@ export function OnboardEmployeePage() {
         current={step}
         reached={reached}
         isLocked={edits.isSaving}
-        onChange={(next) => confirmLeave(() => goTo(next))}
+        onChange={(next) =>
+          confirmLeave(() => goTo(next), { keepsPreparedMail: true })
+        }
       />
       {step === EMPLOYEE_STEP && requested.isPending && <Skeleton active />}
       {step === EMPLOYEE_STEP && !requested.isPending && (
@@ -162,18 +175,22 @@ export function OnboardEmployeePage() {
           }}
           onBack={() => goTo(EMPLOYEE_STEP)}
           onEditsChange={setEdits}
+          onCopied={onCopied}
         />
       )}
       {step === SUMMARY_STEP && outcome && (
         <SummaryStep
           outcome={outcome}
           onBack={() => goTo(ACCOUNT_STEP)}
-          onAnother={() => {
-            setOutcome(undefined);
-            setIsRefused(false);
-            setRound((count) => count + 1);
-            goTo(EMPLOYEE_STEP);
-          }}
+          onCopied={onCopied}
+          onAnother={() =>
+            confirmLeave(() => {
+              setOutcome(undefined);
+              setIsRefused(false);
+              setRound((count) => count + 1);
+              goTo(EMPLOYEE_STEP);
+            })
+          }
         />
       )}
     </ScenarioPage>
@@ -358,6 +375,7 @@ interface AccountStepProps {
   onDone: (outcome: Outcome) => void;
   onBack: () => void;
   onEditsChange: (edits: LeaveEdits) => void;
+  onCopied: () => void;
 }
 
 function AccountStep({
@@ -365,11 +383,14 @@ function AccountStep({
   onDone,
   onBack,
   onEditsChange,
+  onCopied,
 }: AccountStepProps) {
   const { employee, account } = outcome;
   const isAdmin = useIsAdmin();
+  const { data: settings } = useMailSettings(isAdmin && !account);
   const [edits, setEdits] = useState(NO_LEAVE_EDITS);
   const { confirmLeave } = useLeaveGuard();
+  const prepareMail = useMailPreparation();
   useEffect(() => onEditsChange(edits), [edits, onEditsChange]);
 
   return (
@@ -382,6 +403,9 @@ function AccountStep({
       {account ? (
         <>
           <ResultTable rows={accountRows(account)} />
+          {isAdmin && account.preparedMail && (
+            <PreparedMail mail={account.preparedMail} onCopied={onCopied} />
+          )}
           <ActionBar start={<Button onClick={onBack}>Назад</Button>}>
             <Button
               type="primary"
@@ -409,8 +433,14 @@ function AccountStep({
         </>
       ) : (
         <CreateAccountForm
+          key={employee.id}
           employeeId={employee.id}
-          submitLabel="Создать учётную запись и отправить приглашение"
+          prepareMail={prepareMail}
+          submitLabel={
+            settings?.smtpEnabled === false
+              ? "Создать учётную запись и подготовить приглашение"
+              : "Создать учётную запись и отправить приглашение"
+          }
           onEditsChange={setEdits}
           onCreated={(created) => onDone({ ...outcome, account: created })}
           scenarioActions={{
@@ -462,24 +492,33 @@ function ResultTable({ rows }: { rows: ResultRow[] }) {
 }
 
 function accountRows(account: UserResponse): ResultRow[] {
-  return [
+  const rows: ResultRow[] = [
     {
       key: "account",
       tag: <Tag color="success">Создана</Tag>,
       text: `Учётная запись: ${account.email}`,
     },
-    account.mailSent === false
-      ? {
-          key: "mail",
-          tag: <Tag color="warning">Не отправлено</Tag>,
-          text: "Сотрудник приглашения не получил. Отправьте приглашение повторно из «Администрирование → Пользователи».",
-        }
-      : {
-          key: "mail",
-          tag: <Tag color="success">Отправлено</Tag>,
-          text: `Письмо с приглашением ушло на ${account.email}`,
-        },
   ];
+  if (account.preparedMail) {
+    rows.push({
+      key: "mail",
+      tag: <Tag color="processing">Подготовлено</Tag>,
+      text: "Передайте приглашение сотруднику по доверенному каналу.",
+    });
+  } else if (account.mailSent === false) {
+    rows.push({
+      key: "mail",
+      tag: <Tag color="warning">Не отправлено</Tag>,
+      text: "Сотрудник приглашения не получил. Отправьте приглашение повторно из «Администрирование → Пользователи».",
+    });
+  } else if (account.mailSent === true) {
+    rows.push({
+      key: "mail",
+      tag: <Tag color="success">Отправлено</Tag>,
+      text: `Письмо с приглашением ушло на ${account.email}`,
+    });
+  }
+  return rows;
 }
 
 function resultRows(
@@ -517,13 +556,22 @@ interface SummaryStepProps {
   outcome: Outcome;
   onBack: () => void;
   onAnother: () => void;
+  onCopied: () => void;
 }
 
-function SummaryStep({ outcome, onBack, onAnother }: SummaryStepProps) {
+function SummaryStep({
+  outcome,
+  onBack,
+  onAnother,
+  onCopied,
+}: SummaryStepProps) {
   const isAdmin = useIsAdmin();
   return (
     <FormColumn>
       <ResultTable rows={resultRows(outcome, isAdmin)} />
+      {isAdmin && outcome.account?.preparedMail && (
+        <PreparedMail mail={outcome.account.preparedMail} onCopied={onCopied} />
+      )}
       <ActionBar start={<Button onClick={onBack}>Назад</Button>}>
         <Button onClick={onAnother}>Принять ещё одного сотрудника</Button>
         <LinkButton to={deskPaths.desk} type="primary">

@@ -21,7 +21,13 @@ internal static class AccountRowLock
     public static async Task<IDbContextTransaction> BeginAccountLockAsync(this AppDbContext context, Guid userId, CancellationToken cancellationToken)
     {
         var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        await context.Database.ExecuteSqlAsync($"SELECT id FROM users WHERE id = {userId} FOR UPDATE", cancellationToken);
+        await context.LockAccountAsync(userId, cancellationToken);
         return transaction;
     }
+
+    /// <summary>
+    /// Locks the account in the caller's transaction. When taking several such locks, use ascending account ids.
+    /// </summary>
+    public static Task LockAccountAsync(this AppDbContext context, Guid userId, CancellationToken cancellationToken) =>
+        context.Database.ExecuteSqlAsync($"SELECT id FROM users WHERE id = {userId} FOR UPDATE", cancellationToken);
 }

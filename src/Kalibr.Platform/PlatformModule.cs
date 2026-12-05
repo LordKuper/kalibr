@@ -90,15 +90,17 @@ public static class PlatformModule
     }
 
     /// <summary>
-    /// Fails, naming the settings at fault, when the <c>Smtp</c> or <c>App</c> settings are missing or invalid, so a misconfigured host does not start.
+    /// Checks the public address and, when delivery is enabled, the SMTP settings.
     /// Call it explicitly at start, never from a tooling host, which is not configured for mail.
     /// </summary>
     /// <param name="services">The root service provider.</param>
     /// <exception cref="OptionsValidationException">A setting is missing or invalid.</exception>
     public static void ValidateMailSettings(this IServiceProvider services)
     {
-        _ = services.GetRequiredService<IOptions<SmtpOptions>>().Value;
-        _ = services.GetRequiredService<IOptions<AppOptions>>().Value;
+        if (services.GetRequiredService<IOptions<AppOptions>>().Value.SmtpEnabled)
+        {
+            _ = services.GetRequiredService<IOptions<SmtpOptions>>().Value;
+        }
     }
 
     /// <summary>
@@ -132,7 +134,7 @@ public static class PlatformModule
     }
 
     /// <summary>
-    /// Maps the anonymous liveness and readiness probes.
+    /// Maps the anonymous health probes and public mail settings.
     /// </summary>
     /// <param name="endpoints">The endpoint route builder to extend.</param>
     /// <returns>The same builder, for chaining.</returns>
@@ -141,6 +143,10 @@ public static class PlatformModule
         endpoints.MapHealthChecks("/healthz/live", new HealthCheckOptions { Predicate = _ => false })
             .AllowAnonymous();
         endpoints.MapHealthChecks("/healthz/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains(ReadyTag) })
+            .AllowAnonymous();
+        endpoints.MapGet("/api/v1/mail-settings", (IOptions<AppOptions> options) => TypedResults.Ok(new MailSettingsResponse(options.Value.SmtpEnabled)))
+            .WithName("GetMailSettings")
+            .WithTags("Platform")
             .AllowAnonymous();
         return endpoints;
     }

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Kalibr.Promotion;
 
@@ -18,6 +19,7 @@ internal static class ReviewEndpoints
 {
     private const string Tag = "Promotion";
     private const ApplicationRole Readers = ApplicationRole.Administrator | ApplicationRole.Member;
+    private const ApplicationRole FeedbackReaders = ApplicationRole.Head | ApplicationRole.Chair | ApplicationRole.ResponsibleHr;
     private const string ReviewNotStartedMessage = "Заявка поступает на рассмотрение комиссии после этапа «Круговая оценка» или, если нужны артефакты, когда они поданы";
     private const string ReviewClosedMessage = "Итоговые оценки и решение вносят с поступления заявки к комиссии до конца этапа «Рассмотрение комиссией»";
     private const string DecisionWithdrawnMessage = "Решение можно изменить, но не снять";
@@ -160,6 +162,8 @@ internal static class ReviewEndpoints
         ApplicationAccess access,
         WaveReader waves,
         ReviewReader reviews,
+        PromotionCalendar calendar,
+        IOptions<AppOptions> app,
         CancellationToken cancellationToken)
     {
         var wave = await context.Set<PromotionWave>().AsNoTracking().FirstOrDefaultAsync(candidate => candidate.Id == waveId, cancellationToken);
@@ -169,7 +173,8 @@ internal static class ReviewEndpoints
         }
 
         var viewer = await access.ViewerAsync(wave, [unitId], cancellationToken);
-        if (((viewer.WaveRoles | viewer.UnitRoles.GetValueOrDefault(unitId)) & Readers) == ApplicationRole.None)
+        var unitRoles = viewer.UnitRoles.GetValueOrDefault(unitId);
+        if (((viewer.WaveRoles | unitRoles) & Readers) == ApplicationRole.None)
         {
             if (await waves.CanSeeAsync(wave, cancellationToken))
             {
@@ -179,7 +184,8 @@ internal static class ReviewEndpoints
             return TypedResults.NotFound();
         }
 
-        return TypedResults.Ok(await reviews.RankAsync(waveId, unitId, cancellationToken));
+        var showFeedback = !app.Value.SmtpEnabled && calendar.StageOf(wave) >= PromotionStage.Feedback && (unitRoles & FeedbackReaders) != ApplicationRole.None;
+        return TypedResults.Ok(await reviews.RankAsync(waveId, unitId, showFeedback, cancellationToken));
     }
 
     private static async Task ReplaceFinalScoresAsync(
