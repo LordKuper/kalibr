@@ -511,6 +511,57 @@ describe("a gap in the account of the unit's head or HR is closed on the spot fo
       );
 
       expect(await createdBody()).toEqual({ email: "who@test.local", ...sent });
+      const request = fakeApi.calls(CREATE_ROUTE)[0]!;
+      expect(Object.fromEntries(new URL(request.url).searchParams)).toEqual({
+        unitId: "u1",
+        row: place === HEAD_ACCOUNT_ROW ? "Head" : "Hr",
+      });
+    },
+  );
+
+  it.each(ACCOUNT_ROWS)(
+    "reloads setup after a rejected $who invitation and keeps the stale address (AC-3, AC-5)",
+    async ({ place, sent, replacement, next, previousName }) => {
+      const inheritedHr = {
+        ...HR,
+        orgUnitId: "u-grandparent",
+        orgUnitName: "Дирекция",
+        account: NO_ACCOUNT,
+      };
+      serve({ ...BOTH_PRESENT, hr: inheritedHr });
+      const user = renderPage();
+      await openAccountDialog(user, place);
+      const dialog = await screen.findByRole("dialog");
+      await finishOpening(dialog);
+      const form = within(dialog);
+      const address = form.getByLabelText("E-mail");
+      await user.type(address, "stale@test.local");
+      const reads = fakeApi.calls(SETUP_ROUTE).length;
+      const reread = deferred<Response>();
+      fakeApi.on(SETUP_ROUTE, () => reread.promise);
+      fakeApi.on(CREATE_ROUTE, () => problem(412));
+      const submit = form.getByRole("button", { name: CREATE_LABEL });
+      await user.click(submit);
+
+      expect(await createdBody()).toEqual({ email: "stale@test.local", ...sent });
+      await waitFor(() => expect(fakeApi.calls(SETUP_ROUTE)).toHaveLength(reads + 1));
+      expect(await form.findByText(/Получатель приглашения изменился/)).toBeVisible();
+      expect(address).toHaveValue("stale@test.local");
+      expect(submit).toBeDisabled();
+      const request = fakeApi.calls(CREATE_ROUTE)[0]!;
+      expect(Object.fromEntries(new URL(request.url).searchParams)).toEqual(
+        place === HEAD_ACCOUNT_ROW
+          ? { unitId: "u1", row: "Head" }
+          : { unitId: "u1", row: "Hr", sourceUnitId: "u-grandparent" },
+      );
+
+      reread.resolve(Response.json(setupOf(replacement)));
+      expect(await screen.findByText(next.name)).toBeVisible();
+      expect(form.getByText(new RegExp(previousName))).toBeVisible();
+      expect(address).toHaveValue("stale@test.local");
+      expect(submit).toBeDisabled();
+      await user.click(submit);
+      expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(1);
     },
   );
 
