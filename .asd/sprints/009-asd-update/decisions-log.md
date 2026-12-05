@@ -117,6 +117,10 @@ A decision whose value must survive this sprint's archival is ALSO written into 
 - 2026-12-05 — route impl-test entry 11: standard, dispatch HEAD 7d77183c.
 - 2026-12-05 — route impl-test entry 11 gate: runner, dispatch HEAD fff35e4f.
 - 2026-12-05 — impl-review wave-1/iter-07: combined CONCERNS, critical finding 1 о первичном выпуске при смене назначения направлен в impl review-fix. Critical reach: проверить первичное создание для руководителя и ближайшего наследуемого HR из ConnectUnit, общий users/desk и onboarding, уже реализованную атомарную сверку для resend и порядок tree→account.
+- 2026-12-05 — route review-fix wave-1/iter-07: escalated, dispatch HEAD 7c26a874; risk change: security, change: broad-reasoning.
+- 2026-12-05 — reconstruction: landed finding 1 в 69edfdce; незавершённых производственных файлов нет; повторно направлена проверка факта завершения и передачи тестировщику.
+- 2026-12-05 — route review-fix wave-1/iter-07 tests: standard, dispatch HEAD 69edfdce.
+- 2026-12-05 — impl fix for wave-1/iter-07: finding 1 resolved in 69edfdce; verification 3fcd460f: 102 backend и 411 web, lint/build/check:api green; fail-first подтвердил обе гонки и UI. Ролевой контекст Head/Hr соответствует существующим формам, отклонений от согласованного объёма нет.
 - 2026-12-04 — impl-test entry 2: impacted set green (584 backend, 339 web), 1/0 tests
 - 2026-12-04 — impl-test entry 3: impacted set green (156 backend, 19 web), AC-11
 - 2026-12-04 — impl-test entry 4: impacted set green (298 web), 0/0 tests
