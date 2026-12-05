@@ -12,12 +12,14 @@ import { type ReactNode, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { ApiError } from "../../api/ApiError";
 import { ErrorAlert } from "../../app/ErrorAlert";
+import { useMailPreparation } from "../../app/leaveGuard";
 import { OrgUnitSelect } from "../org-structure/OrgUnitSelect";
 import { UnitHrModal } from "../org-structure/UnitHrModal";
 import { UnitPositionsModal } from "../org-structure/UnitPositionsModal";
 import { PreparedAccountMailModal } from "../users/PreparedAccountMailModal";
 import { useBlockUser } from "../users/useBlockUser";
-import { AccountModal } from "./AccountModal";
+import type { PreparedAccountMail } from "../users/usersApi";
+import { type AccountAddressee, AccountModal } from "./AccountModal";
 import { AssignHeadModal } from "./AssignHeadModal";
 import { type UnitSetup, unitSetupQuery } from "./deskApi";
 import { deskPaths } from "./deskTexts";
@@ -32,12 +34,12 @@ import {
 type Row = UnitSetup["rows"][number];
 type Account = NonNullable<UnitSetup["headAccount"]>;
 type AccountRow = "HeadAccount" | "HrAccount";
-type Dialog = "head" | "headAccount" | "hr" | "hrAccount" | "positions" | null;
+type Dialog = "head" | "hr" | "positions" | null;
 
-const ACCOUNT_DIALOGS: Record<AccountRow, Dialog> = {
-  HeadAccount: "headAccount",
-  HrAccount: "hrAccount",
-};
+interface AccountRecipient {
+  addressee: AccountAddressee;
+  employee: { id: string; fullName: string };
+}
 
 interface RowContent {
   value: ReactNode;
@@ -143,6 +145,25 @@ function ConnectUnitView({
 }: ConnectUnitViewProps) {
   const navigate = useNavigate();
   const resend = useResendInvitation();
+  const prepareMail = useMailPreparation();
+  const [recipient, setRecipient] = useState<AccountRecipient>();
+  const [recipientChanged, setRecipientChanged] = useState(false);
+  const [prepared, setPrepared] = useState<{
+    recipient: AccountRecipient;
+    mail: PreparedAccountMail;
+  }>();
+  const mail = prepared?.mail ?? resend.prepared;
+  const currentEmployeeId =
+    recipient?.addressee === "head" ? data?.head?.id : data?.hr?.employeeId;
+  if (
+    recipient &&
+    !error &&
+    data &&
+    recipient.employee.id !== currentEmployeeId
+  ) {
+    setRecipient(undefined);
+    setRecipientChanged(true);
+  }
   return (
     <ScenarioPage title="Подключить подразделение">
       <ContextLine>
@@ -195,19 +216,48 @@ function ConnectUnitView({
               onRetry={onRetry}
             />
           )}
+          {recipientChanged && (
+            <CompactAlert
+              type="warning"
+              lead="Получатель приглашения изменился."
+              text="Чтобы создать учётную запись, откройте форму заново из нужной строки."
+            />
+          )}
           <SetupRows
             unitId={unitId}
             data={data}
             resend={resend}
             isCurrent={!error}
+            onOpenAccount={(next) => {
+              setRecipientChanged(false);
+              setRecipient(next);
+            }}
           />
         </>
       )}
-      {resend.prepared && (
+      {recipient && (
+        <AccountModal
+          key={recipient.employee.id}
+          {...recipient}
+          prepareMail={prepareMail}
+          onPrepared={(issued) => setPrepared({ recipient, mail: issued })}
+          onClose={() => {
+            setRecipient((current) =>
+              current === recipient ? undefined : current,
+            );
+            setPrepared((current) =>
+              current?.recipient === recipient ? undefined : current,
+            );
+          }}
+        />
+      )}
+      {mail && (
         <PreparedAccountMailModal
-          mail={resend.prepared}
+          mail={mail}
           kind="invitation"
-          onClose={resend.closePrepared}
+          onClose={
+            prepared ? () => setPrepared(undefined) : resend.closePrepared
+          }
         />
       )}
     </ScenarioPage>
@@ -219,9 +269,16 @@ interface SetupRowsProps {
   data: UnitSetup;
   resend: InvitationResend;
   isCurrent: boolean;
+  onOpenAccount: (recipient: AccountRecipient) => void;
 }
 
-function SetupRows({ unitId, data, resend, isCurrent }: SetupRowsProps) {
+function SetupRows({
+  unitId,
+  data,
+  resend,
+  isCurrent,
+  onOpenAccount,
+}: SetupRowsProps) {
   const { token } = antdTheme.useToken();
   const [dialog, setDialog] = useState<Dialog>(null);
   const confirmBlock = useBlockUser();
@@ -238,14 +295,18 @@ function SetupRows({ unitId, data, resend, isCurrent }: SetupRowsProps) {
   function accountAction(row: AccountRow, account: Account | null): ReactNode {
     if (!account) return null;
     if (account.state === "None") {
-      const owner = row === "HeadAccount" ? data.head : data.hr;
+      const addressee = row === "HeadAccount" ? "head" : "hr";
+      const employee =
+        addressee === "head"
+          ? data.head
+          : data.hr && { id: data.hr.employeeId, fullName: data.hr.name };
       return (
-        owner &&
-        open(
-          ACCOUNT_DIALOGS[row],
-          resend.isManual
-            ? "Создать и подготовить приглашение"
-            : "Создать и отправить приглашение",
+        employee && (
+          <Button onClick={() => onOpenAccount({ addressee, employee })}>
+            {resend.isManual
+              ? "Создать и подготовить приглашение"
+              : "Создать и отправить приглашение"}
+          </Button>
         )
       );
     }
@@ -427,16 +488,6 @@ function SetupRows({ unitId, data, resend, isCurrent }: SetupRowsProps) {
       {dialog === "hr" && <UnitHrModal unit={unit} onClose={close} />}
       {dialog === "positions" && (
         <UnitPositionsModal unit={unit} onClose={close} />
-      )}
-      {dialog === "headAccount" && data.head && (
-        <AccountModal employee={data.head} addressee="head" onClose={close} />
-      )}
-      {dialog === "hrAccount" && data.hr && (
-        <AccountModal
-          employee={{ id: data.hr.employeeId, fullName: data.hr.name }}
-          addressee="hr"
-          onClose={close}
-        />
       )}
     </Flex>
   );

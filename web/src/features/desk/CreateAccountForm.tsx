@@ -5,7 +5,7 @@ import { api } from "../../api/client";
 import { unwrap } from "../../api/unwrap";
 import { ErrorAlert } from "../../app/ErrorAlert";
 import type { UserRole } from "../../app/featureContract";
-import { type LeaveEdits, useMailPreparation } from "../../app/leaveGuard";
+import type { LeaveEdits, useMailPreparation } from "../../app/leaveGuard";
 import { invalidateOrgStructure } from "../org-structure/orgStructureApi";
 import { UserForm, type UserInput } from "../users/UserForm";
 import { type UserResponse, usersQueryKey } from "../users/usersApi";
@@ -15,6 +15,7 @@ interface CreateAccountFormProps {
   employeeId: string;
   /** The roles the account gets; none, the role «Пользователь», when omitted. */
   roles?: UserRole[];
+  prepareMail: ReturnType<typeof useMailPreparation>;
   submitLabel: string;
   /** Receives the created account and the outcome of issuing its invitation. */
   onCreated: (account: UserResponse) => void;
@@ -30,6 +31,7 @@ interface CreateAccountFormProps {
 export function CreateAccountForm({
   employeeId,
   roles,
+  prepareMail,
   submitLabel,
   onCreated,
   onCancel,
@@ -37,7 +39,6 @@ export function CreateAccountForm({
   scenarioActions,
 }: CreateAccountFormProps) {
   const queryClient = useQueryClient();
-  const prepareMail = useMailPreparation();
   const [isDirty, setIsDirty] = useState(false);
   const create = useMutation({
     mutationFn: async (input: UserInput) => {

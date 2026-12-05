@@ -10,6 +10,7 @@ import {
   type LeaveEdits,
   NO_LEAVE_EDITS,
   useLeaveGuard,
+  useMailPreparation,
 } from "../../app/leaveGuard";
 import { PreparedMail, usePreparedMailGuard } from "../../app/PreparedMail";
 import { isStaleVersion } from "../../app/useEditBase";
@@ -389,6 +390,7 @@ function AccountStep({
   const { data: settings } = useMailSettings(isAdmin && !account);
   const [edits, setEdits] = useState(NO_LEAVE_EDITS);
   const { confirmLeave } = useLeaveGuard();
+  const prepareMail = useMailPreparation();
   useEffect(() => onEditsChange(edits), [edits, onEditsChange]);
 
   return (
@@ -431,7 +433,9 @@ function AccountStep({
         </>
       ) : (
         <CreateAccountForm
+          key={employee.id}
           employeeId={employee.id}
+          prepareMail={prepareMail}
           submitLabel={
             settings?.smtpEnabled === false
               ? "Создать учётную запись и подготовить приглашение"

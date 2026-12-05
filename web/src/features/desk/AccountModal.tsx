@@ -1,14 +1,13 @@
 import { Typography } from "antd";
-import { useState } from "react";
 import { AppModal } from "../../app/AppModal";
+import type { useMailPreparation } from "../../app/leaveGuard";
 import { useMailSettings } from "../../app/useMailSettings";
-import { PreparedAccountMailModal } from "../users/PreparedAccountMailModal";
 import type { PreparedAccountMail } from "../users/usersApi";
 import { useMailReport } from "../users/useSendUserMail";
 import { CreateAccountForm } from "./CreateAccountForm";
 
 /** Whose account the dialog creates: the unit's head, or its assigned HR. */
-type AccountAddressee = "head" | "hr";
+export type AccountAddressee = "head" | "hr";
 
 const TITLES: Record<AccountAddressee, string> = {
   head: "Учётная запись руководителя",
@@ -20,6 +19,8 @@ interface AccountModalProps {
   employee: { id: string; fullName: string };
   /** An HR's account gets the role «HR», without which the assignment does not act. */
   addressee: AccountAddressee;
+  prepareMail: ReturnType<typeof useMailPreparation>;
+  onPrepared: (mail: PreparedAccountMail) => void;
   onClose: () => void;
 }
 
@@ -27,21 +28,13 @@ interface AccountModalProps {
 export function AccountModal({
   employee,
   addressee,
+  prepareMail,
+  onPrepared,
   onClose,
 }: AccountModalProps) {
   const reportMail = useMailReport();
   const { data: settings } = useMailSettings();
-  const [prepared, setPrepared] = useState<PreparedAccountMail>();
   const isHr = addressee === "hr";
-  if (prepared) {
-    return (
-      <PreparedAccountMailModal
-        mail={prepared}
-        kind="invitation"
-        onClose={onClose}
-      />
-    );
-  }
 
   return (
     <AppModal open title={TITLES[addressee]} onCancel={onClose} footer={null}>
@@ -51,17 +44,18 @@ export function AccountModal({
       <CreateAccountForm
         employeeId={employee.id}
         roles={isHr ? ["Hr"] : undefined}
+        prepareMail={prepareMail}
         submitLabel={
           settings?.smtpEnabled === false
             ? "Создать и подготовить приглашение"
             : "Создать и отправить приглашение"
         }
         onCreated={(account) => {
+          onClose();
           if (account.preparedMail) {
-            setPrepared(account.preparedMail);
+            onPrepared(account.preparedMail);
             return;
           }
-          onClose();
           reportMail(
             account.mailSent,
             "Учётная запись создана, приглашение отправлено",
