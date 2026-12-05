@@ -1,7 +1,7 @@
 {
   "sprint_id": "009-asd-update",
   "branch": "sprint/009-asd-update",
-  "phase": "cleanup",
+  "phase": "retro",
   "workflow": "lite",
   "documents": {
     "audit": true,

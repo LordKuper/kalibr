@@ -495,3 +495,5 @@
 {"op":"close","id":"html generator exception","kind":"user-wait","parent":"design-promote#1","start":"2026-12-05T04:35:43.355Z","end":"2026-12-05T09:34:02.311Z","outcome":"done","attrs":{"gate":"html generator exception"}}
 {"op":"close","id":"design-promote#1","kind":"phase","parent":null,"start":"2026-12-05T04:25:48.191Z","end":"2026-12-05T09:36:37.600Z","outcome":"done","attrs":{}}
 {"op":"open","id":"cleanup#1","kind":"phase","parent":null,"start":"2026-12-05T09:36:37.600Z","attrs":{}}
+{"op":"close","id":"cleanup#1","kind":"phase","parent":null,"start":"2026-12-05T09:36:37.600Z","end":"2026-12-05T09:37:25.418Z","outcome":"done","attrs":{}}
+{"op":"open","id":"retro#1","kind":"phase","parent":null,"start":"2026-12-05T09:37:25.418Z","attrs":{}}

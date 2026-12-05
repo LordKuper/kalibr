@@ -48,3 +48,6 @@ A decision whose value must survive this sprint's archival is ALSO written into 
 - **Affected docs**: `docs/ux/html-assets/`, `docs/ux/mockups/`.
 
 - 2026-12-05 — design-promote: опубликованы docs/ux/mockups/user-management/{admin,user}.html, docs/ux/mockups/promotion/promotion.html, общий сценарный скрипт и docs/ux/html-assets; перенесённые и обновлённые HTML-страницы (9) проходят html-assets check, локальные ресурсы присутствуют.
+
+- 2026-12-05 — cleanup checkpoint 44a2c58e9d82454420331d9382c633ad9e3f2c76
+- 2026-12-05 — cleanup: removed none; reverted none; verified n/a: no removals (поиск новых TODO/FIXME, отладочных вызовов и пропущенных тестов в diff).
