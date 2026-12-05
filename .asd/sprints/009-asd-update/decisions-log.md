@@ -88,6 +88,8 @@ A decision whose value must survive this sprint's archival is ALSO written into 
 - 2026-12-05 — route review-fix wave-1/iter-03 tests: standard, dispatch HEAD 0b93977b.
 - 2026-12-05 — impl fix for wave-1/iter-03: finding 1 и связанная потеря ответа исправлены fc95eda5, 0b93977b, d72c6df0; тесты 37d9a925, протокол d04d5b53. Web 407/407, lint/build green; fail-first 10+1, новых дефектов нет.
 - 2026-12-05 — route impl-test entry 5: standard, dispatch HEAD 4097865b.
+- 2026-12-05 — route test-fix D-1: standard, dispatch HEAD 7c8c11b1; risk change: authentication.
+- 2026-12-05 — impl test-fix: defect D-1 resolved in 88d560f1; Release build 0 ошибок/предупреждений, EF, npm lint/build/check:api green. Регрессионный прогон — impl-test.
 - 2026-12-04 — impl-test entry 2: impacted set green (584 backend, 339 web), 1/0 tests
 - 2026-12-04 — impl-test entry 3: impacted set green (156 backend, 19 web), AC-11
 - 2026-12-04 — impl-test entry 4: impacted set green (298 web), 0/0 tests
