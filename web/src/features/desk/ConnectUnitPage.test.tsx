@@ -404,6 +404,7 @@ it("keeps a replacement account form open when the original POST and deferred cl
     employeeId: HEAD.id,
   });
   await user.click(original.getByRole("button", { name: "Закрыть" }));
+  expect(screen.getAllByRole("dialog")).toHaveLength(1);
 
   await refreshSetup(() => Response.json(setupOf(replacement)));
   expect(await screen.findByText(next.name)).toBeVisible();
@@ -421,7 +422,7 @@ it("keeps a replacement account form open when the original POST and deferred cl
   );
   await waitFor(() => expect(queryClient.isMutating()).toBe(0));
   expect(current.getByLabelText("E-mail")).toHaveValue("current@test.local");
-  expect(screen.queryByText("Перейти без сохранения?")).toBeNull();
+  expect(screen.queryAllByText("Перейти без сохранения?")).toHaveLength(0);
   expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(1);
 });
 
