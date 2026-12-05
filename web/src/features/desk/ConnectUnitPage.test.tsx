@@ -198,6 +198,39 @@ describe("the manual invitation survives a temporary setup refresh failure and r
     expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(1);
   });
 
+  it("asks before a deferred close discards the original dialog's prepared mail (AC-3, AC-5)", async () => {
+    const pending = deferred<Response>();
+    fakeApi.on(CREATE_ROUTE, () => pending.promise);
+    const user = renderPage();
+    const buttons = await screen.findAllByRole("button", {
+      name: prepareLabel,
+    });
+    await user.click(buttons[HEAD_ACCOUNT_ROW] as HTMLElement);
+    const original = within(await screen.findByRole("dialog"));
+    await user.type(original.getByLabelText("E-mail"), mail.recipient);
+    await user.click(original.getByRole("button", { name: prepareLabel }));
+    await createdBody();
+    await user.click(original.getByRole("button", { name: "Закрыть" }));
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+
+    pending.resolve(
+      Response.json({ ...INVITED_HEAD_ACCOUNT, preparedMail: mail }),
+    );
+    expect(await screen.findByLabelText(messageLabel)).toHaveValue(mail.body);
+    const warning = await findConfirmation(MAIL_LOSS);
+    await user.click(within(warning).getByRole("button", { name: "Остаться" }));
+    await finishClosing(warning);
+    expect(screen.getByLabelText(messageLabel)).toHaveValue(mail.body);
+
+    await user.click(screen.getByText("Закрыть", { exact: true }));
+    const closingWarning = await findConfirmation(MAIL_LOSS);
+    await user.click(
+      within(closingWarning).getByRole("button", { name: "Уйти" }),
+    );
+    expect(screen.queryByLabelText(messageLabel)).toBeNull();
+    expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(1);
+  });
+
   it.each([
     [
       "head disappears",
