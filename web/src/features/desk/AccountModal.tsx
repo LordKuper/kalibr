@@ -1,7 +1,7 @@
 import { Typography } from "antd";
 import type { ComponentProps } from "react";
 import { AppModal } from "../../app/AppModal";
-import { useLeaveGuard, type useMailPreparation } from "../../app/leaveGuard";
+import type { useMailPreparation } from "../../app/leaveGuard";
 import { useMailSettings } from "../../app/useMailSettings";
 import type { PreparedAccountMail } from "../users/usersApi";
 import { useMailReport } from "../users/useSendUserMail";
@@ -42,7 +42,6 @@ export function AccountModal({
   onClose,
 }: AccountModalProps) {
   const reportMail = useMailReport();
-  const { confirmLeave } = useLeaveGuard();
   const { data: settings } = useMailSettings();
   const isHr = addressee === "hr";
 
@@ -80,11 +79,7 @@ export function AccountModal({
             "Учётная запись создана, приглашение отправлено",
           );
         }}
-        onCancel={() => {
-          if (recipientChanged)
-            confirmLeave(onClose, { isCurrent: isCloseCurrent });
-          else onClose();
-        }}
+        onCancel={onClose}
       />
     </AppModal>
   );
