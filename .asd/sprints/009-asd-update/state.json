@@ -12,11 +12,11 @@
   "skipped_phases": [],
   "reviews": {
     "design": { "iteration": 0, "verdicts": {}, "latched": {} },
-    "impl": { "wave": 1, "waves": [ { "iteration": 3, "verdicts": { "iter-01": { "combined": "CONCERNS", "external": "APPROVE (skipped: external review unavailable: Claude sonnet account-hold)" }, "iter-02": { "combined": "CONCERNS" }, "iter-03": { "combined": "CONCERNS" } }, "iteration_heads": { "iter-01": "172acacd2a3a57c94191a2e4457765211af2d011", "iter-02": "e20955e61fca05aacfa670264fac603dd7e11c8a", "iter-03": "49fa0958c5136f481ef01da9e2a9ec912f304611" }, "latched": {} } ] }
+    "impl": { "wave": 1, "waves": [ { "iteration": 4, "verdicts": { "iter-01": { "combined": "CONCERNS", "external": "APPROVE (skipped: external review unavailable: Claude sonnet account-hold)" }, "iter-02": { "combined": "CONCERNS" }, "iter-03": { "combined": "CONCERNS" }, "iter-04": { "combined": "CONCERNS" } }, "iteration_heads": { "iter-01": "172acacd2a3a57c94191a2e4457765211af2d011", "iter-02": "e20955e61fca05aacfa670264fac603dd7e11c8a", "iter-03": "49fa0958c5136f481ef01da9e2a9ec912f304611", "iter-04": "4a9ec2ba27bbf480d5c8e01c5dbb05c436647fa4" }, "latched": {} } ] }
   },
   "created_at": "2026-12-04T11:00:37.000Z",
   "updated_at": "2026-12-04T11:00:37.000Z",
-  "review_fixes_pending": null,
+  "review_fixes_pending": "wave-1/iter-04",
   "test_defects_pending": null,
   "pr": null,
   "archived_at": null

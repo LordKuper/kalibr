@@ -1,0 +1,1 @@
+[{"id":"1","severity":"high","location":"`web/src/app/leaveGuard.tsx:213`, `web/src/app/leaveGuard.tsx:153` · AC-3, AC-5, AC-10"},{"id":"2","severity":"high","location":"`web/src/features/desk/ConnectUnitPage.tsx:166`, `web/src/features/desk/CreateAccountForm.tsx:45` · AC-3, AC-5"}]
