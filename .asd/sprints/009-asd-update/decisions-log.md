@@ -53,3 +53,5 @@ A decision whose value must survive this sprint's archival is ALSO written into 
 - 2026-12-05 — cleanup: removed none; reverted none; verified n/a: no removals (поиск новых TODO/FIXME, отладочных вызовов и пропущенных тестов в diff).
 
 - 2026-12-05 — retro: записана retrospective.html, 7 записей и 1 системное предложение; ветка с friction. A-5: повторная публикация пропущена, уже существует upstream issue https://github.com/LordKuper/agentic-software-development/issues/156; A-6 и P-1 покрываются действующими правилами.
+
+- 2026-12-05 — PR publication: пользователь разрешил публикацию ветки, открытие PR и слияние в main; ревью APPROVE, полный набор и сборки пройдены, описание подготовлено.

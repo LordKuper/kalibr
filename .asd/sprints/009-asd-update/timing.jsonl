@@ -504,3 +504,5 @@
 {"op":"open","id":"terminal-suite-pr-recheck","kind":"suite","parent":"pr#1","start":"2026-12-05T09:40:42.053Z","attrs":{"scope":"full","runner":"asd-tester-runner","recovery":"retro closed prior op while suite running"}}
 {"op":"close","id":"terminal-suite-pr-recheck","kind":"suite","parent":"pr#1","start":"2026-12-05T09:40:42.053Z","end":"2026-12-05T09:46:19.165Z","outcome":"done","attrs":{"scope":"full","runner":"asd-tester-runner","recovery":"retro closed prior op while suite running"}}
 {"op":"open","id":"PR publication decision","kind":"user-wait","parent":"pr#1","start":"2026-12-05T09:47:29.716Z","attrs":{"gate":"PR publication"}}
+{"op":"close","id":"PR publication decision","kind":"user-wait","parent":"pr#1","start":"2026-12-05T09:47:29.716Z","end":"2026-12-05T09:48:54.337Z","outcome":"done","attrs":{"gate":"PR publication"}}
+{"op":"close","id":"pr#1","kind":"phase","parent":null,"start":"2026-12-05T09:40:22.632Z","end":"2026-12-05T09:48:54.337Z","outcome":"done","attrs":{}}

@@ -68,6 +68,13 @@
       "reason": "adaptive: tasks 1..8 complete, flags assigned to impl-test or design-promote; no sprint stubs",
       "evidence": "plan.md; build/lint/check:api and EF clean; Node 24.15/npm 11.12.1",
       "artifact_revision": "90283fcb"
+    },
+    {
+      "gate": "PR publication",
+      "decision_actor": "user",
+      "reason": "Publish branch, open PR and merge into main",
+      "evidence": "User explicitly approved publication and merge after full suite and review",
+      "artifact_revision": "e7509ad3; .asd/tmp/009-pr-description.md"
     }
   ],
   "task_routing": {
