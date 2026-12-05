@@ -129,6 +129,9 @@ A decision whose value must survive this sprint's archival is ALSO written into 
 - 2026-12-05 — impl fix for wave-1/iter-08: finding 1 resolved in b0be38da; tests/evidence 2dd91952: 128/128 web и 19/19 backend, lint/build/check:api green; прежний код воспроизвёл потерю адреса в 3 случаях.
 - 2026-12-05 — route impl-test entry 13: standard, dispatch HEAD 0ba07006.
 - 2026-12-05 — route impl-test entry 13 gate: runner, dispatch HEAD 07c48656.
+- 2026-12-05 — impl-review wave-1/iter-09: первый dispatch прерван до вердикта из-за неполного манифеста без сегментов test-plan; сформирован полный манифест и назначен свежий ревизор.
+- 2026-12-05 — route impl-review terminal suite: runner, dispatch HEAD 271eae9c.
+- 2026-12-05 — impl-review DoD: wave-1/iter-09 combined APPROVE; полный suite на 271eae9c — 972/972 backend и 906/906 web, lint/build green, evidence ac8afca3. Внешнее ревью отключено настройкой пользователя 461c4791.
 - 2026-12-04 — impl-test entry 2: impacted set green (584 backend, 339 web), 1/0 tests
 - 2026-12-04 — impl-test entry 3: impacted set green (156 backend, 19 web), AC-11
 - 2026-12-04 — impl-test entry 4: impacted set green (298 web), 0/0 tests
