@@ -75,9 +75,22 @@ export function LeaveGuardProvider({ children }: { children: ReactNode }) {
   const { modal } = App.useApp();
   const edits = useRef(new Map<string, GuardEntry>());
   const [, rerender] = useReducer((tick: number) => tick + 1, 0);
-  const openDialog = useRef<"local" | "router" | null>(null);
+  const openDialog = useRef<{
+    kind: "local" | "router";
+    instance: ReturnType<typeof modal.confirm>;
+  } | null>(null);
   const pendingLocalLeave = useRef<(() => void) | null>(null);
   const isPassed = useRef(false);
+
+  useLayoutEffect(
+    () => () => {
+      const dialog = openDialog.current;
+      openDialog.current = null;
+      pendingLocalLeave.current = null;
+      dialog?.instance.destroy();
+    },
+    [],
+  );
 
   const isUnsaved = useCallback(
     () => [...edits.current.values()].some((entry) => entry.isUnsaved),
@@ -115,12 +128,11 @@ export function LeaveGuardProvider({ children }: { children: ReactNode }) {
         return;
       }
       if (openDialog.current) {
-        if (openDialog.current === "local") onStay?.();
+        if (openDialog.current.kind === "local") onStay?.();
         return;
       }
-      openDialog.current = onStay ? "router" : "local";
       const dialog = losesMail ? PREPARED_MAIL_DIALOG : DIALOG;
-      modal.confirm({
+      const instance = modal.confirm({
         title: dialog.title,
         content:
           losesMail && losesEdits
@@ -138,12 +150,20 @@ export function LeaveGuardProvider({ children }: { children: ReactNode }) {
             <CancelBtn />
           </>
         ),
-        onOk: onLeave,
-        onCancel: onStay,
+        onOk: () => {
+          if (openDialog.current?.instance !== instance) return;
+          return onLeave();
+        },
+        onCancel: () => {
+          if (openDialog.current?.instance !== instance) return;
+          return onStay?.();
+        },
         afterClose: () => {
-          openDialog.current = null;
+          if (openDialog.current?.instance === instance)
+            openDialog.current = null;
         },
       });
+      openDialog.current = { kind: onStay ? "router" : "local", instance };
     },
     [hasPreparedMail, isUnsaved, modal],
   );
