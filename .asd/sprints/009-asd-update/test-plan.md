@@ -18,6 +18,7 @@ responsibility:
 | 6 | c06302c6 | delta since entry 5 |
 | 7 | ab36d8d7 | delta since entry 6 |
 | 8 | 6498ea00 | delta since entry 7 |
+| 9 |  | delta since entry 8 |
 
 До выбора новых проверок запущены существующие серверный и веб-наборы на `d782a17ef3ca1715731264330386229686e35bfa`. Платформа, управление пользователями, продвижение, рабочий стол, OpenAPI и общие компоненты SPA затронуты одновременно. После применения исключений consumer-review в diff 158 файлов, среди которых есть изменения от обновления ASD. Прогоны использовали рабочие команды проекта, веб-набор запускался под Node 24.15.0 и npm 11.12.1. Для следующего полного прогона запускать сервер и веб по очереди.
 
@@ -35,6 +36,8 @@ responsibility:
 
 В записи 8 предварительный прогон `npm --prefix web test -- --maxWorkers=6 src/app src/features/auth src/features/career src/features/desk src/features/org-import src/features/org-structure src/features/positions src/features/promotion src/features/users` на `031630469e9667456568a98df247a7c2a3caa7c6` прошёл, 887 из 887 тестов в 84 файлах, exit 0. HEAD совпал до и после прогона, пути к коду, тестам, OpenAPI и заглушкам были чисты с учётом неотслеживаемых файлов. Использован Node 24.15.0. В выводе были сообщения jsdom о `getComputedStyle` с псевдоэлементами.
 
+В записи 9 предварительный прогон `npm --prefix web test -- --maxWorkers=6 src/app src/features/auth src/features/career src/features/desk src/features/org-import src/features/org-structure src/features/positions src/features/promotion src/features/users` на `4f9acc8b917c6151f6f781f19d729b0edcd97dd3` прошёл, 888 из 888 тестов в 84 файлах, exit 0. HEAD совпал до и после прогона, пути к коду, тестам, OpenAPI и заглушкам были чисты с учётом неотслеживаемых файлов. Использован Node 24.15.0.
+
 ## Area runs
 
 | Stage | Area | Command | Relevant paths | State | HEAD | Result |
@@ -47,9 +50,9 @@ responsibility:
 
 | Change | Material risk | Chosen check | Decision | Reason |
 |---|---|---|---|---|
-| AC-3, AC-5, AC-10 · Повторный переход по истории | После отмены или смены цели теряется следующее предупреждение либо выполняется прежний переход. | Компонентный через маршрутизатор | none | Действующие сценарии в `leaveGuard.test.tsx` проверяют повторную попытку до конца анимации и нажатие «Уйти» до отрисовки новой цели. Оба падали на прежнем коде, см. запись 7. Потребители общего механизма проверены в затронутом наборе. |
-| AC-3, AC-5 · Одна выдача при смене назначения | Старый адрес уходит с ID нового сотрудника, выданный текст пропадает, отложенное закрытие мешает новой форме. | Компонентный через клиент API | none | `ConnectUnitPage.test.tsx` покрывает замену руководителя и HR, сохранение и копирование текста после перечитывания, отложенное закрытие исходной и защиту новой формы. Запрос мастера проверен по ID в `OnboardEmployeePage.test.tsx`. |
-| AC-3, AC-5 · Две выдачи при смене назначения | Поздний ответ первого POST стирает уже показанное одноразовое приглашение второго сотрудника. | Компонентный через клиент API | add | Действующая проверка новой формы завершается одним POST в SMTP-режиме. Адресная диагностика с двумя ответами без SMTP воспроизвела потерю текста, D-2. |
+| AC-3, AC-5 · Последовательное создание приглашений при смене назначения | Поздний ответ может затереть одноразовое сообщение или закрыть форму с новым адресом. | Компонентный через клиент API | none | Действующий `waits for the first invitation to be handled before issuing another` на исправлении показывает первое сообщение, копирует его и после закрытия отправляет второй POST с сохранённым адресом и новым ID. Fail-first зафиксирован в записи 8. |
+| AC-3, AC-5 · Создание и перевыпуск на одной странице | После снятия HR окно создания закрывается до окончания POST. Доступный перевыпуск может начать вторую выдачу. | Компонентный через клиент API | add | Проверка удерживает перевыпуск, пока первый POST выполняется и пока открыто окно его истёкшего результата. Закрытие окна возвращает действие, которое отправляет один POST с текущей версией учётной записи руководителя. |
+| AC-3, AC-5, AC-8 · Ошибки, смена подразделения и потеря доступа | Устаревший экран может сохранить ссылку или отправить действие после смены области. | Компонентный через клиент API и маршрутизатор | none | `ConnectUnitPage.test.tsx` проверяет 500 с сохранением приглашения и скрытием действий, 401/403/404 со скрытием данных и ссылки, переход в другое подразделение и отмену прежнего подтверждения. `DeskPage.test.tsx` проверяет отказ перевыпуска, перечитывание и отсутствие автоматического повтора. Серверные маршруты и права вне дельты. |
 
 ## Removed tests
 
@@ -60,7 +63,7 @@ responsibility:
 
 | Test | Gap proof | Regression proof |
 |---|---|---|
-| `ConnectUnitPage.test.tsx: waits for the first invitation to be handled before issuing another (AC-3, AC-5)` | Предварительный набор прошёл 887 из 887 на прежней реализации. Сценарий замены получателя в `ConnectUnitPage.test.tsx` завершает единственный POST с SMTP; он не пытается выдать второе приглашение без SMTP до обработки первого. Диагностика D-2 воспроизвела потерю текста. | Fail-first `npm --prefix web test -- --maxWorkers=2 src/features/desk/ConnectUnitPage.test.tsx -t "waits for the first invitation"` → exit 1, 1 сбой, 20 тестов вне фильтра. `waits for the first invitation to be handled before issuing another (AC-3, AC-5)`: `AssertionError: expected [ …(2) ] to have a length of 1 but got 2`. |
+| `ConnectUnitPage.test.tsx: holds a resend until the expired creation result is closed (AC-3, AC-5)` | Поиск в `ConnectUnitPage.test.tsx` и `DeskPage.test.tsx`: существующие проверки выдачи после смены назначения вызывают создание повторно, а сценарии перевыпуска не держат открытым создание для другого сотрудника. Нет теста перехода между этими действиями после истечения первого результата. | Fail-first с копией теста на архиве `6498ea00`: `npm --prefix .asd/tmp/009-entry9-prefixed-source/web test -- --maxWorkers=2 src/features/desk/ConnectUnitPage.test.tsx -t "holds a resend"` → exit 1, 1 сбой, 21 тест вне фильтра. `holds a resend until the expired creation result is closed (AC-3, AC-5)`: `Error: expect(element).toBeDisabled()` на кнопке перевыпуска после снятия HR. На исправлении весь файл → exit 0, 22 из 22. |
 
 ## Suite run
 

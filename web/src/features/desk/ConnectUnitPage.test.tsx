@@ -272,6 +272,65 @@ describe("the manual invitation survives a temporary setup refresh failure and r
     });
   });
 
+  it("holds a resend until the expired creation result is closed (AC-3, AC-5)", async () => {
+    serve({ ...BOTH_PRESENT, headAccount: INVITED_HEAD_ACCOUNT });
+    const pending = deferred<Response>();
+    fakeApi.on(CREATE_ROUTE, () => pending.promise);
+    fakeApi.on(RESEND_ROUTE, () =>
+      Response.json({ ...INVITED_HEAD_ACCOUNT, preparedMail: mail }),
+    );
+    const user = renderPage();
+    await user.click(await screen.findByRole("button", { name: prepareLabel }));
+    const form = within(await screen.findByRole("dialog"));
+    const hrEmail = "hr@test.local";
+    await user.type(form.getByLabelText("E-mail"), hrEmail);
+    await user.click(form.getByRole("button", { name: prepareLabel }));
+    expect(await createdBody()).toMatchObject({
+      email: hrEmail,
+      employeeId: HR.employeeId,
+    });
+
+    await refreshSetup(() =>
+      Response.json(
+        setupOf({ ...WITHOUT_HR, headAccount: INVITED_HEAD_ACCOUNT }),
+      ),
+    );
+    expect(form.queryByLabelText("E-mail")).not.toBeInTheDocument();
+    const resend = screen.getByRole("button", { name: "Создать приглашение" });
+    expect(resend).toBeDisabled();
+    await user.click(resend);
+    expect(screen.queryByText("Создать новое приглашение?")).toBeNull();
+    expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(0);
+
+    await act(async () => {
+      pending.resolve(
+        Response.json({
+          id: "created-hr",
+          preparedMail: {
+            ...mail,
+            recipient: hrEmail,
+            expiresAt: "2000-01-01T00:00:00Z",
+          },
+        }),
+      );
+    });
+    const expired = await screen.findByText("Ссылка истекла");
+    expect(resend).toBeDisabled();
+    await user.click(within(dialogOf(expired)).getByText("Закрыть"));
+    await waitFor(() => expect(resend).toBeEnabled());
+
+    await user.click(resend);
+    const confirm = await findConfirmation("Создать новое приглашение?");
+    await user.click(
+      within(confirm).getByRole("button", { name: "Создать ссылку" }),
+    );
+    expect(await screen.findByLabelText(messageLabel)).toHaveValue(mail.body);
+    expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(1);
+    expect(fakeApi.calls(RESEND_ROUTE)[0]?.headers.get("If-Match")).toBe(
+      `"${INVITED_HEAD_ACCOUNT.version}"`,
+    );
+  });
+
   it("asks before a deferred close discards the original dialog's prepared mail (AC-3, AC-5)", async () => {
     const pending = deferred<Response>();
     fakeApi.on(CREATE_ROUTE, () => pending.promise);
