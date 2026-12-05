@@ -347,3 +347,15 @@ Terminal full-suite run for impl-review. `suite-git-check` passed immediately be
 - Allowance: проверен сценарий очистки предупреждения после 401 и перехода на вход (AC-3, AC-5); существующие тесты оболочки и выдачи ссылок прогнаны совместно.
 - HEAD: fcad9f8bb1f72255f21caaa9e82077f6b996f23c
 - Line delta: tests +1066/−45 (net 1021); other +7420/−3931 (net 3489).
+
+Terminal full-suite run for PR review. `suite-git-check` passed immediately before the test commands at HEAD `053f463fa43ca128e5292a55800b9fcacbf617f8`. Node 24.15.0 was prepended from `.asd/tmp/node-24.15/node-v24.15.0-win-x64`; `VITEST_MAX_WORKERS=6`. A concurrent documentation-only commit advanced HEAD to `f0a0da1360c04f0f3b38e4e11dfb4b9ab28de74e` during the run; `git diff --quiet 053f463f..HEAD -- src tests web/src openapi` confirmed no code, test, or OpenAPI changes. Both test commands began after the recorded suite-git-check at the stated HEAD. The PR phase transition closed the original timing op while the runner continued; a second suite op under `pr#1` records this completion.
+
+- Command: `dotnet test --solution Kalibr.slnx`, then `npm --prefix web test`.
+- Scope: full
+- Scope evidence: both unfiltered commands ran the complete solution and all Vitest files without test-name or path filters.
+- Result: pass — server 972/972 (0 failed, 0 skipped); web 906/906 in 85 files; both exit 0. Vitest emitted jsdom `getComputedStyle` pseudo-element notices.
+- Lint / build: pass — `npm --prefix web run lint`, `dotnet build Kalibr.slnx --tl:off`, and `npm --prefix web run build` all exit 0. .NET build: 0 warnings, 0 errors.
+- Smoke: skipped — `commands.yaml` has no smoke command.
+- Allowance: confirms the complete server and SPA behavior set after the implementation review; no test-source changes since the prior terminal run.
+- HEAD: 053f463fa43ca128e5292a55800b9fcacbf617f8
+- Line delta since entry 13: tests +0/−0; other +1051/−1030.
