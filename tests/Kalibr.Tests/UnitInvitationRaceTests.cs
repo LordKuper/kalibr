@@ -64,7 +64,8 @@ public sealed class UnitInvitationRaceTests(TestEnvironment environment)
     [InlineData("Hr", true)]
     public async Task Ac3_Ac5_CreateForTheCurrentUnitAssignment_IssuesAUsableLink(string row, bool inherited)
     {
-        await using var host = await environment.StartHostAsync(withMail: false);
+        await using var host = await environment.StartHostAsync(
+            new Dictionary<string, string> { ["App__SmtpEnabled"] = "false" }, withMail: false);
         using var admin = await host.AdminAsync();
         var parent = await admin.CreateUnitAsync();
         var unit = await admin.CreateUnitAsync(parent.Id);

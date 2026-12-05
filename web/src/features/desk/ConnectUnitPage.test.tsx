@@ -511,7 +511,8 @@ describe("a gap in the account of the unit's head or HR is closed on the spot fo
       );
 
       expect(await createdBody()).toEqual({ email: "who@test.local", ...sent });
-      const request = fakeApi.calls(CREATE_ROUTE)[0]!;
+      const [request] = fakeApi.calls(CREATE_ROUTE);
+      expect.assert(request, "Expected a create request");
       expect(Object.fromEntries(new URL(request.url).searchParams)).toEqual({
         unitId: "u1",
         row: place === HEAD_ACCOUNT_ROW ? "Head" : "Hr",
@@ -544,11 +545,16 @@ describe("a gap in the account of the unit's head or HR is closed on the spot fo
       await user.click(submit);
 
       expect(await createdBody()).toEqual({ email: "stale@test.local", ...sent });
-      await waitFor(() => expect(fakeApi.calls(SETUP_ROUTE)).toHaveLength(reads + 1));
-      expect(await form.findByText(/Получатель приглашения изменился/)).toBeVisible();
+      await waitFor(() =>
+        expect(fakeApi.calls(SETUP_ROUTE)).toHaveLength(reads + 1),
+      );
+      expect(
+        await form.findByText(/Получатель приглашения изменился/),
+      ).toBeVisible();
       expect(address).toHaveValue("stale@test.local");
       expect(submit).toBeDisabled();
-      const request = fakeApi.calls(CREATE_ROUTE)[0]!;
+      const [request] = fakeApi.calls(CREATE_ROUTE);
+      expect.assert(request, "Expected a create request");
       expect(Object.fromEntries(new URL(request.url).searchParams)).toEqual(
         place === HEAD_ACCOUNT_ROW
           ? { unitId: "u1", row: "Head" }
