@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { RouterProvider } from "react-router";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -268,16 +268,16 @@ describe("session ended mid-session (AC-6, AC-13)", () => {
       }),
     );
     await openApp("/users");
-    const user = userEvent.setup();
-    await user.click(
-      await screen.findByRole("button", {
+    await screen.findByText(invited.email);
+    fireEvent.click(
+      screen.getByRole("button", {
         name: `Действия с пользователем ${invited.email}`,
       }),
     );
-    await user.click(
+    fireEvent.click(
       await screen.findByRole("menuitem", { name: /Создать приглашение/ }),
     );
-    await user.click(
+    fireEvent.click(
       await screen.findByRole("button", { name: "Создать ссылку" }),
     );
     await screen.findByLabelText("Текст сообщения");
