@@ -102,9 +102,11 @@ A decision whose value must survive this sprint's archival is ALSO written into 
 - 2026-12-05 — route review-fix wave-1/iter-05: escalated, dispatch HEAD 102c96af; risk change: security, change: broad-reasoning.
 - 2026-12-05 — route review-fix wave-1/iter-05 tests: standard, dispatch HEAD 5b1c2fc3.
 - 2026-12-05 — impl fix for wave-1/iter-05: findings 1–3 и связанное отложенное закрытие исправлены 360fe242, 5b1c2fc3, 9958ecb2; результаты d6738d28: 113/113 web, lint/build green, предыдущий код воспроизвёл недостатки. Flagged выбор сохранения ввода при временном 500 и сброса при подтверждённой смене сотрудника — в принятом объёме AC-3/5/10.
+- 2026-12-05 — route impl-test entry 8: standard, dispatch HEAD 03163046.
 - 2026-12-04 — impl-test entry 2: impacted set green (584 backend, 339 web), 1/0 tests
 - 2026-12-04 — impl-test entry 3: impacted set green (156 backend, 19 web), AC-11
 - 2026-12-04 — impl-test entry 4: impacted set green (298 web), 0/0 tests
 - 2026-12-05 — impl-test: defects D-1 → impl test-fix (digest 0ffa318442186b82b30e479bd49d8040dff513e6fe8656a94fa01e57448dedf7)
 - 2026-12-05 — impl-test entry 6: impacted set green (873 web), 0/0 tests
 - 2026-12-05 — impl-test entry 7: impacted set green (878 web), 0/0 tests
+- 2026-12-05 — impl-test: defects D-2 → impl test-fix (digest b4f946ab0cf894929d88bbdfe41b5587ef2cc93ad399e633b38e8516c227bb23)
