@@ -16,6 +16,7 @@ responsibility:
 | 4 | 046b2295 | delta since entry 3 |
 | 5 | 8c5a8f4a | delta since entry 4 |
 | 6 | c06302c6 | delta since entry 5 |
+| 7 |  | delta since entry 6 |
 
 До выбора новых проверок запущены существующие серверный и веб-наборы на `d782a17ef3ca1715731264330386229686e35bfa`. Платформа, управление пользователями, продвижение, рабочий стол, OpenAPI и общие компоненты SPA затронуты одновременно. После применения исключений consumer-review в diff 158 файлов, среди которых есть изменения от обновления ASD. Прогоны использовали рабочие команды проекта, веб-набор запускался под Node 24.15.0 и npm 11.12.1. Для следующего полного прогона запускать сервер и веб по очереди.
 
@@ -29,6 +30,8 @@ responsibility:
 
 В записи 6 предварительный прогон `npm --prefix web test -- --maxWorkers=6 src/app src/features/auth src/features/career src/features/desk src/features/org-import src/features/org-structure src/features/positions src/features/promotion src/features/users` на `6428aae815655fff8e18559edf4f02f744471df1` прошёл: 873 из 873 в 84 файлах, exit 0. HEAD совпал до и после прогона, пути к коду, тестам, OpenAPI и заглушкам были чисты с учётом неотслеживаемых файлов. Повтор исправил запись кода завершения раннера.
 
+В записи 7 предварительный прогон `npm --prefix web test -- --maxWorkers=6 src/app src/features/auth src/features/career src/features/desk src/features/org-import src/features/org-structure src/features/positions src/features/promotion src/features/users` на `e13c2b2a5d03a0d40a0ab856f3db6e2c63df3958` прошёл: 878 из 878 в 84 файлах, exit 0. HEAD совпал до и после прогона, пути к коду, тестам, OpenAPI и заглушкам были чисты с учётом неотслеживаемых файлов. Потребители общего guard и тесты подключения вошли в набор. Раннер вывел сообщения jsdom о `getComputedStyle` с псевдоэлементами.
+
 ## Area runs
 
 | Stage | Area | Command | Relevant paths | State | HEAD | Result |
@@ -41,10 +44,8 @@ responsibility:
 
 | Change | Material risk | Chosen check | Decision | Reason |
 |---|---|---|---|---|
-| AC-3, AC-5 · Истечение сессии с открытым предупреждением | Предупреждение старой страницы остаётся доступным над формой входа | Компонентный через маршрутизатор | none | Действующий сценарий в `authFlow.test.tsx` завершался сбоем до исправления D-1 (доказательство в записи 5). Теперь после 401 видна форма входа, а предупреждение закрывается. |
-| AC-3, AC-5, AC-10 и обычные несохранённые формы | Закрытие своего подтверждения затрагивает другое окно, отмену или ожидающий переход | Компонентный и сверка вызова | none | Удаление провайдера вызывает `destroy()` только у своего экземпляра окна. В `DeskPage.test.tsx` отдельно проверяется сохранение независимого окна при уходе из подтверждения выдачи. `leaveGuard.test.tsx` проверяет отмену и повторное открытие, обычный уход и переход после завершения сохранения. `userMail.test.tsx` проверяет Back и локальное закрытие во время выдачи. Связанный сценарий в `RatingMessagesPage.test.tsx` проходит под StrictMode. |
-| AC-3, AC-5, AC-10 · Повторный переход по истории | После «Назад» и «Вперёд» открывается первая цель, хотя пользователь выбрал последнюю | Компонентный через маршрутизатор | add | История с начальной страницей между двумя целями позволяет проверить обе кнопки одного предупреждения под StrictMode. |
-| AC-3, AC-5 · Обновление подключения при выдаче приглашения | При 500 теряется выданный текст. При отказе в доступе видны данные из кэша | Компонентный через кэш и клиент API приложения | add | Мокированный HTTP-ответ воспроизводит штатное обновление после успешной мутации. Перепроверка после 500 подтверждает, что данные становятся видимыми после успешного чтения. |
+| AC-3, AC-5, AC-10 · Выбор цели при открытом предупреждении | «Вперёд» после «Назад» заменяет заблокированную цель. Уход может открыть первую страницу или оставить блокировку после отмены. | Компонентный через маршрутизатор | none | Сценарий `uses the last history target when deciding whether to lose prepared text` в `leaveGuard.test.tsx` проверяет обе кнопки одного предупреждения и переход к последней цели под StrictMode. На прежнем коде тест открывал предыдущую страницу. Действующие проверки общей защиты охватывают формы, сохранение, закрытие окон и истечение сессии. |
+| AC-3, AC-5 · Фоновое перечитывание «Подключить подразделение» после создания приглашения | Временный сбой лишает администратора единственного текста. Отказ в доступе оставляет кэшированные данные и ссылку на экране. | Компонентный через клиент API приложения | none | Сценарии `ConnectUnitPage.test.tsx` проверяют копирование текста и скрытие действий при 500, удаление текста и данных при 401, 403 и 404, сохранение закрытого состояния после следующего 500 и возврат действий без старого текста после успешного чтения. Все четыре случая падали на прежнем коде. Команды и сбои сохранены в сегменте записи 6. |
 
 ## Removed tests
 
@@ -55,9 +56,6 @@ responsibility:
 
 | Test | Gap proof | Regression proof |
 |---|---|---|
-| `leaveGuard.test.tsx: uses the last history target when deciding whether to lose prepared text (AC-3, AC-5, AC-10)` | снимок `c7d60140`: `npm --prefix .asd/tmp/009-fix4-red/web test -- src/app/leaveGuard.test.tsx src/features/desk/ConnectUnitPage.test.tsx` → exit 0, 21 из 21 прежних проверок. | Fail-first для замечания 1, `c7d60140`: `npm --prefix .asd/tmp/009-fix4-red/web test -- src/app/leaveGuard.test.tsx src/features/desk/ConnectUnitPage.test.tsx -t 'last history target\|post-create setup refresh\|until a successful read'` → exit 1. После «Уйти» видна «Предыдущая страница» вместо «Другая страница»; runs: 1. |
-| `ConnectUnitPage.test.tsx: keeps the invitation copyable and suspends the stale actions when the post-create setup refresh returns 500` | снимок `c7d60140`: `npm --prefix .asd/tmp/009-fix4-red/web test -- src/app/leaveGuard.test.tsx src/features/desk/ConnectUnitPage.test.tsx` → exit 0, 21 из 21 прежних проверок. | Fail-first для замечания 2, `c7d60140`: `npm --prefix .asd/tmp/009-fix4-red/web test -- src/app/leaveGuard.test.tsx src/features/desk/ConnectUnitPage.test.tsx -t 'last history target\|post-create setup refresh\|until a successful read'` → exit 1. После 500 поле «Текст сообщения» отсутствовало; runs: 1. |
-| `ConnectUnitPage.test.tsx: hides the invitation and setup after %s until a successful read` (401, 403, 404) | снимок `c7d60140`: `npm --prefix .asd/tmp/009-fix4-red/web test -- src/app/leaveGuard.test.tsx src/features/desk/ConnectUnitPage.test.tsx` → exit 0, 21 из 21 прежних проверок. | Fail-first для замечания 2, `c7d60140`: `npm --prefix .asd/tmp/009-fix4-red/web test -- src/app/leaveGuard.test.tsx src/features/desk/ConnectUnitPage.test.tsx -t 'last history target\|post-create setup refresh\|until a successful read'` → exit 1. Во всех трёх случаях сохранилось название подразделения; runs: 1. |
 
 ## Suite run
 
