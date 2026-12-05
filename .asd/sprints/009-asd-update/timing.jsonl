@@ -492,3 +492,6 @@
 {"op":"close","id":"impl-review#9","kind":"phase","parent":null,"start":"2026-12-05T04:06:54.385Z","end":"2026-12-05T04:25:48.191Z","outcome":"done","attrs":{}}
 {"op":"open","id":"design-promote#1","kind":"phase","parent":null,"start":"2026-12-05T04:25:48.191Z","attrs":{}}
 {"op":"open","id":"html generator exception","kind":"user-wait","parent":"design-promote#1","start":"2026-12-05T04:35:43.355Z","attrs":{"gate":"html generator exception"}}
+{"op":"close","id":"html generator exception","kind":"user-wait","parent":"design-promote#1","start":"2026-12-05T04:35:43.355Z","end":"2026-12-05T09:34:02.311Z","outcome":"done","attrs":{"gate":"html generator exception"}}
+{"op":"close","id":"design-promote#1","kind":"phase","parent":null,"start":"2026-12-05T04:25:48.191Z","end":"2026-12-05T09:36:37.600Z","outcome":"done","attrs":{}}
+{"op":"open","id":"cleanup#1","kind":"phase","parent":null,"start":"2026-12-05T09:36:37.600Z","attrs":{}}

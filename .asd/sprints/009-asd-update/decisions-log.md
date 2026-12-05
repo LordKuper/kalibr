@@ -39,3 +39,12 @@ A decision whose value must survive this sprint's archival is ALSO written into 
 <!-- entries appended below this line -->
 
 - 2026-12-05 — design-promote: существующие подсистемы user-management, promotion, desk, career-framework и audit обновляются по реализации; новые подсистемы и границы не вводятся, согласованные HTML-макеты сохраняются. Новых или изменённых дизайн-токенов нет.
+
+## 2026-12-05 — Исправление генератора HTML
+
+- **Actor**: user
+- **Decision**: Разрешено точечное изменение `.asd/skills/asd-design-system/html-assets.js` для поддержки составных ссылок токенов.
+- **Rationale**: Штатный генератор не переносит существующую дизайн-систему; исправление проверено в изолированной копии.
+- **Affected docs**: `docs/ux/html-assets/`, `docs/ux/mockups/`.
+
+- 2026-12-05 — design-promote: опубликованы docs/ux/mockups/user-management/{admin,user}.html, docs/ux/mockups/promotion/promotion.html, общий сценарный скрипт и docs/ux/html-assets; перенесённые и обновлённые HTML-страницы (9) проходят html-assets check, локальные ресурсы присутствуют.

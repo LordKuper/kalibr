@@ -86,7 +86,17 @@ const CSS_NAME = /(?:[\w-]|[^\x00-\x7f]|\\(?:[\da-f]{1,6}(?:\r\n|[\t\n\f\r ])?|[
 function htmlDesignLeaves(file, designLeaves) {
   const leaves = designLeaves(fs.readFileSync(file, 'utf8'), file).filter((leaf) => leaf.path.includes('.'));
   if (!leaves.length) fail(`${file}: front matter holds no tokens`);
-  return leaves;
+  const paths = new Set(leaves.map((leaf) => leaf.path));
+  return leaves.flatMap((leaf) => {
+    const ref = DESIGN_REFERENCE.exec(leaf.value)?.[1];
+    if (!ref || paths.has(ref)) return [leaf];
+    const children = leaves.filter((child) => child.path.startsWith(`${ref}.`));
+    return children.length ? children.map((child) => ({
+      ...leaf,
+      path: `${leaf.path}.${child.path.slice(ref.length + 1)}`,
+      value: `{${child.path}}`,
+    })) : [leaf];
+  });
 }
 
 /** Source-controlled HTML uses ordinary tags and attributes. Keep comments and raw text out of link and style detection. */
