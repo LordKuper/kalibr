@@ -275,6 +275,10 @@
   "updated_at": "2026-12-04T11:00:37.000Z",
   "review_fixes_pending": null,
   "test_defects_pending": null,
-  "pr": null,
+  "pr": {
+    "number": 15,
+    "url": "https://github.com/LordKuper/kalibr/pull/15",
+    "state": "open"
+  },
   "archived_at": null
 }
