@@ -93,6 +93,9 @@ A decision whose value must survive this sprint's archival is ALSO written into 
 - 2026-12-05 — route impl-test entry 6: standard, dispatch HEAD 6428aae8.
 - 2026-12-05 — route impl-test entry 6 gate: runner, dispatch HEAD fcad9f8b.
 - 2026-12-05 — impl-review wave-1/iter-04: combined CONCERNS, замечания 1–2 о повторной навигации и ошибке фонового чтения направлены в impl review-fix.
+- 2026-12-05 — route review-fix wave-1/iter-04: escalated, dispatch HEAD c7d60140; risk change: security, change: broad-reasoning.
+- 2026-12-05 — route review-fix wave-1/iter-04 tests: standard, dispatch HEAD 93d08e5d.
+- 2026-12-05 — impl fix for wave-1/iter-04: findings 1–2 resolved, production 93d08e5d, tests 3155035b, evidence e59f8ed2; 83/83 web, lint/build green, предыдущий код воспроизвёл 5 сбоев.
 - 2026-12-04 — impl-test entry 2: impacted set green (584 backend, 339 web), 1/0 tests
 - 2026-12-04 — impl-test entry 3: impacted set green (156 backend, 19 web), AC-11
 - 2026-12-04 — impl-test entry 4: impacted set green (298 web), 0/0 tests
