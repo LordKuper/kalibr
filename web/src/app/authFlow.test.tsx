@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { RouterProvider } from "react-router";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -7,6 +7,11 @@ import { queryClient } from "../api/queryClient";
 import { currentUserQueryKey } from "../features/auth/useCurrentUser";
 import { paths } from "../features/org-structure/paths";
 import { deferred, fakeApi, problem } from "../test/fakeApi";
+import {
+  findConfirmation,
+  finishClosing,
+  MAIL_LOSS,
+} from "../test/guardedRoutes";
 import { HOME_PATH, LOGIN_PATH } from "./featureContract";
 import { Providers } from "./Providers";
 import { router } from "./router";
@@ -226,5 +231,67 @@ describe("session ended mid-session (AC-6, AC-13)", () => {
     expect(currentPath()).toBe(LOGIN_PATH);
     expect(queryClient.getQueryData(MARKER_KEY)).toBeUndefined();
     expect(window.history.length).toBe(entriesBefore);
+  });
+
+  it("dismisses the one-time draft warning when a session expires (AC-3, AC-5)", async () => {
+    const invited = {
+      id: "invited",
+      email: "invited@test.local",
+      roles: [],
+      employeeId: null,
+      employeeName: null,
+      version: 3,
+      isBlocked: false,
+      isInvited: true,
+      mailSent: null,
+    };
+    const usersResponse = { items: [invited], total: 1, page: 1, pageSize: 20 };
+    fakeApi.on("GET /api/v1/auth/me", () =>
+      Response.json({ ...ACCOUNT, roles: ["GlobalAdmin"] }),
+    );
+    fakeApi.on("GET /api/v1/users", () => Response.json(usersResponse));
+    fakeApi.on("GET /api/v1/employees", () =>
+      Response.json({ ...usersResponse, items: [], total: 0 }),
+    );
+    fakeApi.on("GET /api/v1/mail-settings", () =>
+      Response.json({ smtpEnabled: false }),
+    );
+    fakeApi.on("POST /api/v1/users/invited/resend-invitation", () =>
+      Response.json({
+        ...invited,
+        preparedMail: {
+          recipient: invited.email,
+          subject: "Приглашение",
+          body: "https://kalibr.test/accept-invitation#token=test-only",
+          expiresAt: "2099-12-01T10:00:00Z",
+        },
+      }),
+    );
+    await openApp("/users");
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", {
+        name: `Действия с пользователем ${invited.email}`,
+      }),
+    );
+    await user.click(
+      await screen.findByRole("menuitem", { name: /Создать приглашение/ }),
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Создать ссылку" }),
+    );
+    await screen.findByLabelText("Текст сообщения");
+    await act(() => router.navigate(paths.tree));
+    const warning = await findConfirmation(MAIL_LOSS);
+
+    fakeApi.on("GET /api/v1/users", () => problem(401));
+    await api.GET("/api/v1/users", {
+      params: { query: { page: 1, pageSize: 1 } },
+    });
+
+    expect(
+      await screen.findByRole("heading", { name: SIGN_IN_HEADING }),
+    ).toBeVisible();
+    await finishClosing(warning);
   });
 });

@@ -253,29 +253,29 @@ describe("row menu (AC-6, AC-9, AC-11)", () => {
         }),
       );
       const { router } = renderUsersInHistory();
-      const user = userEvent.setup();
 
-      await screen.findByText(row.email);
-      await openMenuOf(user, row);
-      await user.click(await screen.findByRole("menuitem", { name: item }));
+      async function openConfirmation() {
+        fireEvent.click(
+          await screen.findByRole("button", {
+            name: `Действия с пользователем ${row.email}`,
+          }),
+        );
+        fireEvent.click(await screen.findByRole("menuitem", { name: item }));
+        return screen.findByRole("dialog");
+      }
+
+      const dialog = await openConfirmation();
       expect(fakeApi.calls(MAIL_SETTINGS)).toHaveLength(0);
       expect(fakeApi.calls(route)).toHaveLength(0);
-      const dialog = await screen.findByRole("dialog");
       const confirm = within(dialog);
       expect(
         confirm.getByText(/прежняя ссылка.*перестанет работать/),
       ).toBeInTheDocument();
-      await user.click(confirm.getByRole("button", { name: "Отмена" }));
-      await waitFor(() => {
-        fireEvent.animationEnd(dialog);
-        fireEvent.transitionEnd(dialog);
-        expect(screen.queryByRole("dialog")).toBeNull();
-      });
+      fireEvent.click(confirm.getByRole("button", { name: "Отмена" }));
+      await finishClosing(dialog);
       expect(fakeApi.calls(route)).toHaveLength(0);
 
-      await openMenuOf(user, row);
-      await user.click(await screen.findByRole("menuitem", { name: item }));
-      const abandoned = await screen.findByRole("dialog");
+      const abandoned = await openConfirmation();
       await act(() => router.navigate(-1));
       expect(
         screen.getByRole("heading", { name: "Предыдущая страница" }),
@@ -284,11 +284,9 @@ describe("row menu (AC-6, AC-9, AC-11)", () => {
       expect(fakeApi.calls(route)).toHaveLength(0);
 
       await act(() => router.navigate(1));
-      await screen.findByText(row.email);
-      await openMenuOf(user, row);
-      await user.click(await screen.findByRole("menuitem", { name: item }));
+      const retry = within(await openConfirmation());
       expect(fakeApi.calls(route)).toHaveLength(0);
-      await confirmSend(user);
+      fireEvent.click(retry.getByRole("button", { name: "Отправить" }));
 
       expect(await screen.findByLabelText("Текст сообщения")).toHaveValue(body);
       expect(fakeApi.calls(route)).toHaveLength(1);
@@ -331,7 +329,7 @@ describe("row menu (AC-6, AC-9, AC-11)", () => {
 
       if (result === "manual") {
         const warning = await findConfirmation(MAIL_LOSS);
-        await user.click(
+        fireEvent.click(
           within(warning).getByRole("button", { name: "Остаться" }),
         );
         await finishClosing(warning);
@@ -340,8 +338,8 @@ describe("row menu (AC-6, AC-9, AC-11)", () => {
         );
         expect(browserWouldWarn()).toBe(true);
         await act(() => router.navigate(-1));
-        await findConfirmation(MAIL_LOSS);
-        await user.click(screen.getByRole("button", { name: "Уйти" }));
+        const leaveWarning = within(await findConfirmation(MAIL_LOSS));
+        fireEvent.click(leaveWarning.getByRole("button", { name: "Уйти" }));
       }
 
       expect(
