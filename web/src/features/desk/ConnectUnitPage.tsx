@@ -1,4 +1,4 @@
-import { type UseQueryResult, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
   theme as antdTheme,
   Button,
@@ -10,6 +10,7 @@ import {
 } from "antd";
 import { type ReactNode, useState } from "react";
 import { useNavigate, useParams } from "react-router";
+import { ApiError } from "../../api/ApiError";
 import { ErrorAlert } from "../../app/ErrorAlert";
 import { OrgUnitSelect } from "../org-structure/OrgUnitSelect";
 import { UnitHrModal } from "../org-structure/UnitHrModal";
@@ -105,12 +106,43 @@ export function ConnectUnitPage() {
 }
 
 function ConnectUnit({ unitId }: { unitId?: string }) {
-  const navigate = useNavigate();
-  const resend = useResendInvitation();
   const setup = useQuery({
     ...unitSetupQuery(unitId ?? ""),
     enabled: unitId !== undefined,
   });
+  const [lastAccess, setLastAccess] = useState<boolean>();
+  const accessDenied =
+    setup.error instanceof ApiError &&
+    [401, 403, 404].includes(setup.error.status);
+  const access = accessDenied ? false : setup.isSuccess || lastAccess;
+  if (access !== lastAccess) setLastAccess(access);
+
+  return (
+    <ConnectUnitView
+      key={access === false ? "unavailable" : "available"}
+      unitId={unitId}
+      data={access ? setup.data : undefined}
+      error={setup.error}
+      onRetry={() => void setup.refetch()}
+    />
+  );
+}
+
+interface ConnectUnitViewProps {
+  unitId?: string;
+  data?: UnitSetup;
+  error: Error | null;
+  onRetry: () => void;
+}
+
+function ConnectUnitView({
+  unitId,
+  data,
+  error,
+  onRetry,
+}: ConnectUnitViewProps) {
+  const navigate = useNavigate();
+  const resend = useResendInvitation();
   return (
     <ScenarioPage title="Подключить подразделение">
       <ContextLine>
@@ -125,9 +157,9 @@ function ConnectUnit({ unitId }: { unitId?: string }) {
             onChange={(id) => id && void navigate(deskPaths.connectUnitOf(id))}
           />
         </div>
-        {setup.data && (
+        {data && (
           <Typography.Text type="secondary">
-            {setup.data.unit.map((part) => part.name).join(" → ")}
+            {data.unit.map((part) => part.name).join(" → ")}
           </Typography.Text>
         )}
       </ContextLine>
@@ -138,12 +170,38 @@ function ConnectUnit({ unitId }: { unitId?: string }) {
             : "Пока идёт отправка письма, выбор подразделения и повторная отправка в других строках недоступны."}
         </Typography.Text>
       )}
-      {unitId ? (
-        <SetupScreen unitId={unitId} setup={setup} resend={resend} />
-      ) : (
+      {!unitId && (
         <Typography.Text type="secondary">
           Выберите подразделение, чтобы увидеть, чего ему не хватает.
         </Typography.Text>
+      )}
+      {unitId &&
+        !data &&
+        (error ? (
+          <LoadFailure
+            title="Не удалось загрузить подразделение"
+            error={error}
+            onRetry={onRetry}
+          />
+        ) : (
+          <Skeleton active />
+        ))}
+      {unitId && data && (
+        <>
+          {error && (
+            <ErrorAlert
+              title="Не удалось обновить данные подразделения"
+              error={error}
+              onRetry={onRetry}
+            />
+          )}
+          <SetupRows
+            unitId={unitId}
+            data={data}
+            resend={resend}
+            isCurrent={!error}
+          />
+        </>
       )}
       {resend.prepared && (
         <PreparedAccountMailModal
@@ -156,33 +214,14 @@ function ConnectUnit({ unitId }: { unitId?: string }) {
   );
 }
 
-interface SetupScreenProps {
-  unitId: string;
-  setup: UseQueryResult<UnitSetup>;
-  resend: InvitationResend;
-}
-
-function SetupScreen({ unitId, setup, resend }: SetupScreenProps) {
-  if (setup.error) {
-    return (
-      <LoadFailure
-        title="Не удалось загрузить подразделение"
-        error={setup.error}
-        onRetry={() => void setup.refetch()}
-      />
-    );
-  }
-  if (!setup.data) return <Skeleton active />;
-  return <SetupRows unitId={unitId} data={setup.data} resend={resend} />;
-}
-
 interface SetupRowsProps {
   unitId: string;
   data: UnitSetup;
   resend: InvitationResend;
+  isCurrent: boolean;
 }
 
-function SetupRows({ unitId, data, resend }: SetupRowsProps) {
+function SetupRows({ unitId, data, resend, isCurrent }: SetupRowsProps) {
   const { token } = antdTheme.useToken();
   const [dialog, setDialog] = useState<Dialog>(null);
   const confirmBlock = useBlockUser();
@@ -372,7 +411,7 @@ function SetupRows({ unitId, data, resend }: SetupRowsProps) {
                     </Typography.Text>
                     <StatusTag row={row} />
                   </Flex>
-                  {!isWaiting && action}
+                  {isCurrent && !isWaiting && action}
                 </Flex>
                 <Typography.Text>
                   {isWaiting

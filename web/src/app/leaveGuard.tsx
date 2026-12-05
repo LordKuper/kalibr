@@ -205,13 +205,21 @@ export function LeaveGuardProvider({ children }: { children: ReactNode }) {
       (!passed && (isUnsaved() || isSaving()))
     );
   });
+  const currentBlocker = useRef(blocker);
+  useLayoutEffect(() => {
+    currentBlocker.current = blocker;
+  }, [blocker]);
 
   useEffect(() => {
     if (isSavingNow || isSaving()) return;
     const leave = pendingLocalLeave.current;
     pendingLocalLeave.current = null;
-    if (blocker.state === "blocked") ask(blocker.proceed, blocker.reset);
-    else leave?.();
+    if (blocker.state === "blocked") {
+      ask(
+        () => currentBlocker.current.proceed?.(),
+        () => currentBlocker.current.reset?.(),
+      );
+    } else leave?.();
   }, [ask, blocker, isSaving, isSavingNow]);
 
   useLayoutEffect(() => {
