@@ -121,6 +121,8 @@ A decision whose value must survive this sprint's archival is ALSO written into 
 - 2026-12-05 — reconstruction: landed finding 1 в 69edfdce; незавершённых производственных файлов нет; повторно направлена проверка факта завершения и передачи тестировщику.
 - 2026-12-05 — route review-fix wave-1/iter-07 tests: standard, dispatch HEAD 69edfdce.
 - 2026-12-05 — impl fix for wave-1/iter-07: finding 1 resolved in 69edfdce; verification 3fcd460f: 102 backend и 411 web, lint/build/check:api green; fail-first подтвердил обе гонки и UI. Ролевой контекст Head/Hr соответствует существующим формам, отклонений от согласованного объёма нет.
+- 2026-12-05 — route impl-test entry 12: standard, dispatch HEAD 921dbcf5.
+- 2026-12-05 — route impl-test entry 12 gate: runner, dispatch HEAD 6d1b7d23.
 - 2026-12-04 — impl-test entry 2: impacted set green (584 backend, 339 web), 1/0 tests
 - 2026-12-04 — impl-test entry 3: impacted set green (156 backend, 19 web), AC-11
 - 2026-12-04 — impl-test entry 4: impacted set green (298 web), 0/0 tests
@@ -131,3 +133,4 @@ A decision whose value must survive this sprint's archival is ALSO written into 
 - 2026-12-05 — impl-test entry 9: impacted set green (889 web), 1/0 tests
 - 2026-12-05 — impl-test: defects D-3 → impl test-fix (digest e099c58cd8fabe5f01a37d999aba3e5e1d9f9d639a5f769078e027b0c6da1ccd)
 - 2026-12-05 — impl-test entry 11: impacted set green (896 web), 0/0 tests
+- 2026-12-05 — impl-test entry 12: impacted set green (342 backend, 638 web), 0/0 tests
