@@ -1,0 +1,504 @@
+diff --git a/.asd/sprints/009-asd-update/test-plan.md b/.asd/sprints/009-asd-update/test-plan.md
+index c7cdb191..340f1f43 100644
+--- a/.asd/sprints/009-asd-update/test-plan.md
++++ b/.asd/sprints/009-asd-update/test-plan.md
+@@ -16,6 +16,7 @@ responsibility:
+ | 4 | 046b2295 | delta since entry 3 |
+ | 5 | 8c5a8f4a | delta since entry 4 |
+ | 6 | c06302c6 | delta since entry 5 |
++| 7 | ab36d8d7 | delta since entry 6 |
+ 
+ До выбора новых проверок запущены существующие серверный и веб-наборы на `d782a17ef3ca1715731264330386229686e35bfa`. Платформа, управление пользователями, продвижение, рабочий стол, OpenAPI и общие компоненты SPA затронуты одновременно. После применения исключений consumer-review в diff 158 файлов, среди которых есть изменения от обновления ASD. Прогоны использовали рабочие команды проекта, веб-набор запускался под Node 24.15.0 и npm 11.12.1. Для следующего полного прогона запускать сервер и веб по очереди.
+ 
+@@ -29,6 +30,8 @@ responsibility:
+ 
+ В записи 6 предварительный прогон `npm --prefix web test -- --maxWorkers=6 src/app src/features/auth src/features/career src/features/desk src/features/org-import src/features/org-structure src/features/positions src/features/promotion src/features/users` на `6428aae815655fff8e18559edf4f02f744471df1` прошёл: 873 из 873 в 84 файлах, exit 0. HEAD совпал до и после прогона, пути к коду, тестам, OpenAPI и заглушкам были чисты с учётом неотслеживаемых файлов. Повтор исправил запись кода завершения раннера.
+ 
++В записи 7 предварительный прогон `npm --prefix web test -- --maxWorkers=6 src/app src/features/auth src/features/career src/features/desk src/features/org-import src/features/org-structure src/features/positions src/features/promotion src/features/users` на `e13c2b2a5d03a0d40a0ab856f3db6e2c63df3958` прошёл: 878 из 878 в 84 файлах, exit 0. HEAD совпал до и после прогона, пути к коду, тестам, OpenAPI и заглушкам были чисты с учётом неотслеживаемых файлов. Потребители общего guard и тесты подключения вошли в набор. Раннер вывел сообщения jsdom о `getComputedStyle` с псевдоэлементами.
++
+ ## Area runs
+ 
+ | Stage | Area | Command | Relevant paths | State | HEAD | Result |
+@@ -41,8 +44,8 @@ responsibility:
+ 
+ | Change | Material risk | Chosen check | Decision | Reason |
+ |---|---|---|---|---|
+-| AC-3, AC-5 · Истечение сессии с открытым предупреждением | Предупреждение старой страницы остаётся доступным над формой входа | Компонентный через маршрутизатор | none | Действующий сценарий в `authFlow.test.tsx` завершался сбоем до исправления D-1 (доказательство в записи 5). Теперь после 401 видна форма входа, а предупреждение закрывается. |
+-| AC-3, AC-5, AC-10 и обычные несохранённые формы | Закрытие своего подтверждения затрагивает другое окно, отмену или ожидающий переход | Компонентный и сверка вызова | none | Удаление провайдера вызывает `destroy()` только у своего экземпляра окна. В `DeskPage.test.tsx` отдельно проверяется сохранение независимого окна при уходе из подтверждения выдачи. `leaveGuard.test.tsx` проверяет отмену и повторное открытие, обычный уход и переход после завершения сохранения. `userMail.test.tsx` проверяет Back и локальное закрытие во время выдачи. Связанный сценарий в `RatingMessagesPage.test.tsx` проходит под StrictMode. |
++| AC-3, AC-5, AC-10 · Выбор цели при открытом предупреждении | «Вперёд» после «Назад» заменяет заблокированную цель. Уход может открыть первую страницу или оставить блокировку после отмены. | Компонентный через маршрутизатор | none | Сценарий `uses the last history target when deciding whether to lose prepared text` в `leaveGuard.test.tsx` проверяет обе кнопки одного предупреждения и переход к последней цели под StrictMode. На прежнем коде тест открывал предыдущую страницу. Действующие проверки общей защиты охватывают формы, сохранение, закрытие окон и истечение сессии. |
++| AC-3, AC-5 · Фоновое перечитывание «Подключить подразделение» после создания приглашения | Временный сбой лишает администратора единственного текста. Отказ в доступе оставляет кэшированные данные и ссылку на экране. | Компонентный через клиент API приложения | none | Сценарии `ConnectUnitPage.test.tsx` проверяют копирование текста и скрытие действий при 500, удаление текста и данных при 401, 403 и 404, сохранение закрытого состояния после следующего 500 и возврат действий без старого текста после успешного чтения. Все четыре случая падали на прежнем коде. Команды и сбои сохранены в сегменте записи 6. |
+ 
+ ## Removed tests
+ 
+@@ -56,6 +59,18 @@ responsibility:
+ 
+ ## Suite run
+ 
++Контрольный прогон записи 7 на ожидаемом HEAD. Перед запуском `suite-git-check` подтвердил `19e482fb315591c6f61bd5126b2f8c7a7cc78321`; тесты запускались с Node 24.15.0. Код и тесты не менялись после предварительного прогона записи 7.
++
++- Command: `npm --prefix web test -- --maxWorkers=6 src/app src/features/auth src/features/career src/features/desk src/features/org-import src/features/org-structure src/features/positions src/features/promotion src/features/users`.
++- Scope: impacted
++- Scope evidence: проверены оболочка и затронутые области SPA, включая переход по истечении сессии, историю навигации и выдачу приглашений. Предварительный прогон на том же HEAD и тех же путях был зелёным; общий guard, маршрутизатор и перечисленные тестовые области входят в набор.
++- Result: pass — 878 из 878 тестов в 84 файлах, exit 0. Сбоев и пропусков нет. В выводе были сообщения jsdom о `getComputedStyle` с псевдоэлементами.
++- Lint / build: pass — `npm --prefix web run lint`, `dotnet build Kalibr.slnx --tl:off` и `npm --prefix web run build` завершились с кодом 0. Сборка .NET без предупреждений и ошибок.
++- Smoke: skipped — в `commands.yaml` команда `smoke` не задана.
++- Allowance: прогон покрывает очистку предупреждения после 401, отмену и повторное открытие предупреждения при переходах, а также сохранение выданного приглашения и данных подключения при ошибках обновления (AC-3, AC-5, AC-10).
++- HEAD: 19e482fb315591c6f61bd5126b2f8c7a7cc78321
++- Line delta: tests +1871/−93 (net 1778); other +7819/−4030 (net 3789)
++
+ Полный контрольный прогон выполнен последовательно. Предварительные результаты сохранены в `Area runs`.
+ 
+ - Command: `dotnet test --solution Kalibr.slnx` и затем `npm --prefix web test`.
+@@ -144,6 +159,14 @@ responsibility:
+ - Allowance: новый тест покрывает повторный вход после истечения сессии, пока открыто предупреждение о потере одноразового текста (AC-3, AC-5). Действующие проверки общей защиты форм и отмены выдачи переиспользованы.
+ - HEAD: 990eafa83f75836730db6409356885238d3b178e
+ 
++Адресная перепроверка после ревью wave-1/iter-04. HEAD совпал до и после прогона. Пути к рабочему коду, тестам, OpenAPI и заглушкам были чисты с учётом неотслеживаемых файлов.
++
++- Command: `npm --prefix web test -- --maxWorkers=4 src/app/leaveGuard.test.tsx src/app/authFlow.test.tsx src/features/desk/ConnectUnitPage.test.tsx src/features/users/userMail.test.tsx src/features/promotion/RatingMessagesPage.test.tsx src/features/desk/DeskPage.test.tsx`.
++- Scope: named
++- Result: pass — 83 из 83 в 6 файлах, exit 0. Сбоев и пропусков нет. В выводе были сообщения jsdom о `getComputedStyle` с псевдоэлементами.
++- Lint / build: pass — `npm --prefix web run lint` и `npm --prefix web run build` завершились с кодом 0.
++- HEAD: 3155035bf52f1775cbbb73f5a3a03a7a6874d3e4
++
+ ## Defects
+ 
+ | ID | Entry | Location | Symptom | Failing test | Status | Fix commit |
+diff --git a/web/src/app/leaveGuard.test.tsx b/web/src/app/leaveGuard.test.tsx
+index bf85b17d..77331771 100644
+--- a/web/src/app/leaveGuard.test.tsx
++++ b/web/src/app/leaveGuard.test.tsx
+@@ -15,6 +15,11 @@ import {
+   useNavigate,
+ } from "react-router";
+ import { describe, expect, it } from "vitest";
++import {
++  findConfirmation,
++  finishClosing,
++  MAIL_LOSS,
++} from "../test/guardedRoutes";
+ import { LOGIN_PATH } from "./featureContract";
+ import {
+   type LeaveEdits,
+@@ -53,6 +58,14 @@ function Screen() {
+       <button type="button" onClick={() => setEdits({ isUnsaved: true })}>
+         править
+       </button>
++      <button
++        type="button"
++        onClick={() =>
++          setEdits({ isUnsaved: false, mailExpiresAt: Date.now() + 60_000 })
++        }
++      >
++        подготовить текст
++      </button>
+       <button type="button" onClick={() => setSecondFormChanged(true)}>
+         править вторую форму
+       </button>
+@@ -90,7 +103,7 @@ function Screen() {
+   );
+ }
+ 
+-function renderGuarded() {
++function renderGuarded(withHistory = false) {
+   leftThroughAction = 0;
+   const router = createMemoryRouter(
+     [
+@@ -102,17 +115,21 @@ function renderGuarded() {
+         ),
+         children: [
+           { path: "/", element: <Screen /> },
++          { path: "/older", element: <p>Предыдущая страница</p> },
+           { path: "/other", element: <p>Другая страница</p> },
+           { path: LOGIN_PATH, element: <p>Вход</p> },
+         ],
+       },
+     ],
+-    { initialEntries: ["/"] },
++    withHistory
++      ? { initialEntries: ["/older", "/", "/other"], initialIndex: 1 }
++      : { initialEntries: ["/"] },
+   );
+   render(
+     <Providers>
+       <RouterProvider router={router} />
+     </Providers>,
++    { reactStrictMode: withHistory },
+   );
+   return { router, user: userEvent.setup() };
+ }
+@@ -175,6 +192,29 @@ describe("the guard against losing edits (AC-61)", () => {
+     await waitFor(() => expect(router.state.location.pathname).toBe("/other"));
+   });
+ 
++  it("uses the last history target when deciding whether to lose prepared text (AC-3, AC-5, AC-10)", async () => {
++    const { router, user } = renderGuarded(true);
++    await user.click(screen.getByRole("button", { name: "подготовить текст" }));
++
++    async function changeBlockedTarget() {
++      await act(() => router.navigate(-1));
++      const warning = await findConfirmation(MAIL_LOSS);
++      await act(() => router.navigate(1));
++      expect(screen.getAllByRole("dialog")).toEqual([warning]);
++      expect(screen.getByText("Экран с правками")).toBeVisible();
++      return warning;
++    }
++
++    const warning = await changeBlockedTarget();
++    await user.click(screen.getByRole("button", { name: STAY }));
++    await finishClosing(warning);
++    expect(screen.getByText("Экран с правками")).toBeVisible();
++
++    await changeBlockedTarget();
++    await user.click(screen.getByRole("button", { name: "Уйти" }));
++    expect(await screen.findByText("Другая страница")).toBeVisible();
++  });
++
+   it("never holds back the sign-in screen, and does not ask for a move that changes nothing", async () => {
+     const { router, user } = renderGuarded();
+     await user.click(screen.getByRole("button", { name: "править" }));
+diff --git a/web/src/app/leaveGuard.tsx b/web/src/app/leaveGuard.tsx
+index 5f68aeb1..9e21bead 100644
+--- a/web/src/app/leaveGuard.tsx
++++ b/web/src/app/leaveGuard.tsx
+@@ -205,13 +205,21 @@ export function LeaveGuardProvider({ children }: { children: ReactNode }) {
+       (!passed && (isUnsaved() || isSaving()))
+     );
+   });
++  const currentBlocker = useRef(blocker);
++  useLayoutEffect(() => {
++    currentBlocker.current = blocker;
++  }, [blocker]);
+ 
+   useEffect(() => {
+     if (isSavingNow || isSaving()) return;
+     const leave = pendingLocalLeave.current;
+     pendingLocalLeave.current = null;
+-    if (blocker.state === "blocked") ask(blocker.proceed, blocker.reset);
+-    else leave?.();
++    if (blocker.state === "blocked") {
++      ask(
++        () => currentBlocker.current.proceed?.(),
++        () => currentBlocker.current.reset?.(),
++      );
++    } else leave?.();
+   }, [ask, blocker, isSaving, isSavingNow]);
+ 
+   useLayoutEffect(() => {
+diff --git a/web/src/features/desk/ConnectUnitPage.test.tsx b/web/src/features/desk/ConnectUnitPage.test.tsx
+index 8ba5095f..fa43fc3a 100644
+--- a/web/src/features/desk/ConnectUnitPage.test.tsx
++++ b/web/src/features/desk/ConnectUnitPage.test.tsx
+@@ -1,7 +1,7 @@
+ import { act, screen, waitFor, within } from "@testing-library/react";
+ import userEvent from "@testing-library/user-event";
+-import { beforeEach, describe, expect, it } from "vitest";
+-import { queryClient } from "../../api/queryClient";
++import { afterEach, beforeEach, describe, expect, it } from "vitest";
++import { deskQueryKey, queryClient } from "../../api/queryClient";
+ import { deferred, fakeApi, problem } from "../../test/fakeApi";
+ import {
+   findConfirmation,
+@@ -20,12 +20,13 @@ const CREATE_LABEL = "Создать и отправить приглашени
+ const LOADING_DELIVERY = "Уточняем режим доставки…";
+ const SENDING_TEXT =
+   "Пока идёт отправка письма, выбор подразделения и повторная отправка в других строках недоступны.";
++const UNIT_NAME = "Команда";
+ const HEAD = { id: "e-head", fullName: "Иванов Иван Иванович" };
+ const HR = {
+   employeeId: "e-hr",
+   name: "Петрова Анна Сергеевна",
+   orgUnitId: "u1",
+-  orgUnitName: "Команда",
++  orgUnitName: UNIT_NAME,
+ };
+ const NO_ACCOUNT = { id: null, email: null, state: "None", version: null };
+ const INVITED_HEAD_ACCOUNT = {
+@@ -76,7 +77,7 @@ const WITHOUT_HR: SetupRows = {
+ 
+ function setupOf(rows: SetupRows) {
+   return {
+-    unit: [{ id: "u1", name: "Команда" }],
++    unit: [{ id: "u1", name: UNIT_NAME }],
+     employees: 3,
+     positions: { own: [], inherited: [] },
+     ...rows,
+@@ -129,6 +130,114 @@ beforeEach(() => {
+   fakeApi.on(MAIL_SETTINGS, () => Response.json({ smtpEnabled: true }));
+ });
+ 
++describe("the manual invitation survives a temporary setup refresh failure and respects loss of access (AC-3, AC-5)", () => {
++  const defaults = queryClient.getDefaultOptions();
++  const prepareLabel = "Создать и подготовить приглашение";
++  const messageLabel = "Текст сообщения";
++  const positionsAction = "Изменить перечень";
++  const loadFailure = "Не удалось загрузить подразделение";
++  const mail = {
++    recipient: INVITED_HEAD_ACCOUNT.email,
++    subject: "Приглашение",
++    body: "https://kalibr.test/accept-invitation#token=test-only",
++    expiresAt: "2099-12-01T10:00:00Z",
++  };
++
++  beforeEach(() => {
++    serve();
++    fakeApi.on(MAIL_SETTINGS, () => Response.json({ smtpEnabled: false }));
++    queryClient.setDefaultOptions({
++      ...defaults,
++      queries: { ...defaults.queries, retryDelay: 0 },
++    });
++  });
++  afterEach(() => queryClient.setDefaultOptions(defaults));
++
++  async function createWithRefresh(
++    refresh: () => Response | Promise<Response>,
++  ) {
++    fakeApi.on(CREATE_ROUTE, () => {
++      fakeApi.on(SETUP_ROUTE, refresh);
++      return Response.json({ ...INVITED_HEAD_ACCOUNT, preparedMail: mail });
++    });
++    const user = renderPage();
++    const buttons = await screen.findAllByRole("button", {
++      name: prepareLabel,
++    });
++    await user.click(buttons[HEAD_ACCOUNT_ROW] as HTMLElement);
++    await user.type(await screen.findByLabelText("E-mail"), mail.recipient);
++    await user.click(
++      within(screen.getByRole("dialog")).getByRole("button", {
++        name: prepareLabel,
++      }),
++    );
++    return user;
++  }
++
++  it("keeps the invitation copyable and suspends the stale actions when the post-create setup refresh returns 500", async () => {
++    const user = await createWithRefresh(() => problem(500));
++
++    expect(await screen.findByText(/ошибки сервиса/)).toBeVisible();
++    expect(screen.getByLabelText(messageLabel)).toHaveValue(mail.body);
++    expect(
++      screen.getByText("Не удалось обновить данные подразделения"),
++    ).toBeVisible();
++    expect(screen.getByText(HEAD.fullName)).toBeVisible();
++    expect(screen.queryByRole("button", { name: positionsAction })).toBeNull();
++    expect(screen.queryByRole("button", { name: prepareLabel })).toBeNull();
++    await user.click(screen.getByRole("button", { name: "Копировать текст" }));
++    expect(await navigator.clipboard.readText()).toBe(mail.body);
++    expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(1);
++  });
++
++  it.each([
++    [401, loadFailure],
++    [403, loadFailure],
++    [404, "Страница не найдена"],
++  ] as const)(
++    "hides the invitation and setup after %s until a successful read",
++    async (status, notice) => {
++      const refresh = deferred<Response>();
++      await createWithRefresh(() => refresh.promise);
++      expect(await screen.findByLabelText(messageLabel)).toHaveValue(mail.body);
++      expect(screen.getByText(UNIT_NAME)).toBeVisible();
++      refresh.resolve(problem(status));
++
++      expect(await screen.findByText(notice)).toBeVisible();
++      expect(screen.queryByLabelText(messageLabel)).toBeNull();
++      expect(screen.queryByText(HEAD.fullName)).toBeNull();
++      expect(screen.queryByText(UNIT_NAME)).toBeNull();
++
++      fakeApi.on(SETUP_ROUTE, () => problem(500));
++      await act(() =>
++        queryClient.invalidateQueries({ queryKey: deskQueryKey }),
++      );
++      expect(await screen.findByText(/ошибки сервиса/)).toBeVisible();
++      expect(screen.queryByText(HEAD.fullName)).toBeNull();
++      expect(screen.queryByText(UNIT_NAME)).toBeNull();
++      expect(screen.queryByLabelText(messageLabel)).toBeNull();
++
++      fakeApi.on(SETUP_ROUTE, () =>
++        Response.json(
++          setupOf({ ...BOTH_PRESENT, headAccount: INVITED_HEAD_ACCOUNT }),
++        ),
++      );
++      await act(() =>
++        queryClient.invalidateQueries({ queryKey: deskQueryKey }),
++      );
++      expect(await screen.findByText(HEAD.fullName)).toBeVisible();
++      expect(screen.getByText(UNIT_NAME)).toBeVisible();
++      expect(
++        screen.getByText((text) => text.startsWith(mail.recipient)),
++      ).toBeVisible();
++      expect(
++        screen.getByRole("button", { name: positionsAction }),
++      ).toBeEnabled();
++      expect(screen.queryByLabelText(messageLabel)).toBeNull();
++    },
++  );
++});
++
+ const ACCOUNT_ROWS = [
+   {
+     who: "head",
+diff --git a/web/src/features/desk/ConnectUnitPage.tsx b/web/src/features/desk/ConnectUnitPage.tsx
+index c2cbc09d..a1cbde94 100644
+--- a/web/src/features/desk/ConnectUnitPage.tsx
++++ b/web/src/features/desk/ConnectUnitPage.tsx
+@@ -1,4 +1,4 @@
+-import { type UseQueryResult, useQuery } from "@tanstack/react-query";
++import { useQuery } from "@tanstack/react-query";
+ import {
+   theme as antdTheme,
+   Button,
+@@ -10,6 +10,7 @@ import {
+ } from "antd";
+ import { type ReactNode, useState } from "react";
+ import { useNavigate, useParams } from "react-router";
++import { ApiError } from "../../api/ApiError";
+ import { ErrorAlert } from "../../app/ErrorAlert";
+ import { OrgUnitSelect } from "../org-structure/OrgUnitSelect";
+ import { UnitHrModal } from "../org-structure/UnitHrModal";
+@@ -105,12 +106,43 @@ export function ConnectUnitPage() {
+ }
+ 
+ function ConnectUnit({ unitId }: { unitId?: string }) {
+-  const navigate = useNavigate();
+-  const resend = useResendInvitation();
+   const setup = useQuery({
+     ...unitSetupQuery(unitId ?? ""),
+     enabled: unitId !== undefined,
+   });
++  const [lastAccess, setLastAccess] = useState<boolean>();
++  const accessDenied =
++    setup.error instanceof ApiError &&
++    [401, 403, 404].includes(setup.error.status);
++  const access = accessDenied ? false : setup.isSuccess || lastAccess;
++  if (access !== lastAccess) setLastAccess(access);
++
++  return (
++    <ConnectUnitView
++      key={access === false ? "unavailable" : "available"}
++      unitId={unitId}
++      data={access ? setup.data : undefined}
++      error={setup.error}
++      onRetry={() => void setup.refetch()}
++    />
++  );
++}
++
++interface ConnectUnitViewProps {
++  unitId?: string;
++  data?: UnitSetup;
++  error: Error | null;
++  onRetry: () => void;
++}
++
++function ConnectUnitView({
++  unitId,
++  data,
++  error,
++  onRetry,
++}: ConnectUnitViewProps) {
++  const navigate = useNavigate();
++  const resend = useResendInvitation();
+   return (
+     <ScenarioPage title="Подключить подразделение">
+       <ContextLine>
+@@ -125,9 +157,9 @@ function ConnectUnit({ unitId }: { unitId?: string }) {
+             onChange={(id) => id && void navigate(deskPaths.connectUnitOf(id))}
+           />
+         </div>
+-        {setup.data && (
++        {data && (
+           <Typography.Text type="secondary">
+-            {setup.data.unit.map((part) => part.name).join(" → ")}
++            {data.unit.map((part) => part.name).join(" → ")}
+           </Typography.Text>
+         )}
+       </ContextLine>
+@@ -138,13 +170,39 @@ function ConnectUnit({ unitId }: { unitId?: string }) {
+             : "Пока идёт отправка письма, выбор подразделения и повторная отправка в других строках недоступны."}
+         </Typography.Text>
+       )}
+-      {unitId ? (
+-        <SetupScreen unitId={unitId} setup={setup} resend={resend} />
+-      ) : (
++      {!unitId && (
+         <Typography.Text type="secondary">
+           Выберите подразделение, чтобы увидеть, чего ему не хватает.
+         </Typography.Text>
+       )}
++      {unitId &&
++        !data &&
++        (error ? (
++          <LoadFailure
++            title="Не удалось загрузить подразделение"
++            error={error}
++            onRetry={onRetry}
++          />
++        ) : (
++          <Skeleton active />
++        ))}
++      {unitId && data && (
++        <>
++          {error && (
++            <ErrorAlert
++              title="Не удалось обновить данные подразделения"
++              error={error}
++              onRetry={onRetry}
++            />
++          )}
++          <SetupRows
++            unitId={unitId}
++            data={data}
++            resend={resend}
++            isCurrent={!error}
++          />
++        </>
++      )}
+       {resend.prepared && (
+         <PreparedAccountMailModal
+           mail={resend.prepared}
+@@ -156,33 +214,14 @@ function ConnectUnit({ unitId }: { unitId?: string }) {
+   );
+ }
+ 
+-interface SetupScreenProps {
+-  unitId: string;
+-  setup: UseQueryResult<UnitSetup>;
+-  resend: InvitationResend;
+-}
+-
+-function SetupScreen({ unitId, setup, resend }: SetupScreenProps) {
+-  if (setup.error) {
+-    return (
+-      <LoadFailure
+-        title="Не удалось загрузить подразделение"
+-        error={setup.error}
+-        onRetry={() => void setup.refetch()}
+-      />
+-    );
+-  }
+-  if (!setup.data) return <Skeleton active />;
+-  return <SetupRows unitId={unitId} data={setup.data} resend={resend} />;
+-}
+-
+ interface SetupRowsProps {
+   unitId: string;
+   data: UnitSetup;
+   resend: InvitationResend;
++  isCurrent: boolean;
+ }
+ 
+-function SetupRows({ unitId, data, resend }: SetupRowsProps) {
++function SetupRows({ unitId, data, resend, isCurrent }: SetupRowsProps) {
+   const { token } = antdTheme.useToken();
+   const [dialog, setDialog] = useState<Dialog>(null);
+   const confirmBlock = useBlockUser();
+@@ -372,7 +411,7 @@ function SetupRows({ unitId, data, resend }: SetupRowsProps) {
+                     </Typography.Text>
+                     <StatusTag row={row} />
+                   </Flex>
+-                  {!isWaiting && action}
++                  {isCurrent && !isWaiting && action}
+                 </Flex>
+                 <Typography.Text>
+                   {isWaiting

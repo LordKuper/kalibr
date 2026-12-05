@@ -98,6 +98,7 @@ A decision whose value must survive this sprint's archival is ALSO written into 
 - 2026-12-05 — impl fix for wave-1/iter-04: findings 1–2 resolved, production 93d08e5d, tests 3155035b, evidence e59f8ed2; 83/83 web, lint/build green, предыдущий код воспроизвёл 5 сбоев.
 - 2026-12-05 — route impl-test entry 7: standard, dispatch HEAD e13c2b2a.
 - 2026-12-05 — route impl-test entry 7 gate: runner, dispatch HEAD 19e482fb.
+- 2026-12-05 — impl-review wave-1/iter-05: combined CONCERNS, замечания 1–3 направлены в impl review-fix. Для #2 проверены hunks main...HEAD: строки 130, 161, 217 затронуты изменениями guard, поэтому finding не квалифицирован как подтверждённый pre-existing и направлен в исправление. Critical #1: механизм — замена employeeId при сохранении старого email в открытой форме; проверены оба вызова AccountModal (руководитель и HR) и отдельный CreateAccountForm в онбординге.
 - 2026-12-04 — impl-test entry 2: impacted set green (584 backend, 339 web), 1/0 tests
 - 2026-12-04 — impl-test entry 3: impacted set green (156 backend, 19 web), AC-11
 - 2026-12-04 — impl-test entry 4: impacted set green (298 web), 0/0 tests
