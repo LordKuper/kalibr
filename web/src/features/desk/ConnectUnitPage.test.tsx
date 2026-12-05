@@ -666,12 +666,12 @@ describe("a gap in the account of the unit's head or HR is closed on the spot fo
           within(warning).getByRole("button", { name: "Остаться" }),
         );
         await finishClosing(warning);
+        await waitFor(() => expect(warning).not.toBeInTheDocument());
         expect(address).toHaveValue(email);
         expect(address).toBeVisible();
       };
       await user.click(form.getByRole("button", { name: "Закрыть" }));
       await stay();
-      await user.click(address);
       await user.keyboard("{Escape}");
       await stay();
       const navigate = () =>
