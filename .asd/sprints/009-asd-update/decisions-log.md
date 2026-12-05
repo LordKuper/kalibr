@@ -127,6 +127,8 @@ A decision whose value must survive this sprint's archival is ALSO written into 
 - 2026-12-05 — route review-fix wave-1/iter-08: standard, dispatch HEAD e370658c; risk change: security.
 - 2026-12-05 — route review-fix wave-1/iter-08 tests: standard, dispatch HEAD b0be38da.
 - 2026-12-05 — impl fix for wave-1/iter-08: finding 1 resolved in b0be38da; tests/evidence 2dd91952: 128/128 web и 19/19 backend, lint/build/check:api green; прежний код воспроизвёл потерю адреса в 3 случаях.
+- 2026-12-05 — route impl-test entry 13: standard, dispatch HEAD 0ba07006.
+- 2026-12-05 — route impl-test entry 13 gate: runner, dispatch HEAD 07c48656.
 - 2026-12-04 — impl-test entry 2: impacted set green (584 backend, 339 web), 1/0 tests
 - 2026-12-04 — impl-test entry 3: impacted set green (156 backend, 19 web), AC-11
 - 2026-12-04 — impl-test entry 4: impacted set green (298 web), 0/0 tests
@@ -138,3 +140,4 @@ A decision whose value must survive this sprint's archival is ALSO written into 
 - 2026-12-05 — impl-test: defects D-3 → impl test-fix (digest e099c58cd8fabe5f01a37d999aba3e5e1d9f9d639a5f769078e027b0c6da1ccd)
 - 2026-12-05 — impl-test entry 11: impacted set green (896 web), 0/0 tests
 - 2026-12-05 — impl-test entry 12: impacted set green (342 backend, 638 web), 0/0 tests
+- 2026-12-05 — impl-test entry 13: impacted set green (902 web), 0/0 tests
