@@ -670,9 +670,12 @@ describe("a gap in the account of the unit's head or HR is closed on the spot fo
         expect(address).toHaveValue(email);
         expect(address).toBeVisible();
       };
-      await user.click(form.getByRole("button", { name: "Закрыть" }));
-      await stay();
-      await user.keyboard("{Escape}");
+      if (place === HEAD_ACCOUNT_ROW) {
+        await user.click(form.getByRole("button", { name: "Закрыть" }));
+      } else {
+        await user.click(address);
+        await user.keyboard("{Escape}");
+      }
       await stay();
       const navigate = () =>
         act(() => router.navigate("/desk/connect-unit/u2"));
