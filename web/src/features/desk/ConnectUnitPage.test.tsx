@@ -376,6 +376,7 @@ describe("the manual invitation survives a temporary setup refresh failure and r
     serve(rows);
     const user = renderPage();
     await user.click(await screen.findByRole("button", { name: prepareLabel }));
+    await finishOpening(await screen.findByRole("dialog"));
     const email = "original-hr@test.local";
     await user.type(await screen.findByLabelText("E-mail"), email);
 
@@ -670,6 +671,7 @@ describe("a gap in the account of the unit's head or HR is closed on the spot fo
       };
       await user.click(form.getByRole("button", { name: "Закрыть" }));
       await stay();
+      await user.click(address);
       await user.keyboard("{Escape}");
       await stay();
       const navigate = () =>
