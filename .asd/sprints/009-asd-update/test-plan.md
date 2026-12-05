@@ -76,6 +76,18 @@ responsibility:
 
 ## Suite run
 
+Контрольный прогон записи 13. `suite-git-check` подтвердил ожидаемый HEAD; тестовый набор запускался с Node 24.15.0.
+
+- Command: `npm --prefix web test -- --maxWorkers=6 src/app src/features/auth src/features/career src/features/desk src/features/org-import src/features/org-structure src/features/positions src/features/promotion src/features/users`.
+- Scope: impacted
+- Scope evidence: проверены оболочка и все затронутые области SPA. Изменения `ConnectUnitPage` и `AccountModal` охватывают черновик письма и сохранение введённого адреса при удалении подразделения; соответствующие компонентные сценарии входят в `src/features/desk`. Сервер и его тесты не затронуты.
+- Result: pass — 902 из 902 тестов в 84 файлах, exit 0. Сбоев и пропусков нет. В выводе были сообщения jsdom о `getComputedStyle` с псевдоэлементами.
+- Lint / build: pass — `npm --prefix web run lint`, `dotnet build Kalibr.slnx --tl:off` и `npm --prefix web run build` завершились с кодом 0. .NET: 0 предупреждений, 0 ошибок.
+- Smoke: skipped — в `commands.yaml` команда `smoke` не задана.
+- Allowance: существующие проверки `keeps the $who draft after 412 and a deleted-unit reread` для руководителя и HR покрывают сохранение адреса, запрет отправки по старому назначению, подтверждение выхода и сброс формы после перехода. Проверки фонового 404/ошибки чтения и очистки приглашения после 401/403 также вошли в прогон (AC-3, AC-5, user-management AC-47).
+- HEAD: 07c4865681642cdb841d2774c7c86839465bf050
+- Line delta since entry 12: tests +168/−30; other +58/−20.
+
 Проверка находки 1 ревью 08 после исправления `b0be38da`.
 
 - Command: `npm --prefix web test -- --maxWorkers=4 src/app/leaveGuard.test.tsx src/app/AppModalLeave.test.tsx src/app/AppModal.test.tsx src/app/authFlow.test.tsx src/features/desk/ConnectUnitPage.test.tsx src/features/desk/OnboardEmployeePage.test.tsx src/features/desk/DeskPage.test.tsx src/features/users/userMail.test.tsx src/features/promotion/RatingMessagesPage.test.tsx` и `dotnet test --project tests/Kalibr.Tests/Kalibr.Tests.csproj -c Release --no-build --filter-class 'Kalibr.Tests.UnitInvitationRaceTests' --filter-class 'Kalibr.Tests.UnitDeletionTests'`.
