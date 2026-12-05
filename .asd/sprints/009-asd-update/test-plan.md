@@ -74,6 +74,18 @@ responsibility:
 
 ## Suite run
 
+Контрольный прогон записи 12 на ожидаемом HEAD. Перед каждым набором `suite-git-check` подтвердил чистоту путей и версию; веб-набор запускался под Node 24.15.0.
+
+- Command: `dotnet test --project tests/Kalibr.Tests/Kalibr.Tests.csproj -c Release` с отдельными `--filter-class` для `Kalibr.Tests.UnitInvitationRaceTests`, `Kalibr.Tests.UnitSetup*`, `Kalibr.Tests.AccountLink*`, `Kalibr.Tests.NoSmtpTests`, `Kalibr.Tests.DeskAdministratorTests`, `Kalibr.Tests.DeskRulesTests`, `Kalibr.Tests.DeskPrerequisiteTests`, `Kalibr.Tests.OptimisticConcurrencyTests`, `Kalibr.Tests.ContractTests`, `Kalibr.Tests.AuthorizationTests`, `Kalibr.Tests.OrgUnitHrTests`, `Kalibr.Tests.HrRoleTests`, `Kalibr.Tests.HrOrgStructureTests`, `Kalibr.Tests.EmployeeMoveTests`, `Kalibr.Tests.EmployeeDepartureTests`, `Kalibr.Tests.DismissalRaceTests`, `Kalibr.Tests.UserBindingTests`, `Kalibr.Tests.LastAdministratorTests`, `Kalibr.Tests.UnitDeletionTests`, `Kalibr.Tests.OrgImportApplyTests`, `Kalibr.Tests.OrgImportRaceTests`, `Kalibr.Tests.AuditTests`, `Kalibr.Tests.MailFailureTests`, `Kalibr.Tests.MailTransportTests`, `Kalibr.Tests.PlatformTests`, `Kalibr.Tests.PromotionRatingMessageTests`, `Kalibr.Tests.SessionTests`, `Kalibr.Tests.UnicodePasswordTests`; затем `npm --prefix web test -- --maxWorkers=6 src/app src/features/auth src/features/desk src/features/org-import src/features/org-structure src/features/promotion src/features/users`.
+- Scope: impacted
+- Scope evidence: серверный набор проверяет создание и перевыпуск приглашений, гонки назначения подразделения, HR и сотрудников, права и HTTP-контракты, оргструктуру, удаление подразделения, импорт оргструктуры, почту, продвижение, платформу и пользователей. Веб-набор охватывает оболочку, авторизацию, рабочий стол, импорт и структуру организации, продвижение и пользователей. Пути `src`, `tests`, `web`, `openapi` и `.asd/project/stubs.md` оставались чистыми; HEAD до и после прогонов — `6d1b7d23d896ee6a0dbcdb79c570a0963f7f23ea`.
+- Result: pass — 342 из 342 серверных тестов и 638 из 638 веб-тестов в 61 файле, оба exit 0. Пропусков и сбоев нет. В выводе веб-раннера были сообщения jsdom о `getComputedStyle` с псевдоэлементами.
+- Lint / build: pass — `npm --prefix web run lint`, `dotnet build Kalibr.slnx --tl:off -c Release` (0 предупреждений, 0 ошибок) и `npm --prefix web run build` завершились с кодом 0.
+- Smoke: skipped — в `commands.yaml` команда `smoke` не задана.
+- Allowance: новая серверная гонка проверяет, что перевыпуск, ожидающий смены назначения подразделения, оставляет прежнюю ссылку действующей; новые проверки подтверждают полный контекст назначения и доступ администратора. Веб-сценарии покрывают ожидающий запрос, отложенное закрытие и сохранение адреса для повторной отправки (AC-3, AC-5, AC-8).
+- HEAD: 6d1b7d23d896ee6a0dbcdb79c570a0963f7f23ea
+- Line delta since entry 11: tests +180/−0; other +173/−52.
+
 Адресная проверка находки 1 ревью 07. PostgreSQL и SMTP-приёмник запущены тестовой инфраструктурой, веб-тесты выполнены на Node 24.15.0.
 
 - Command: `dotnet test --project tests/Kalibr.Tests/Kalibr.Tests.csproj -c Release --no-build --filter-class 'Kalibr.Tests.UnitInvitationRaceTests' --filter-class 'Kalibr.Tests.UnitSetup*' --filter-class 'Kalibr.Tests.AccountLink*' --filter-class 'Kalibr.Tests.NoSmtpTests' --filter-class 'Kalibr.Tests.DeskAdministratorTests' --filter-class 'Kalibr.Tests.OptimisticConcurrencyTests' --filter-class 'Kalibr.Tests.ContractTests' --filter-class 'Kalibr.Tests.AuthorizationTests' --filter-class 'Kalibr.Tests.OrgUnitHrTests'` и `npm --prefix web test -- --maxWorkers=6 src/app src/features/desk src/features/users`.
