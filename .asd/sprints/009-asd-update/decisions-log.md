@@ -114,6 +114,8 @@ A decision whose value must survive this sprint's archival is ALSO written into 
 - 2026-12-05 — route impl-test entry 10: standard, dispatch HEAD e02fe867.
 - 2026-12-05 — route test-fix D-3: standard, dispatch HEAD da02414d; обычное UI исправление в рамках существующего AC-47.
 - 2026-12-05 — impl test-fix: defect D-3 resolved in 96913285; Release build 0 ошибок/предупреждений, EF, npm lint/build/check:api green. Регрессионный прогон — impl-test.
+- 2026-12-05 — route impl-test entry 11: standard, dispatch HEAD 7d77183c.
+- 2026-12-05 — route impl-test entry 11 gate: runner, dispatch HEAD fff35e4f.
 - 2026-12-04 — impl-test entry 2: impacted set green (584 backend, 339 web), 1/0 tests
 - 2026-12-04 — impl-test entry 3: impacted set green (156 backend, 19 web), AC-11
 - 2026-12-04 — impl-test entry 4: impacted set green (298 web), 0/0 tests
@@ -123,3 +125,4 @@ A decision whose value must survive this sprint's archival is ALSO written into 
 - 2026-12-05 — impl-test: defects D-2 → impl test-fix (digest b4f946ab0cf894929d88bbdfe41b5587ef2cc93ad399e633b38e8516c227bb23)
 - 2026-12-05 — impl-test entry 9: impacted set green (889 web), 1/0 tests
 - 2026-12-05 — impl-test: defects D-3 → impl test-fix (digest e099c58cd8fabe5f01a37d999aba3e5e1d9f9d639a5f769078e027b0c6da1ccd)
+- 2026-12-05 — impl-test entry 11: impacted set green (896 web), 0/0 tests
