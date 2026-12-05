@@ -20,7 +20,7 @@ responsibility:
 | 8 | 6498ea00 | delta since entry 7 |
 | 9 | cd405240 | delta since entry 8 |
 | 10 | b5095c70 | delta since entry 9 |
-| 11 | | delta since entry 10 |
+| 11 | fff35e4febdeaaba54eb10134748459e4f10104f | delta since entry 10 |
 
 До выбора новых проверок запущены существующие серверный и веб-наборы на `d782a17ef3ca1715731264330386229686e35bfa`. Платформа, управление пользователями, продвижение, рабочий стол, OpenAPI и общие компоненты SPA затронуты одновременно. После применения исключений consumer-review в diff 158 файлов, среди которых есть изменения от обновления ASD. Прогоны использовали рабочие команды проекта, веб-набор запускался под Node 24.15.0 и npm 11.12.1. Для следующего полного прогона запускать сервер и веб по очереди.
 
@@ -182,6 +182,18 @@ responsibility:
 - Allowance: проверки подтверждают отмену повторной отправки без POST и отправку после явного согласия, а также видимое объяснение ожидания режима доставки (AC-3, AC-5, AC-8).
 - HEAD: 0c2cc2f18bada87f74c681b5a07f51721428824e
 - Line delta: tests +1066/−45 (net 1021); other +7420/−3931 (net 3489).
+
+Контрольный прогон записи 11. `suite-git-check` подтвердил ожидаемый HEAD; тестовый набор запускался с Node 24.15.0.
+
+- Command: `npm --prefix web test -- --maxWorkers=6 src/app src/features/auth src/features/career src/features/desk src/features/org-import src/features/org-structure src/features/positions src/features/promotion src/features/users`.
+- Scope: impacted
+- Scope evidence: проверены области SPA с последним изменением явной отмены в `AccountModal`, включая сценарии приглашений в `ConnectUnitPage`, потребители рабочего стола и управления пользователями и общие механизмы закрытия окна и ухода.
+- Result: pass — 896 из 896 тестов в 84 файлах, exit 0. Сбоев и пропусков нет. В выводе были сообщения jsdom о `getComputedStyle` с псевдоэлементами.
+- Lint / build: pass — `npm --prefix web run lint`, `dotnet build Kalibr.slnx --tl:off` и `npm --prefix web run build` завершились с кодом 0. Сборка .NET без предупреждений и ошибок.
+- Smoke: skipped — в `commands.yaml` команда `smoke` не задана.
+- Allowance: проверены AC-3, AC-5 и `user-management` AC-47: явная «Отмена» закрывает устаревшую форму без повторного предупреждения, при выборе «Остаться» на закрытии через «×» сохраняется введённый адрес, а форма нового получателя открывается чистой. Оба варианта теста `guards closing the stale $who draft and honors explicit Cancel` вошли в прогон.
+- HEAD: fff35e4febdeaaba54eb10134748459e4f10104f
+- Line delta since entry 10: tests +0/−12; other +2/−7.
 
 Адресные прогоны fail-first выполнены теми же тестами в изолированных снимках исходников.
 
