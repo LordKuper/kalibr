@@ -90,7 +90,10 @@ A decision whose value must survive this sprint's archival is ALSO written into 
 - 2026-12-05 — route impl-test entry 5: standard, dispatch HEAD 4097865b.
 - 2026-12-05 — route test-fix D-1: standard, dispatch HEAD 7c8c11b1; risk change: authentication.
 - 2026-12-05 — impl test-fix: defect D-1 resolved in 88d560f1; Release build 0 ошибок/предупреждений, EF, npm lint/build/check:api green. Регрессионный прогон — impl-test.
+- 2026-12-05 — route impl-test entry 6: standard, dispatch HEAD 6428aae8.
+- 2026-12-05 — route impl-test entry 6 gate: runner, dispatch HEAD fcad9f8b.
 - 2026-12-04 — impl-test entry 2: impacted set green (584 backend, 339 web), 1/0 tests
 - 2026-12-04 — impl-test entry 3: impacted set green (156 backend, 19 web), AC-11
 - 2026-12-04 — impl-test entry 4: impacted set green (298 web), 0/0 tests
 - 2026-12-05 — impl-test: defects D-1 → impl test-fix (digest 0ffa318442186b82b30e479bd49d8040dff513e6fe8656a94fa01e57448dedf7)
+- 2026-12-05 — impl-test entry 6: impacted set green (873 web), 0/0 tests
