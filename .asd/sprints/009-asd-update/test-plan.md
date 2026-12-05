@@ -22,6 +22,7 @@ responsibility:
 | 10 | b5095c70 | delta since entry 9 |
 | 11 | e4527747 | delta since entry 10 |
 | 12 | fb566130 | delta since entry 11 |
+| 13 | | delta since entry 12 |
 
 До выбора новых проверок запущены существующие серверный и веб-наборы на `d782a17ef3ca1715731264330386229686e35bfa`. Платформа, управление пользователями, продвижение, рабочий стол, OpenAPI и общие компоненты SPA затронуты одновременно. После применения исключений consumer-review в diff 158 файлов, среди которых есть изменения от обновления ASD. Прогоны использовали рабочие команды проекта, веб-набор запускался под Node 24.15.0 и npm 11.12.1. Для следующего полного прогона запускать сервер и веб по очереди.
 
@@ -47,6 +48,8 @@ responsibility:
 
 В записи 12 предварительный прогон на `921dbcf5a78d424f42d1bf5165a7b91a48064f8b` прошёл, 342 из 342 серверных тестов и 638 из 638 веб-тестов в 61 файле. Оба раннера завершились с кодом 0. Серверный набор включал первое создание и перевыпуск, активацию ссылки, права и HTTP-контракт, операции с аккаунтами, оргдерево и HR. Веб-набор `npm --prefix web test -- --maxWorkers=6 src/app src/features/auth src/features/desk src/features/org-import src/features/org-structure src/features/promotion src/features/users` запущен на Node 24.15.0. В выводе были сообщения jsdom о `getComputedStyle` с псевдоэлементами. HEAD совпал до и после обоих прогонов. Пути к коду, тестам, OpenAPI и заглушкам были чисты с учётом неотслеживаемых файлов.
 
+В записи 13 предварительный прогон `npm --prefix web test -- --maxWorkers=6 src/app src/features/auth src/features/career src/features/desk src/features/org-import src/features/org-structure src/features/positions src/features/promotion src/features/users` на `0ba0700688245a7265d742bfd4aec9ded428b191` прошёл, 902 из 902 тестов в 84 файлах, exit 0. HEAD совпал до и после прогона. Пути к коду, тестам, OpenAPI и заглушкам были чисты с учётом неотслеживаемых файлов. Использован Node 24.15.0. В выводе были сообщения jsdom о `getComputedStyle` с псевдоэлементами.
+
 ## Area runs
 
 | Stage | Area | Command | Relevant paths | State | HEAD | Result |
@@ -59,9 +62,7 @@ responsibility:
 
 | Change | Material risk | Chosen check | Decision | Reason |
 |---|---|---|---|---|
-| AC-3, AC-5 · Первое приглашение руководителю или HR из подразделения | Между чтением строки и созданием аккаунта может измениться назначение или источник HR. | HTTP с PostgreSQL и SMTP-приёмником | none | Два случая `ACreateWaitingForAUnitAssignmentChange` воспроизводят смену назначения под блокировкой дерева и проверяют 412, отсутствие аккаунта, токена и письма. `CreateForTheCurrentUnitAssignment_IssuesAUsableLink` проверяет верный и неверный источник HR и погашение новой ручной ссылки. Fail-first зафиксирован в записи 11. |
-| AC-3, AC-5 · Контекст создания и ответ 412 в форме | Неполный контекст или неверная роль могут пройти проверку. После отказа форма может потерять адрес или позволить повторить запрос для прежнего получателя. | HTTP-контракт и компонентный тест | none | `UnitCreateValidatesContextRolesAndAdministratorAccess` проверяет роли, доступ и неполный контекст. Варианты `reloads setup after a rejected $who invitation and keeps the stale address` проверяют query, повторное чтение, сохранение адреса и блокировку повторной отправки. Прежнее создание без query покрыто в `UnitInvitationRaceTests`, в разделе «Пользователи» и в сценарии приёма сотрудника. |
-| AC-3, AC-5, user-management AC-47 · Удаление подразделения при открытой форме | Адрес и имя сотрудника теряются после 404 или остаётся доступной выдача для прежней строки. | Компонентный тест | add | Моки ответов различают 404 при перечитывании после 412 и 404 до POST. Проверяются заблокированные действия, подтверждение выхода и сохранение черновика после ошибки повторного чтения. Сценарий 401/403 проверяет очистку адреса и пустую форму после восстановления. Существующая матрица 401/403/404 проверяет очистку подготовленной ссылки и отсутствие старых данных без черновика. |
+| AC-3, AC-5, user-management AC-47 · Удаление подразделения при открытой форме | Потеря введённого адреса после 404 или выдача по прежней строке. | Существующие компонентные проверки | none | В `ConnectUnitPage.test.tsx` два варианта `keeps the $who draft after 412 and a deleted-unit reread` покрывают сохранение адреса, блокировку отправки, подтверждение выхода и сброс формы после перехода. `blocks a draft and stale actions on a background 404 before POST` покрывает фоновый 404 и последующую ошибку чтения. Три случая упали до исправления с кодом 1, доказательства в записи 12. Сценарии 401/403 проверяют очистку черновика и пустую форму после восстановления. Матрица 401/403/404 проверяет очистку готового приглашения. |
 
 ## Removed tests
 
@@ -72,8 +73,6 @@ responsibility:
 
 | Test | Gap proof | Regression proof |
 |---|---|---|
-| `ConnectUnitPage.test.tsx: keeps the $who draft after 412 and a deleted-unit reread` | `412\|404` в `ConnectUnitPage.test.tsx`: прежние тесты перечитывали успешный ответ после 412 или проверяли 404 после подготовки текста. Последовательность 412 → 404 с открытым черновиком не проверялась. | fail-first на `e370658c`: `npm --prefix web test -- --maxWorkers=2 src/features/desk/ConnectUnitPage.test.tsx -t 'deleted-unit reread\|background 404 before POST'` → exit 1. Варианты руководителя и HR оба упали на отсутствии поля E-mail после 404. Запусков: 2 для общего фильтра. |
-| `ConnectUnitPage.test.tsx: blocks a draft and stale actions on a background 404 before POST` | `404` в `ConnectUnitPage.test.tsx`: не было случая фонового ответа 404 до отправки с последующей ошибкой чтения и изменением получателя. | fail-first на `e370658c`: `npm --prefix web test -- --maxWorkers=2 src/features/desk/ConnectUnitPage.test.tsx -t 'deleted-unit reread\|background 404 before POST'` → exit 1. Повторный запуск упал на отсутствии поля E-mail после фонового 404. Первый запуск исчерпал лимит ожидания сетевых повторов 500. Запусков: 2 для общего фильтра. |
 
 ## Suite run
 
