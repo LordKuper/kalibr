@@ -59,6 +59,18 @@ responsibility:
 
 ## Suite run
 
+Контрольный прогон записи 7 на ожидаемом HEAD. Перед запуском `suite-git-check` подтвердил `19e482fb315591c6f61bd5126b2f8c7a7cc78321`; тесты запускались с Node 24.15.0. Код и тесты не менялись после предварительного прогона записи 7.
+
+- Command: `npm --prefix web test -- --maxWorkers=6 src/app src/features/auth src/features/career src/features/desk src/features/org-import src/features/org-structure src/features/positions src/features/promotion src/features/users`.
+- Scope: impacted
+- Scope evidence: проверены оболочка и затронутые области SPA, включая переход по истечении сессии, историю навигации и выдачу приглашений. Предварительный прогон на том же HEAD и тех же путях был зелёным; общий guard, маршрутизатор и перечисленные тестовые области входят в набор.
+- Result: pass — 878 из 878 тестов в 84 файлах, exit 0. Сбоев и пропусков нет. В выводе были сообщения jsdom о `getComputedStyle` с псевдоэлементами.
+- Lint / build: pass — `npm --prefix web run lint`, `dotnet build Kalibr.slnx --tl:off` и `npm --prefix web run build` завершились с кодом 0. Сборка .NET без предупреждений и ошибок.
+- Smoke: skipped — в `commands.yaml` команда `smoke` не задана.
+- Allowance: прогон покрывает очистку предупреждения после 401, отмену и повторное открытие предупреждения при переходах, а также сохранение выданного приглашения и данных подключения при ошибках обновления (AC-3, AC-5, AC-10).
+- HEAD: 19e482fb315591c6f61bd5126b2f8c7a7cc78321
+- Line delta: tests +1066/−45 (net 1021); other +7420/−3931 (net 3489).
+
 Полный контрольный прогон выполнен последовательно. Предварительные результаты сохранены в `Area runs`.
 
 - Command: `dotnet test --solution Kalibr.slnx` и затем `npm --prefix web test`.
