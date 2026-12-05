@@ -20,6 +20,7 @@ responsibility:
 | 8 | 6498ea00 | delta since entry 7 |
 | 9 | cd405240 | delta since entry 8 |
 | 10 | b5095c70 | delta since entry 9 |
+| 11 | | delta since entry 10 |
 
 До выбора новых проверок запущены существующие серверный и веб-наборы на `d782a17ef3ca1715731264330386229686e35bfa`. Платформа, управление пользователями, продвижение, рабочий стол, OpenAPI и общие компоненты SPA затронуты одновременно. После применения исключений consumer-review в diff 158 файлов, среди которых есть изменения от обновления ASD. Прогоны использовали рабочие команды проекта, веб-набор запускался под Node 24.15.0 и npm 11.12.1. Для следующего полного прогона запускать сервер и веб по очереди.
 
@@ -41,6 +42,8 @@ responsibility:
 
 В записи 10 до изменения тестов на `e02fe867a55317fc07ed377703b8969e58a46c7e` прошли 896 из 896 веб-тестов в 84 файлах и 745 из 745 серверных тестов в двух непересекающихся выборках (719 и 26). Все три запуска завершились с кодом 0. Веб-набор покрыл рабочий стол, управление пользователями и потребителей общего механизма ухода. Серверный набор покрыл HTTP-контракт, авторизацию, повторную выдачу и погашение приглашений, оргструктуру и назначение HR, почту, MyPlace и CSRF. `npm --prefix web run check:api` завершился с кодом 0. Node 24.15.0.
 
+В записи 11 предварительный прогон `npm --prefix web test -- --maxWorkers=6 src/app src/features/auth src/features/career src/features/desk src/features/org-import src/features/org-structure src/features/positions src/features/promotion src/features/users` на `7d77183c2f98caebf7039bbc38b0ab823ebb33c5` прошёл, 896 из 896 тестов в 84 файлах, exit 0. HEAD совпал до и после прогона, пути к коду, тестам, OpenAPI и заглушкам были чисты с учётом неотслеживаемых файлов. Дельта затронула явную отмену в `AccountModal`. В набор вошли тесты `ConnectUnitPage`, рабочий стол, управление пользователями и общие механизмы закрытия окна и ухода. Использован Node 24.15.0. В выводе были сообщения jsdom о `getComputedStyle` с псевдоэлементами.
+
 ## Area runs
 
 | Stage | Area | Command | Relevant paths | State | HEAD | Result |
@@ -53,9 +56,7 @@ responsibility:
 
 | Change | Material risk | Chosen check | Decision | Reason |
 |---|---|---|---|---|
-| AC-3, AC-5 · Актуальность получателя перевыпуска | Назначение может измениться между чтением строки и перевыпуском. | Компонентный и интеграционный через HTTP и PostgreSQL | none | Существующие варианты `requires a new confirmation after the recipient/version changes` проверяют ID, версию и контекст в POST. `UnitInvitationRaceTests` проверяет очередь на блокировке дерева для руководителя и наследуемого HR, неизменную версию аккаунта и возможность погасить прежнюю ссылку. |
-| AC-3, AC-5 · Параметры перевыпуска из подразделения | Частичный контекст или изменение общих параметров может нарушить проверку назначения и обычный перевыпуск. | Интеграционный HTTP и сверка схемы | none | `Ac3_Ac5_UnitInvitationContextRequiresACompleteAssignmentAndAdministratorAccess` проверяет обязательное сочетание полей, права и перевыпуск без контекста. `ContractTests`, `OptimisticConcurrencyTests`, прямые потребители в `userMail.test.tsx`, сборка OpenAPI и `check:api` проверяют смежный контракт. |
-| AC-3, AC-5 и `user-management` AC-47 · Закрытие устаревшего черновика | Фоновая смена назначения может сбросить адрес или оставить доступной отправку. Явная «Отмена» может ошибочно потребовать второго подтверждения. | Компонентный через клиент API | add | Два варианта действующей проверки теперь сохраняют адрес после «Остаться» на предупреждении от «×» и проверяют согласованную работу явной «Отмены». D-3 воспроизведён для руководителя и HR. |
+| AC-3, AC-5 и `user-management` AC-47 · Явная отмена при смене получателя | Повторный запрос подтверждения оставляет форму открытой после явной отмены. | Компонентный через клиент API | none | Два варианта `guards closing the stale $who draft and honors explicit Cancel` в `ConnectUnitPage.test.tsx` воспроизвели D-3 до исправления (запись 10, exit 1), а после исправления проходят. Они проверяют закрытие кнопкой «Отмена» без предупреждения, сохранение адреса после «Остаться» на предупреждении от «×» и чистое поле при открытии формы для нового получателя. |
 
 ## Removed tests
 
@@ -66,7 +67,6 @@ responsibility:
 
 | Test | Gap proof | Regression proof |
 |---|---|---|
-| `ConnectUnitPage.test.tsx: guards closing the stale head/HR draft and honors explicit Cancel (AC-3, AC-5, AC-47)` | Прошлый набор прошёл 896 из 896. Предыдущий вариант `keeps the stale $who draft until the administrator confirms discarding it` для HR проверял закрытие через «×». Для руководителя он ошибочно ожидал предупреждение при явной «Отмене». | `npm --prefix web test -- --maxWorkers=2 src/features/desk/ConnectUnitPage.test.tsx -t 'honors explicit Cancel'` на изменённой проверке и реализации `e02fe867` → exit 1, 2 сбоя, 27 тестов вне фильтра. `guards closing the stale head draft and honors explicit Cancel (AC-3, AC-5, AC-47)` и `guards closing the stale HR draft and honors explicit Cancel (AC-3, AC-5, AC-47)` не закрыли окно после «Отмена». |
 
 ## Suite run
 
