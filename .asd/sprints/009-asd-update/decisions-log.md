@@ -103,6 +103,8 @@ A decision whose value must survive this sprint's archival is ALSO written into 
 - 2026-12-05 — route review-fix wave-1/iter-05 tests: standard, dispatch HEAD 5b1c2fc3.
 - 2026-12-05 — impl fix for wave-1/iter-05: findings 1–3 и связанное отложенное закрытие исправлены 360fe242, 5b1c2fc3, 9958ecb2; результаты d6738d28: 113/113 web, lint/build green, предыдущий код воспроизвёл недостатки. Flagged выбор сохранения ввода при временном 500 и сброса при подтверждённой смене сотрудника — в принятом объёме AC-3/5/10.
 - 2026-12-05 — route impl-test entry 8: standard, dispatch HEAD 03163046.
+- 2026-12-05 — route test-fix D-2: standard, dispatch HEAD 162b02e5; risk change: security.
+- 2026-12-05 — impl test-fix: defect D-2 resolved in aa96e05b; Release build 0 ошибок/предупреждений, EF, npm lint/build/check:api green. Регрессионный прогон — impl-test.
 - 2026-12-04 — impl-test entry 2: impacted set green (584 backend, 339 web), 1/0 tests
 - 2026-12-04 — impl-test entry 3: impacted set green (156 backend, 19 web), AC-11
 - 2026-12-04 — impl-test entry 4: impacted set green (298 web), 0/0 tests
