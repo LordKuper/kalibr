@@ -8,7 +8,7 @@ import {
   Tag,
   Typography,
 } from "antd";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { ApiError } from "../../api/ApiError";
 import { ErrorAlert } from "../../app/ErrorAlert";
@@ -146,13 +146,26 @@ function ConnectUnitView({
   const navigate = useNavigate();
   const resend = useResendInvitation();
   const prepareMail = useMailPreparation();
-  const [recipient, setRecipient] = useState<AccountRecipient>();
+  const [accountDialog, setAccountDialog] = useState<{
+    recipient: AccountRecipient;
+    isPrepared: boolean;
+  }>();
   const [recipientChanged, setRecipientChanged] = useState(false);
   const [prepared, setPrepared] = useState<{
     recipient: AccountRecipient;
     mail: PreparedAccountMail;
   }>();
+  const dialogRecipient = accountDialog?.recipient;
+  const activeRecipient = useRef<AccountRecipient>(undefined);
+  useLayoutEffect(() => {
+    activeRecipient.current = dialogRecipient;
+    return () => {
+      activeRecipient.current = undefined;
+    };
+  }, [dialogRecipient]);
+
   const mail = prepared?.mail ?? resend.prepared;
+  const recipient = accountDialog?.isPrepared ? undefined : dialogRecipient;
   const currentEmployeeId =
     recipient?.addressee === "head" ? data?.head?.id : data?.hr?.employeeId;
   if (
@@ -161,9 +174,19 @@ function ConnectUnitView({
     data &&
     recipient.employee.id !== currentEmployeeId
   ) {
-    setRecipient(undefined);
+    setAccountDialog(undefined);
     setRecipientChanged(true);
   }
+
+  function closeAccount(target: AccountRecipient) {
+    setAccountDialog((current) =>
+      current?.recipient === target ? undefined : current,
+    );
+    setPrepared((current) =>
+      current?.recipient === target ? undefined : current,
+    );
+  }
+
   return (
     <ScenarioPage title="Подключить подразделение">
       <ContextLine>
@@ -230,7 +253,7 @@ function ConnectUnitView({
             isCurrent={!error}
             onOpenAccount={(next) => {
               setRecipientChanged(false);
-              setRecipient(next);
+              setAccountDialog({ recipient: next, isPrepared: false });
             }}
           />
         </>
@@ -240,15 +263,16 @@ function ConnectUnitView({
           key={recipient.employee.id}
           {...recipient}
           prepareMail={prepareMail}
-          onPrepared={(issued) => setPrepared({ recipient, mail: issued })}
-          onClose={() => {
-            setRecipient((current) =>
-              current === recipient ? undefined : current,
+          isCloseCurrent={() => activeRecipient.current === recipient}
+          onPrepared={(issued) => {
+            setAccountDialog((current) =>
+              current?.recipient === recipient
+                ? { recipient, isPrepared: true }
+                : current,
             );
-            setPrepared((current) =>
-              current?.recipient === recipient ? undefined : current,
-            );
+            setPrepared({ recipient, mail: issued });
           }}
+          onClose={() => closeAccount(recipient)}
         />
       )}
       {mail && (
@@ -256,7 +280,9 @@ function ConnectUnitView({
           mail={mail}
           kind="invitation"
           onClose={
-            prepared ? () => setPrepared(undefined) : resend.closePrepared
+            prepared
+              ? () => closeAccount(prepared.recipient)
+              : resend.closePrepared
           }
         />
       )}

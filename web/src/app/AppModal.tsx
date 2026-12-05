@@ -36,9 +36,14 @@ export function AppModal({
   children,
   isUnsaved = false,
   protectPreparedMail = false,
+  isCloseCurrent,
   onCancel,
   ...props
-}: ModalProps & { isUnsaved?: boolean; protectPreparedMail?: boolean }) {
+}: ModalProps & {
+  isUnsaved?: boolean;
+  protectPreparedMail?: boolean;
+  isCloseCurrent?: () => boolean;
+}) {
   const [isTouched, setIsTouched] = useState(false);
   const isModalUnsaved = !!props.open && (isTouched || isUnsaved);
   const { confirmLeave, isPreparingMail } = useLeaveGuard({
@@ -79,7 +84,7 @@ export function AppModal({
         if (event.defaultPrevented) return;
         const close = () => onCancel?.(event);
         if (isModalUnsaved || protectPreparedMail || isPreparingMail()) {
-          confirmLeave(close);
+          confirmLeave(close, { isCurrent: isCloseCurrent });
         } else close();
       }}
     >

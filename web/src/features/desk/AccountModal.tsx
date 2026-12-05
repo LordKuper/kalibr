@@ -21,6 +21,7 @@ interface AccountModalProps {
   addressee: AccountAddressee;
   prepareMail: ReturnType<typeof useMailPreparation>;
   onPrepared: (mail: PreparedAccountMail) => void;
+  isCloseCurrent: () => boolean;
   onClose: () => void;
 }
 
@@ -30,6 +31,7 @@ export function AccountModal({
   addressee,
   prepareMail,
   onPrepared,
+  isCloseCurrent,
   onClose,
 }: AccountModalProps) {
   const reportMail = useMailReport();
@@ -37,7 +39,13 @@ export function AccountModal({
   const isHr = addressee === "hr";
 
   return (
-    <AppModal open title={TITLES[addressee]} onCancel={onClose} footer={null}>
+    <AppModal
+      open
+      title={TITLES[addressee]}
+      isCloseCurrent={isCloseCurrent}
+      onCancel={onClose}
+      footer={null}
+    >
       <Typography.Paragraph>
         {`У ${employee.fullName} нет учётной записи. Она будет создана ${isHr ? "с ролью «HR» и " : ""}с приглашением и привязана к сотруднику.`}
       </Typography.Paragraph>
@@ -51,11 +59,11 @@ export function AccountModal({
             : "Создать и отправить приглашение"
         }
         onCreated={(account) => {
-          onClose();
           if (account.preparedMail) {
             onPrepared(account.preparedMail);
             return;
           }
+          onClose();
           reportMail(
             account.mailSent,
             "Учётная запись создана, приглашение отправлено",

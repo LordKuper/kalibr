@@ -31,7 +31,7 @@ interface LeaveGuard {
   setEdits: (id: string, edits: GuardEntry | undefined) => void;
   confirmLeave: (
     action: () => void,
-    options?: { keepsPreparedMail: boolean },
+    options?: { keepsPreparedMail?: boolean; isCurrent?: () => boolean },
   ) => void;
   leaveAfterSave: (action: () => void) => void;
   isPreparingMail: () => boolean;
@@ -49,7 +49,9 @@ interface BlockedNavigation {
 
 const NO_GUARD: LeaveGuard = {
   setEdits: () => {},
-  confirmLeave: (action) => action(),
+  confirmLeave: (action, options) => {
+    if (options?.isCurrent?.() !== false) action();
+  },
   leaveAfterSave: (action) => action(),
   isPreparingMail: () => false,
 };
@@ -182,7 +184,10 @@ export function LeaveGuardProvider({ children }: { children: ReactNode }) {
 
   const confirmLeave: LeaveGuard["confirmLeave"] = useCallback(
     (action, options) => {
-      const leave = () => ask(action, undefined, options?.keepsPreparedMail);
+      const leave = () => {
+        if (options?.isCurrent?.() !== false)
+          ask(action, undefined, options?.keepsPreparedMail);
+      };
       if (isPreparingMail()) {
         pendingLocalLeave.current = leave;
         return;
