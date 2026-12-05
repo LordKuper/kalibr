@@ -14,6 +14,7 @@ responsibility:
 | 2 | e240c3f3 | delta since entry 1 |
 | 3 | faed1825 | delta since entry 2 |
 | 4 | 046b2295 | delta since entry 3 |
+| 5 |  | delta since entry 4 |
 
 До выбора новых проверок запущены существующие серверный и веб-наборы на `d782a17ef3ca1715731264330386229686e35bfa`. Платформа, управление пользователями, продвижение, рабочий стол, OpenAPI и общие компоненты SPA затронуты одновременно. После применения исключений consumer-review в diff 158 файлов, среди которых есть изменения от обновления ASD. Прогоны использовали рабочие команды проекта, веб-набор запускался под Node 24.15.0 и npm 11.12.1. Для следующего полного прогона запускать сервер и веб по очереди.
 
@@ -22,6 +23,8 @@ responsibility:
 В записи 3 предварительный прогон на `d9ce9aeb84c7cd3ac39ad220387797a99dc432c3` выявил устаревшее ожидание `RequiresAdministrator` для HR в `PromotionRatingMessageTests.Ac5_Ac8_ReplacementRequiresTheCurrentVersionAndAnExpiredLinkCannotBeSpent`. Получен `PreviouslyIssued`. Сервер: 154 прошло, 1 сбой, 0 пропусков, exit 2. Веб: 19 из 19 в 6 файлах, exit 0.
 
 В записи 4 предварительный прогон `npm --prefix web test -- src/features/users src/features/desk` на `004e5040ea0e1f7faea883027e06598c5da3932d` прошёл: 298 из 298 в 24 файлах, exit 0. HEAD совпал до и после прогона, пути к коду, тестам и заглушкам были чисты. Семь ожидаемых сбоев на прежнем коде описаны в записи 3 и в адресной перепроверке после ревью ниже.
+
+В записи 5 предварительный прогон `npm --prefix web test -- src/app src/features/auth src/features/career src/features/desk src/features/org-import src/features/org-structure src/features/positions src/features/promotion src/features/users` на `4097865ba2f57d0d3bf12d59ffb45e81ee77cd9e` охватил 84 веб-файла, 869 из 872 тестов прошли, exit 1. Пути к рабочему коду, тестам, OpenAPI и заглушкам были чисты до и после. Три сценария в `userMail.test.tsx` исчерпали 5000 мс, сбоев утверждений не было.
 
 ## Area runs
 
@@ -35,11 +38,9 @@ responsibility:
 
 | Change | Material risk | Chosen check | Decision | Reason |
 |---|---|---|---|---|
-| AC-3, AC-5, AC-8 · Подтверждение замены ссылки при устаревшем кэше SMTP | Приглашение или сброс пароля отзывает прежнюю ссылку до согласия отправителя | Компонентный | none | Два варианта в `userMail.test.tsx` и сценарий в `DeskPage.test.tsx` на прежнем коде обнаружили POST при первом клике. В текущем коде они проверяют предупреждение, отмену без POST, один POST после подтверждения и показ черновика из ручного ответа. Подключение подразделения использует тот же хук повторной отправки и отдельно проверяет открытие диалога в обоих режимах. |
-| AC-3, AC-5 · Ожидание режима доставки | Действие недоступно, а пользователь не видит причину | Компонентный | none | Четыре действующих сценария в `userMail.test.tsx`, `DeskPage.test.tsx` и `ConnectUnitPage.test.tsx` на прежнем коде не нашли видимый `role="status"`. На текущем коде они проверяют видимость текста, отсутствие POST до ответа и исчезновение пояснения после загрузки. |
-| AC-3, AC-5, AC-8 · Уход до подтверждения перевыпуска | Подтверждение на следующем экране запускает POST и отзывает ссылку | Компонентный | keep | Расширены действующие сценарии устаревшего кэша SMTP для приглашения и сброса пароля в `userMail.test.tsx`, для рабочего стола в `DeskPage.test.tsx`. Back закрывает диалог перевыпуска без POST. На рабочем столе независимо открытый диалог сохраняется. Сохранены ветки отмены и явного подтверждения. |
-| AC-3, AC-5, AC-10 · Выдача и потеря одноразового текста | Переход либо закрытие до ответа или до показа текста делает его недоступным. Пагинация либо сбой буфера обмена ошибочно снимают защиту | Компонентный | add | Проведены переходы реальным роутером при открытом подтверждении, до завершения POST и после отображения текста. Проверены отложенное локальное закрытие, Escape, переход мастера, смена подразделения, `beforeunload`, удачное и отклонённое копирование, `mailto:`, несколько страниц и отсутствие действующего секрета. |
-| AC-61 · Общий guard несохранённых форм | Закрытие одной операции снимает защиту данных второй формы или открывает второе предупреждение | Компонентный | keep | Сохранены действующие проверки обычного сохранения, переходов Back/Forward, закрытия формы и браузерного предупреждения. В `leaveGuard.test.tsx` две формы регистрируют правки. Переход ждёт первую и спрашивает один раз, когда во второй остаются правки. |
+| AC-3, AC-5, AC-10 · Одноразовые ссылки при переходе и при закрытии | Уход во время выдачи или до сохранения текста теряет единственную копию; отмена подтверждения не должна отзывать ссылку | Компонентный | keep | Доказательства записи 4 охватывают открытое подтверждение перевыпуска, ожидание ответа, закрытие до ответа и защиту после ответа. Проверки в Users, Desk, мастере и сводке охватывают отсутствие POST после отмены, истёкший и обычный текст, ошибку копирования, успешное копирование, переходы между страницами списка и шагами мастера. Для сценариев с повторными подтверждениями сокращены накладные расходы симуляции клика с сохранением ожидания ответа и закрытия диалога. |
+| AC-61 · Обычные несохранённые формы | Общий guard может пропустить правки второй формы, продублировать предупреждение или сломать закрытие окна | Компонентный | none | Действующие проверки leaveGuard, AppModalLeave, MatrixPage и OrgImportPage охватывают обычный переход, Back и Forward, сохранение, вторую форму, локальную отмену и уход. Предварительный набор прошёл все эти проверки. |
+| AC-3, AC-5 · Окончание сессии с открытым предупреждением | Предупреждение старой страницы остаётся поверх формы входа | Компонентный через маршрутизатор | add | Действующий тест 401 проверяет очистку кэша и переход без открытого предупреждения. Новый сценарий использует выдачу реального экрана пользователей из фикстуры, затем запрос с 401 и проверку исчезновения диалога. |
 
 ## Removed tests
 
@@ -50,13 +51,7 @@ responsibility:
 
 | Test | Gap proof | Regression proof |
 |---|---|---|
-| `userMail.test.tsx: holds Back during account mail issuance and handles a %s response` | `rg -n 'navigate\(-1\)\|beforeunload' web/src/features/users/userMail.test.tsx` на `dfb0eeb3` не нашёл перехода при отложенной выдаче. Существующий сценарий ожидания проверял только блокировку повторной отправки. | Fail-first A → exit 1 для `holds Back during account mail issuance and handles a manual response`, `…a SMTP response` и `…a error response`. Во всех трёх Back преждевременно показал предыдущую страницу. Runs: 1. |
-| `userMail.test.tsx: warns before Escape and footer close until the invitation is copied successfully` | `rg -n 'Escape\|clipboard\|beforeunload' web/src/features/users/userMail.test.tsx` на `dfb0eeb3` не нашёл проверки защиты черновика после создания пользователя. | Fail-first A → exit 1 для `warns before Escape and footer close until the invitation is copied successfully`. Браузер позволил выгрузить страницу после отклонённого копирования. Runs: 1. |
-| `userMail.test.tsx: rechecks a close requested during account creation when the manual draft arrives` | `rg -n 'Escape\|deferred' web/src/features/users/userMail.test.tsx` на `0b93977b` не нашёл запроса закрытия окна во время POST создания. | Fail-first B → exit 1 для `rechecks a close requested during account creation when the manual draft arrives`. Черновик получен, предупреждение о его потере после ранее запрошенного закрытия отсутствовало. Runs: 1. |
-| `ConnectUnitPage.test.tsx: closes confirmation on unit change and guards a live invitation when changing units` | `rg -n 'navigate\(' web/src/features/desk/ConnectUnitPage.test.tsx` на `dfb0eeb3` не нашёл смены подразделения во время перевыпуска. | Fail-first A → exit 1 для `closes confirmation on unit change and guards a live invitation when changing units`. Диалог предыдущего подразделения остался доступен после перехода. Runs: 1. |
-| `OnboardEmployeePage.test.tsx: keeps the invitation between wizard steps and asks before starting another employee` | `rg -n 'preparedMail\|Текст сообщения' web/src/features/desk/OnboardEmployeePage.test.tsx` на `dfb0eeb3` не нашёл защиты ручного приглашения в мастере. | Fail-first A → exit 1 для `keeps the invitation between wizard steps and asks before starting another employee`. Подготовленный текст не включил браузерную защиту. Runs: 1. |
-| `RatingMessagesPage.test.tsx: holds Back until the first preparation returns and protects uncopied messages across pages`, `allows leaving a %s message without a temporary link that still works` | `rg -n 'navigate\(-1\)\|beforeunload\|PROMOTION_PAGE_SIZE\|истекла' web/src/features/promotion/RatingMessagesPage.test.tsx` на `dfb0eeb3` не нашёл проверок ухода до ответа, защиты текста на другой странице, зарегистрированной либо истёкшей выдачи. | Fail-first A → exit 1 для `holds Back until the first preparation returns and protects uncopied messages across pages`. Back ушёл со сводки до ответа. Два случая без действующего секрета проверяют границу новой защиты. Runs: 1. |
-| `leaveGuard.test.tsx: uses one warning for a second unsaved form after the first form saves` | `rg -n 'useLeaveGuard\(' web/src/app/leaveGuard.test.tsx` на `dfb0eeb3` нашёл один регистратор состояния формы. Проверки оставшихся правок другой формы во время завершения первой не было. | n/a. Сценарий проверяет совместимость изменённого общего guard с обычными формами. |
+| `authFlow.test.tsx: dismisses the one-time draft warning when a session expires` | `rg -n '401\|MAIL_LOSS' web/src/app/authFlow.test.tsx` на `4097865b` нашёл проверку перехода на вход без черновика и предупреждения. Сценарии ручной выдачи проверяли отмену и добровольный уход, но не истечение сессии. | Fail-first vs D-1: `npm --prefix web test -- src/app/authFlow.test.tsx -t 'dismisses the one-time draft warning'` → exit 1, `dismisses the one-time draft warning when a session expires (AC-3, AC-5)`, предупреждение осталось после перехода на вход. Runs: 1. |
 
 ## Suite run
 
@@ -138,9 +133,20 @@ responsibility:
 - Allowance: тесты проверяют два момента ухода при выдаче, отдельный запрос закрытия, несколько непереданных ссылок и совместимость общего guard с действующими формами. Расширенные сценарии проверки отмены и подтверждения продолжают использовать прежние фикстуры.
 - HEAD: 37d9a925202311ce95a6035830f768cafa57c137
 
+Контрольный прогон записи 5. HEAD совпал до и после прогона. Пути к рабочему коду, тестам, OpenAPI и заглушкам были чисты с учётом неотслеживаемых файлов.
+
+- Command: `npm --prefix web test -- --maxWorkers=6 src/app src/features/auth src/features/career src/features/desk src/features/org-import src/features/org-structure src/features/positions src/features/promotion src/features/users`
+- Scope: impacted
+- Scope evidence: трассировка `leaveGuard`, `AppModal`, `PreparedMail` и `AppShell` охватила оболочку, маршрутизатор и перечисленные области. Единственный веб-файл вне набора, `ApiError.test.ts`, проверяет неизменённое преобразование ответов API. Сервер, OpenAPI и общая настройка Vitest не менялись. Первая попытка при штатном параллелизме дала таймаут одного сценария `userMail` и ожидания строки в новом тесте. Перед следующим прогоном ожидание привязали к появлению строки, число воркеров ограничили шестью.
+- Result: fail — 872 прошло, 1 сбой, 0 пропусков из 873 в 84 файлах, exit 1. Первый сбой D-1: `AssertionError: expected [ …(2) ] to not include <div role="dialog" …(5)>…(1)</div>`. Остальные сценарии, включая три прежних таймаута, прошли. Раннер также вывел сообщения jsdom, предупреждения Ant Design об устаревших свойствах модального окна и сообщение React о вызове маршрутизатора вне `act` в новом тесте.
+- Lint / build: pass — `npm --prefix web run lint`, `dotnet build Kalibr.slnx --tl:off` и `npm --prefix web run build` завершились с кодом 0. Сборка .NET без предупреждений и ошибок.
+- Allowance: новый тест покрывает повторный вход после истечения сессии, пока открыто предупреждение о потере одноразового текста (AC-3, AC-5). Действующие проверки общей защиты форм и отмены выдачи переиспользованы.
+- HEAD: 990eafa83f75836730db6409356885238d3b178e
+
 ## Defects
 
 | ID | Entry | Location | Symptom | Failing test | Status | Fix commit |
 |---|---|---|---|---|---|---|
+| D-1 | 5 | `web/src/app/leaveGuard.tsx` | После 401 экран входа показан, предупреждение о потере одноразового текста остаётся доступным. Первый сбой: `AssertionError: expected [ …(2) ] to not include <div role="dialog" …(5)>…(1)</div>` | `authFlow.test.tsx: dismisses the one-time draft warning when a session expires (AC-3, AC-5)` | pending | |
 
 Предварительный прогон выявил расхождения в тестовых таблицах, фикстурах и ожидаемых формулировках. Два сбоя первого адресного прогона относились к новой тестовой настройке и исправлены. В адресных проверках отклонений реализации от критериев приёмки не выявлено.
