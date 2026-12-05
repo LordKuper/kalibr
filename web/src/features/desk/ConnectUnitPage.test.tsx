@@ -7,6 +7,7 @@ import {
   dialogOf,
   findConfirmation,
   finishClosing,
+  finishOpening,
   MAIL_LOSS,
   renderGuardedRoutes,
 } from "../../test/guardedRoutes";
@@ -228,13 +229,12 @@ describe("the manual invitation survives a temporary setup refresh failure and r
       Response.json(setupOf({ ...BOTH_PRESENT, head: NEW_HEAD })),
     );
     expect(await screen.findByText(NEW_HEAD.fullName)).toBeVisible();
-    const replacement = await openHeadForm();
-    await user.type(
-      replacement.getByLabelText("E-mail"),
-      replacementMail.recipient,
-    );
-    const submit = replacement.getByRole("button", { name: prepareLabel });
-    await user.click(submit);
+    expect(original.getByLabelText("E-mail")).toHaveValue(mail.recipient);
+    const pendingSubmit = original.getByRole("button", {
+      name: new RegExp(prepareLabel),
+    });
+    expect(pendingSubmit).toBeDisabled();
+    await user.click(pendingSubmit);
     expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(1);
 
     await act(async () => {
@@ -244,7 +244,6 @@ describe("the manual invitation survives a temporary setup refresh failure and r
     });
     const firstMessage = await screen.findByLabelText(messageLabel);
     expect(firstMessage).toHaveValue(mail.body);
-    expect(submit).toBeDisabled();
     const invitation = within(dialogOf(firstMessage));
     await user.click(
       invitation.getByRole("button", { name: "Копировать текст" }),
@@ -256,12 +255,17 @@ describe("the manual invitation survives a temporary setup refresh failure and r
       return screen.getByRole("button", { name: "Перейти без сохранения" });
     });
     if (confirmClose) await user.click(confirmClose);
-    await waitFor(() => {
-      expect(screen.queryByLabelText(messageLabel)).toBeNull();
-      expect(submit).toBeEnabled();
-    });
+    await waitFor(() =>
+      expect(screen.queryByLabelText(messageLabel)).toBeNull(),
+    );
 
-    await user.click(submit);
+    const replacement = await openHeadForm();
+    expect(replacement.getByLabelText("E-mail")).toHaveValue("");
+    await user.type(
+      replacement.getByLabelText("E-mail"),
+      replacementMail.recipient,
+    );
+    await user.click(replacement.getByRole("button", { name: prepareLabel }));
     expect(await screen.findByLabelText(messageLabel)).toHaveValue(
       replacementMail.body,
     );
@@ -295,7 +299,10 @@ describe("the manual invitation survives a temporary setup refresh failure and r
         setupOf({ ...WITHOUT_HR, headAccount: INVITED_HEAD_ACCOUNT }),
       ),
     );
-    expect(form.queryByLabelText("E-mail")).not.toBeInTheDocument();
+    expect(form.getByLabelText("E-mail")).toHaveValue(hrEmail);
+    expect(
+      form.getByRole("button", { name: new RegExp(prepareLabel) }),
+    ).toBeDisabled();
     const resend = screen.getByRole("button", { name: "Создать приглашение" });
     expect(resend).toBeDisabled();
     await user.click(resend);
@@ -457,6 +464,8 @@ const ACCOUNT_ROWS = [
     sent: { roles: [], employeeId: HEAD.id },
     replacement: { ...BOTH_PRESENT, head: NEW_HEAD },
     next: { name: NEW_HEAD.fullName, id: NEW_HEAD.id },
+    previousName: HEAD.fullName,
+    dismiss: "Отмена",
   },
   {
     who: "HR",
@@ -466,6 +475,8 @@ const ACCOUNT_ROWS = [
     sent: { roles: ["Hr"], employeeId: HR.employeeId },
     replacement: { ...BOTH_PRESENT, hr: { ...NEW_HR, account: NO_ACCOUNT } },
     next: { name: NEW_HR.name, id: NEW_HR.employeeId },
+    previousName: HR.name,
+    dismiss: "Закрыть",
   },
 ] as const;
 
@@ -506,11 +517,13 @@ describe("a gap in the account of the unit's head or HR is closed on the spot fo
   );
 
   it.each(ACCOUNT_ROWS)(
-    "discards the $who draft only when refresh replaces its recipient (AC-3, AC-5)",
-    async ({ place, sent, replacement, next }) => {
+    "keeps the stale $who draft until the administrator confirms discarding it (AC-3, AC-5)",
+    async ({ place, sent, replacement, next, previousName, dismiss }) => {
       serve();
       const user = renderPage();
       await openAccountDialog(user, place);
+      const staleDialog = await screen.findByRole("dialog");
+      await finishOpening(staleDialog);
       const previousAddress = "previous@test.local";
       await user.type(await screen.findByLabelText("E-mail"), previousAddress);
 
@@ -523,21 +536,31 @@ describe("a gap in the account of the unit's head or HR is closed on the spot fo
 
       await refreshSetup(() => Response.json(setupOf(replacement)));
       expect(await screen.findByText(next.name)).toBeVisible();
-      const staleDialog = screen.queryByRole("dialog");
-      const staleSubmit =
-        staleDialog &&
-        within(staleDialog).queryByRole("button", { name: CREATE_LABEL });
-      if (staleSubmit) await user.click(staleSubmit);
-      expect(
-        await Promise.all(
-          fakeApi.calls(CREATE_ROUTE).map((call) => call.json()),
-        ),
-      ).toEqual([]);
-      expect(screen.queryByLabelText("E-mail")).toBeNull();
-      expect(
-        screen.getByText("Получатель приглашения изменился."),
-      ).toBeVisible();
-      expect(screen.getByText(/откройте форму заново/)).toBeVisible();
+      const stale = within(staleDialog);
+      expect(stale.getByText(new RegExp(previousName))).toBeVisible();
+      expect(stale.getByLabelText("E-mail")).toHaveValue(previousAddress);
+      const staleSubmit = stale.getByRole("button", { name: CREATE_LABEL });
+      expect(staleSubmit).toBeDisabled();
+      await user.click(staleSubmit);
+      expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(0);
+      expect(stale.getByText(/Получатель приглашения изменился/)).toBeVisible();
+
+      const close = stale.getByRole("button", { name: dismiss });
+      await user.click(close);
+      const warning = await findConfirmation("Перейти без сохранения?");
+      await user.click(
+        within(warning).getByRole("button", { name: "Остаться" }),
+      );
+      await finishClosing(warning);
+      expect(stale.getByLabelText("E-mail")).toHaveValue(previousAddress);
+
+      await user.click(close);
+      const discard = await findConfirmation("Перейти без сохранения?");
+      await user.click(
+        within(discard).getByRole("button", { name: "Перейти без сохранения" }),
+      );
+      await finishClosing(discard);
+      await finishClosing(staleDialog);
 
       await openAccountDialog(user, place);
       const dialog = within(await screen.findByRole("dialog"));
@@ -554,14 +577,15 @@ describe("a gap in the account of the unit's head or HR is closed on the spot fo
   );
 });
 
-it("keeps a replacement account form open when the original POST and deferred close finish (AC-3, AC-5)", async () => {
+it("keeps the original address while the POST and deferred close are pending (AC-3, AC-5)", async () => {
   serve();
   const pending = deferred<Response>();
   const { replacement, next } = ACCOUNT_ROWS[HEAD_ACCOUNT_ROW];
   fakeApi.on(CREATE_ROUTE, () => pending.promise);
   const user = renderPage();
   await openAccountDialog(user, HEAD_ACCOUNT_ROW);
-  const original = within(await screen.findByRole("dialog"));
+  const originalDialog = await screen.findByRole("dialog");
+  const original = within(originalDialog);
   await user.type(original.getByLabelText("E-mail"), "original@test.local");
   await user.click(original.getByRole("button", { name: CREATE_LABEL }));
   expect(await createdBody()).toEqual({
@@ -574,21 +598,63 @@ it("keeps a replacement account form open when the original POST and deferred cl
 
   await refreshSetup(() => Response.json(setupOf(replacement)));
   expect(await screen.findByText(next.name)).toBeVisible();
+  expect(original.getByLabelText("E-mail")).toHaveValue("original@test.local");
+  expect(
+    original.getByRole("button", { name: new RegExp(CREATE_LABEL) }),
+  ).toBeDisabled();
+
+  await act(async () => {
+    pending.resolve(Response.json({ id: "acc-original", mailSent: true }));
+  });
+  await finishClosing(originalDialog);
+  expect(screen.queryAllByText("Перейти без сохранения?")).toHaveLength(0);
+  expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(1);
+
+  fakeApi.on(CREATE_ROUTE, () =>
+    Response.json({ id: "acc-current", mailSent: true }),
+  );
   await openAccountDialog(user, HEAD_ACCOUNT_ROW);
   const current = within(await screen.findByRole("dialog"));
   expect(current.getByText(new RegExp(next.name))).toBeInTheDocument();
   await user.type(current.getByLabelText("E-mail"), "current@test.local");
-
-  const reads = fakeApi.calls(SETUP_ROUTE).length;
-  await act(async () => {
-    pending.resolve(Response.json({ id: "acc-original", mailSent: true }));
-  });
-  await waitFor(() =>
-    expect(fakeApi.calls(SETUP_ROUTE).length).toBeGreaterThan(reads),
-  );
-  await waitFor(() => expect(queryClient.isMutating()).toBe(0));
   expect(current.getByLabelText("E-mail")).toHaveValue("current@test.local");
-  expect(screen.queryAllByText("Перейти без сохранения?")).toHaveLength(0);
+  await user.click(current.getByRole("button", { name: CREATE_LABEL }));
+  await waitFor(() => expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(2));
+  expect(await fakeApi.calls(CREATE_ROUTE)[1]?.json()).toMatchObject({
+    email: "current@test.local",
+    employeeId: next.id,
+  });
+});
+
+it("keeps a stale address when issuance fails and clears it when unit access is lost (AC-3, AC-5)", async () => {
+  serve();
+  const pending = deferred<Response>();
+  const { replacement, next } = ACCOUNT_ROWS[HEAD_ACCOUNT_ROW];
+  fakeApi.on(CREATE_ROUTE, () => pending.promise);
+  const user = renderPage();
+  await openAccountDialog(user, HEAD_ACCOUNT_ROW);
+  const dialog = await screen.findByRole("dialog");
+  await finishOpening(dialog);
+  const form = within(dialog);
+  await user.type(form.getByLabelText("E-mail"), "original@test.local");
+  await user.click(form.getByRole("button", { name: CREATE_LABEL }));
+  expect(await createdBody()).toMatchObject({ employeeId: HEAD.id });
+
+  await refreshSetup(() => Response.json(setupOf(replacement)));
+  expect(await screen.findByText(next.name)).toBeVisible();
+  pending.resolve(problem(409));
+  expect(await form.findByText("Учётная запись не создана")).toBeVisible();
+  expect(form.getByLabelText("E-mail")).toHaveValue("original@test.local");
+  expect(
+    await form.findByRole("button", { name: CREATE_LABEL }),
+  ).toBeDisabled();
+
+  await refreshSetup(() => problem(403));
+  expect(
+    await screen.findByText("Не удалось загрузить подразделение"),
+  ).toBeVisible();
+  await finishClosing(dialog);
+  expect(screen.queryByLabelText("E-mail")).toBeNull();
   expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(1);
 });
 
@@ -709,6 +775,118 @@ it("offers retry after a delivery settings error and confirms the manual invitat
     `"${INVITED_HEAD_ACCOUNT.version}"`,
   );
 });
+
+describe.each(["head", "HR"] as const)(
+  "resend for the unit's %s (AC-3, AC-5)",
+  (who) => {
+    function withAccount(
+      account: typeof INVITED_HEAD_ACCOUNT,
+      changed = false,
+    ) {
+      return who === "head"
+        ? {
+            ...BOTH_PRESENT,
+            head: changed ? NEW_HEAD : HEAD,
+            headAccount: account,
+          }
+        : {
+            ...BOTH_PRESENT,
+            hr: { ...(changed ? NEW_HR : HR), orgUnitId: "u-parent", account },
+          };
+    }
+
+    it.each(["recipient", "version"] as const)(
+      "requires a new confirmation after the %s changes",
+      async (change) => {
+        const old = INVITED_HEAD_ACCOUNT;
+        const next = {
+          ...old,
+          id: change === "recipient" ? "acc-current" : old.id,
+          version: old.version + 1,
+        };
+        const route = `POST /api/v1/users/${next.id}/resend-invitation`;
+        serve(withAccount(old));
+        fakeApi.on(MAIL_SETTINGS, () => Response.json({ smtpEnabled: false }));
+        fakeApi.on(route, () => Response.json({ ...next, mailSent: true }));
+        const user = renderPage();
+        const openConfirmation = async () => {
+          await user.click(
+            await screen.findByRole("button", { name: "Создать приглашение" }),
+          );
+          return findConfirmation("Создать новое приглашение?");
+        };
+        const confirm = await openConfirmation();
+        const refresh = deferred<Response>();
+        fakeApi.on(SETUP_ROUTE, () => refresh.promise);
+        const reads = fakeApi.calls(SETUP_ROUTE).length;
+        await user.click(
+          within(confirm).getByRole("button", { name: "Создать ссылку" }),
+        );
+        expect(fakeApi.calls(SETUP_ROUTE)).toHaveLength(reads + 1);
+        expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(0);
+        expect(fakeApi.calls(route)).toHaveLength(0);
+
+        const refreshed = withAccount(next, change === "recipient");
+        refresh.resolve(Response.json(setupOf(refreshed)));
+        expect(
+          await screen.findByText(/Проверьте текущего получателя/),
+        ).toBeInTheDocument();
+        await finishClosing(confirm);
+        expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(0);
+        expect(fakeApi.calls(route)).toHaveLength(0);
+
+        fakeApi.on(SETUP_ROUTE, () => Response.json(setupOf(refreshed)));
+        const current = await openConfirmation();
+        await user.click(
+          within(current).getByRole("button", { name: "Создать ссылку" }),
+        );
+        await waitFor(() => expect(fakeApi.calls(route)).toHaveLength(1));
+        const [request] = fakeApi.calls(route);
+        expect.assert(request, "Expected a resend request");
+        expect(request.headers.get("If-Match")).toBe(`"${next.version}"`);
+        const query = new URL(request.url).searchParams;
+        expect(Object.fromEntries(query)).toEqual(
+          who === "head"
+            ? { unitId: "u1", row: "Head" }
+            : { unitId: "u1", row: "Hr", sourceUnitId: "u-parent" },
+        );
+      },
+    );
+  },
+);
+
+it.each(["cancel", "unmount"] as const)(
+  "does not resend after %s during the setup recheck (AC-3, AC-5)",
+  async (exit) => {
+    const rows = { ...BOTH_PRESENT, headAccount: INVITED_HEAD_ACCOUNT };
+    serve(rows);
+    const { unmount } = renderUnitRoute();
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Отправить приглашение повторно",
+      }),
+    );
+    const confirm = await findConfirmation("Отправить приглашение повторно?");
+    const refresh = deferred<Response>();
+    fakeApi.on(SETUP_ROUTE, () => refresh.promise);
+    const reads = fakeApi.calls(SETUP_ROUTE).length;
+    await user.click(
+      within(confirm).getByRole("button", { name: "Отправить" }),
+    );
+    expect(fakeApi.calls(SETUP_ROUTE)).toHaveLength(reads + 1);
+    expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(0);
+
+    if (exit === "cancel") {
+      await user.click(within(confirm).getByRole("button", { name: "Отмена" }));
+    } else {
+      unmount();
+    }
+    await act(async () => refresh.resolve(Response.json(setupOf(rows))));
+    await finishClosing(confirm);
+    expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(0);
+  },
+);
 
 it("closes confirmation on unit change and guards a live invitation when changing units (AC-3, AC-5)", async () => {
   serve({ ...BOTH_PRESENT, headAccount: INVITED_HEAD_ACCOUNT });
