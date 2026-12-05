@@ -15,6 +15,11 @@ import {
   useNavigate,
 } from "react-router";
 import { describe, expect, it } from "vitest";
+import {
+  findConfirmation,
+  finishClosing,
+  MAIL_LOSS,
+} from "../test/guardedRoutes";
 import { LOGIN_PATH } from "./featureContract";
 import {
   type LeaveEdits,
@@ -53,6 +58,14 @@ function Screen() {
       <button type="button" onClick={() => setEdits({ isUnsaved: true })}>
         править
       </button>
+      <button
+        type="button"
+        onClick={() =>
+          setEdits({ isUnsaved: false, mailExpiresAt: Date.now() + 60_000 })
+        }
+      >
+        подготовить текст
+      </button>
       <button type="button" onClick={() => setSecondFormChanged(true)}>
         править вторую форму
       </button>
@@ -90,7 +103,7 @@ function Screen() {
   );
 }
 
-function renderGuarded() {
+function renderGuarded(withHistory = false) {
   leftThroughAction = 0;
   const router = createMemoryRouter(
     [
@@ -102,17 +115,21 @@ function renderGuarded() {
         ),
         children: [
           { path: "/", element: <Screen /> },
+          { path: "/older", element: <p>Предыдущая страница</p> },
           { path: "/other", element: <p>Другая страница</p> },
           { path: LOGIN_PATH, element: <p>Вход</p> },
         ],
       },
     ],
-    { initialEntries: ["/"] },
+    withHistory
+      ? { initialEntries: ["/older", "/", "/other"], initialIndex: 1 }
+      : { initialEntries: ["/"] },
   );
   render(
     <Providers>
       <RouterProvider router={router} />
     </Providers>,
+    { reactStrictMode: withHistory },
   );
   return { router, user: userEvent.setup() };
 }
@@ -173,6 +190,29 @@ describe("the guard against losing edits (AC-61)", () => {
     expect(router.state.location.pathname).toBe("/");
     await user.click(screen.getByRole("button", { name: LEAVE }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/other"));
+  });
+
+  it("uses the last history target when deciding whether to lose prepared text (AC-3, AC-5, AC-10)", async () => {
+    const { router, user } = renderGuarded(true);
+    await user.click(screen.getByRole("button", { name: "подготовить текст" }));
+
+    async function changeBlockedTarget() {
+      await act(() => router.navigate(-1));
+      const warning = await findConfirmation(MAIL_LOSS);
+      await act(() => router.navigate(1));
+      expect(screen.getAllByRole("dialog")).toEqual([warning]);
+      expect(screen.getByText("Экран с правками")).toBeVisible();
+      return warning;
+    }
+
+    const warning = await changeBlockedTarget();
+    await user.click(screen.getByRole("button", { name: STAY }));
+    await finishClosing(warning);
+    expect(screen.getByText("Экран с правками")).toBeVisible();
+
+    await changeBlockedTarget();
+    await user.click(screen.getByRole("button", { name: "Уйти" }));
+    expect(await screen.findByText("Другая страница")).toBeVisible();
   });
 
   it("never holds back the sign-in screen, and does not ask for a move that changes nothing", async () => {

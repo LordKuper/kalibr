@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it } from "vitest";
-import { queryClient } from "../../api/queryClient";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { deskQueryKey, queryClient } from "../../api/queryClient";
 import { deferred, fakeApi, problem } from "../../test/fakeApi";
 import {
   findConfirmation,
@@ -20,12 +20,13 @@ const CREATE_LABEL = "Создать и отправить приглашени�
 const LOADING_DELIVERY = "Уточняем режим доставки…";
 const SENDING_TEXT =
   "Пока идёт отправка письма, выбор подразделения и повторная отправка в других строках недоступны.";
+const UNIT_NAME = "Команда";
 const HEAD = { id: "e-head", fullName: "Иванов Иван Иванович" };
 const HR = {
   employeeId: "e-hr",
   name: "Петрова Анна Сергеевна",
   orgUnitId: "u1",
-  orgUnitName: "Команда",
+  orgUnitName: UNIT_NAME,
 };
 const NO_ACCOUNT = { id: null, email: null, state: "None", version: null };
 const INVITED_HEAD_ACCOUNT = {
@@ -76,7 +77,7 @@ const WITHOUT_HR: SetupRows = {
 
 function setupOf(rows: SetupRows) {
   return {
-    unit: [{ id: "u1", name: "Команда" }],
+    unit: [{ id: "u1", name: UNIT_NAME }],
     employees: 3,
     positions: { own: [], inherited: [] },
     ...rows,
@@ -127,6 +128,114 @@ async function createdBody() {
 beforeEach(() => {
   queryClient.clear();
   fakeApi.on(MAIL_SETTINGS, () => Response.json({ smtpEnabled: true }));
+});
+
+describe("the manual invitation survives a temporary setup refresh failure and respects loss of access (AC-3, AC-5)", () => {
+  const defaults = queryClient.getDefaultOptions();
+  const prepareLabel = "Создать и подготовить приглашение";
+  const messageLabel = "Текст сообщения";
+  const positionsAction = "Изменить перечень";
+  const loadFailure = "Не удалось загрузить подразделение";
+  const mail = {
+    recipient: INVITED_HEAD_ACCOUNT.email,
+    subject: "Приглашение",
+    body: "https://kalibr.test/accept-invitation#token=test-only",
+    expiresAt: "2099-12-01T10:00:00Z",
+  };
+
+  beforeEach(() => {
+    serve();
+    fakeApi.on(MAIL_SETTINGS, () => Response.json({ smtpEnabled: false }));
+    queryClient.setDefaultOptions({
+      ...defaults,
+      queries: { ...defaults.queries, retryDelay: 0 },
+    });
+  });
+  afterEach(() => queryClient.setDefaultOptions(defaults));
+
+  async function createWithRefresh(
+    refresh: () => Response | Promise<Response>,
+  ) {
+    fakeApi.on(CREATE_ROUTE, () => {
+      fakeApi.on(SETUP_ROUTE, refresh);
+      return Response.json({ ...INVITED_HEAD_ACCOUNT, preparedMail: mail });
+    });
+    const user = renderPage();
+    const buttons = await screen.findAllByRole("button", {
+      name: prepareLabel,
+    });
+    await user.click(buttons[HEAD_ACCOUNT_ROW] as HTMLElement);
+    await user.type(await screen.findByLabelText("E-mail"), mail.recipient);
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: prepareLabel,
+      }),
+    );
+    return user;
+  }
+
+  it("keeps the invitation copyable and suspends the stale actions when the post-create setup refresh returns 500", async () => {
+    const user = await createWithRefresh(() => problem(500));
+
+    expect(await screen.findByText(/ошибки сервиса/)).toBeVisible();
+    expect(screen.getByLabelText(messageLabel)).toHaveValue(mail.body);
+    expect(
+      screen.getByText("Не удалось обновить данные подразделения"),
+    ).toBeVisible();
+    expect(screen.getByText(HEAD.fullName)).toBeVisible();
+    expect(screen.queryByRole("button", { name: positionsAction })).toBeNull();
+    expect(screen.queryByRole("button", { name: prepareLabel })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Копировать текст" }));
+    expect(await navigator.clipboard.readText()).toBe(mail.body);
+    expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(1);
+  });
+
+  it.each([
+    [401, loadFailure],
+    [403, loadFailure],
+    [404, "Страница не найдена"],
+  ] as const)(
+    "hides the invitation and setup after %s until a successful read",
+    async (status, notice) => {
+      const refresh = deferred<Response>();
+      await createWithRefresh(() => refresh.promise);
+      expect(await screen.findByLabelText(messageLabel)).toHaveValue(mail.body);
+      expect(screen.getByText(UNIT_NAME)).toBeVisible();
+      refresh.resolve(problem(status));
+
+      expect(await screen.findByText(notice)).toBeVisible();
+      expect(screen.queryByLabelText(messageLabel)).toBeNull();
+      expect(screen.queryByText(HEAD.fullName)).toBeNull();
+      expect(screen.queryByText(UNIT_NAME)).toBeNull();
+
+      fakeApi.on(SETUP_ROUTE, () => problem(500));
+      await act(() =>
+        queryClient.invalidateQueries({ queryKey: deskQueryKey }),
+      );
+      expect(await screen.findByText(/ошибки сервиса/)).toBeVisible();
+      expect(screen.queryByText(HEAD.fullName)).toBeNull();
+      expect(screen.queryByText(UNIT_NAME)).toBeNull();
+      expect(screen.queryByLabelText(messageLabel)).toBeNull();
+
+      fakeApi.on(SETUP_ROUTE, () =>
+        Response.json(
+          setupOf({ ...BOTH_PRESENT, headAccount: INVITED_HEAD_ACCOUNT }),
+        ),
+      );
+      await act(() =>
+        queryClient.invalidateQueries({ queryKey: deskQueryKey }),
+      );
+      expect(await screen.findByText(HEAD.fullName)).toBeVisible();
+      expect(screen.getByText(UNIT_NAME)).toBeVisible();
+      expect(
+        screen.getByText((text) => text.startsWith(mail.recipient)),
+      ).toBeVisible();
+      expect(
+        screen.getByRole("button", { name: positionsAction }),
+      ).toBeEnabled();
+      expect(screen.queryByLabelText(messageLabel)).toBeNull();
+    },
+  );
 });
 
 const ACCOUNT_ROWS = [
