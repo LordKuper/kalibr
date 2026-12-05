@@ -491,3 +491,4 @@
 {"op":"close","id":"impl-review wave-1/iter-09","kind":"review-iteration","parent":"impl-review#9","start":"2026-12-05T04:07:17.592Z","end":"2026-12-05T04:25:47.999Z","outcome":"done","attrs":{"wave":"1","iteration":"9"}}
 {"op":"close","id":"impl-review#9","kind":"phase","parent":null,"start":"2026-12-05T04:06:54.385Z","end":"2026-12-05T04:25:48.191Z","outcome":"done","attrs":{}}
 {"op":"open","id":"design-promote#1","kind":"phase","parent":null,"start":"2026-12-05T04:25:48.191Z","attrs":{}}
+{"op":"open","id":"html generator exception","kind":"user-wait","parent":"design-promote#1","start":"2026-12-05T04:35:43.355Z","attrs":{"gate":"html generator exception"}}

@@ -14,7 +14,7 @@ responsibility:
   <meta name="subsystem" content="desk">
   <meta name="sprint-id" content="">
   <meta name="status" content="approved">
-  <meta name="updated" content="2026-11-06">
+  <meta name="updated" content="2026-12-05">
   <meta name="responsibility" content="product requirements of the desk subsystem: role desktop as the home page, expected actions and integrity checks per role, counter, user-journey scenarios, reminder e-mails, one-object-one-item rule with absorption and cause order, the expected actions of the career-move process, the Career sessions block and the announce card">
   <meta name="provenance" content="original">
   <meta name="source" content="">
@@ -314,6 +314,7 @@ provenance: original
 
 <section id="acceptance-criteria">
   <h2>Критерии приёмки</h2>
+  <p>Упоминания отправки писем ниже относятся к режиму SMTP; в режиме без SMTP состояние и требующие действий события доступны на соответствующих экранах, а подготовленные сообщения при необходимости передаются вручную (<a href="user-management.html#AC-55">user-management AC-55</a>).</p>
   <p>Каждый вид ожидаемого действия описан по схеме: условие, причина, давность (только у событийных видов), переход, входит ли в счётчик (действие) или нет (справочно). Объекты, поглощение и порядок причин (AC-153…AC-161) — таблицы 1 и 2 ниже. Правила карьерной модели, публикации и связи «должность — уровень» — <a href="career-framework.html">career-framework</a>; меню, вход и возврат по ссылке из письма — <a href="user-management.html">user-management</a>. Формулировки текстов интерфейса и писем описывают смысл; точные тексты и раскладка экранов — UX-спецификация.</p>
   <table class="ac-table">
     <thead>

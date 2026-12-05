@@ -37,3 +37,5 @@ A decision whose value must survive this sprint's archival is ALSO written into 
 ## Entries
 
 <!-- entries appended below this line -->
+
+- 2026-12-05 — design-promote: существующие подсистемы user-management, promotion, desk, career-framework и audit обновляются по реализации; новые подсистемы и границы не вводятся, согласованные HTML-макеты сохраняются. Новых или изменённых дизайн-токенов нет.
