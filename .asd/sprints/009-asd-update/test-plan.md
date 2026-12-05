@@ -149,6 +149,14 @@ responsibility:
 - Allowance: новый тест покрывает повторный вход после истечения сессии, пока открыто предупреждение о потере одноразового текста (AC-3, AC-5). Действующие проверки общей защиты форм и отмены выдачи переиспользованы.
 - HEAD: 990eafa83f75836730db6409356885238d3b178e
 
+Адресная перепроверка после ревью wave-1/iter-04. HEAD совпал до и после прогона. Пути к рабочему коду, тестам, OpenAPI и заглушкам были чисты с учётом неотслеживаемых файлов.
+
+- Command: `npm --prefix web test -- --maxWorkers=4 src/app/leaveGuard.test.tsx src/app/authFlow.test.tsx src/features/desk/ConnectUnitPage.test.tsx src/features/users/userMail.test.tsx src/features/promotion/RatingMessagesPage.test.tsx src/features/desk/DeskPage.test.tsx`.
+- Scope: named
+- Result: pass — 83 из 83 в 6 файлах, exit 0. Сбоев и пропусков нет. В выводе были сообщения jsdom о `getComputedStyle` с псевдоэлементами.
+- Lint / build: pass — `npm --prefix web run lint` и `npm --prefix web run build` завершились с кодом 0.
+- HEAD: 3155035bf52f1775cbbb73f5a3a03a7a6874d3e4
+
 ## Defects
 
 | ID | Entry | Location | Symptom | Failing test | Status | Fix commit |
