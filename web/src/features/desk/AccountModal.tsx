@@ -1,4 +1,5 @@
 import { Typography } from "antd";
+import type { ComponentProps } from "react";
 import { AppModal } from "../../app/AppModal";
 import type { useMailPreparation } from "../../app/leaveGuard";
 import { useMailSettings } from "../../app/useMailSettings";
@@ -20,6 +21,9 @@ interface AccountModalProps {
   /** An HR's account gets the role «HR», without which the assignment does not act. */
   addressee: AccountAddressee;
   prepareMail: ReturnType<typeof useMailPreparation>;
+  submitAvailability: ComponentProps<
+    typeof CreateAccountForm
+  >["submitAvailability"];
   onPrepared: (mail: PreparedAccountMail) => void;
   isCloseCurrent: () => boolean;
   onClose: () => void;
@@ -30,6 +34,7 @@ export function AccountModal({
   employee,
   addressee,
   prepareMail,
+  submitAvailability,
   onPrepared,
   isCloseCurrent,
   onClose,
@@ -53,6 +58,7 @@ export function AccountModal({
         employeeId={employee.id}
         roles={isHr ? ["Hr"] : undefined}
         prepareMail={prepareMail}
+        submitAvailability={submitAvailability}
         submitLabel={
           settings?.smtpEnabled === false
             ? "Создать и подготовить приглашение"

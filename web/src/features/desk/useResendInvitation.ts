@@ -35,7 +35,9 @@ export interface InvitationResend {
  * until closed because a passing toast is easy to miss. A refusal (stale version, blocked account) is reported and the
  * desk reread; nothing is retried by itself. One send at a time: the server answers only after the mail server does.
  */
-export function useResendInvitation(): InvitationResend {
+export function useResendInvitation(
+  canIssue?: () => boolean,
+): InvitationResend {
   const { message, modal } = App.useApp();
   const prepareMail = useMailPreparation();
   const mailSettings = useMailSettings();
@@ -95,7 +97,13 @@ export function useResendInvitation(): InvitationResend {
 
   return {
     send: (invitation) => {
-      if (!canSend || resend.isPending || prepared || confirmation.current)
+      if (
+        !canSend ||
+        resend.isPending ||
+        prepared ||
+        confirmation.current ||
+        canIssue?.() === false
+      )
         return;
       const dialog = modal.confirm({
         title: isManual
@@ -106,7 +114,7 @@ export function useResendInvitation(): InvitationResend {
         cancelText: "Отмена",
         ...destructiveConfirm(false, {}, true),
         onOk: () => {
-          if (confirmation.current !== dialog) return;
+          if (confirmation.current !== dialog || canIssue?.() === false) return;
           return prepareMail(() => resend.mutateAsync(invitation)).catch(
             () => undefined,
           );

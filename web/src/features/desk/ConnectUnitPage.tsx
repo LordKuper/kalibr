@@ -12,7 +12,7 @@ import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { ApiError } from "../../api/ApiError";
 import { ErrorAlert } from "../../app/ErrorAlert";
-import { useMailPreparation } from "../../app/leaveGuard";
+import { useLeaveGuard, useMailPreparation } from "../../app/leaveGuard";
 import { OrgUnitSelect } from "../org-structure/OrgUnitSelect";
 import { UnitHrModal } from "../org-structure/UnitHrModal";
 import { UnitPositionsModal } from "../org-structure/UnitPositionsModal";
@@ -144,8 +144,13 @@ function ConnectUnitView({
   onRetry,
 }: ConnectUnitViewProps) {
   const navigate = useNavigate();
-  const resend = useResendInvitation();
+  const { isPreparingMail } = useLeaveGuard();
   const prepareMail = useMailPreparation();
+  const canIssueOnScreen = useRef(false);
+  const canIssueInvitation = () =>
+    canIssueOnScreen.current && !isPreparingMail();
+  const resend = useResendInvitation(canIssueInvitation);
+  const [creatingFor, setCreatingFor] = useState<AccountRecipient>();
   const [accountDialog, setAccountDialog] = useState<{
     recipient: AccountRecipient;
     isPrepared: boolean;
@@ -165,6 +170,18 @@ function ConnectUnitView({
   }, [dialogRecipient]);
 
   const mail = prepared?.mail ?? resend.prepared;
+  const canIssue = !!data && !error && !mail;
+  useLayoutEffect(() => {
+    canIssueOnScreen.current = canIssue;
+    return () => {
+      canIssueOnScreen.current = false;
+    };
+  }, [canIssue]);
+  const invitationStatus = mail
+    ? "Чтобы выдать новое приглашение, закройте окно с предыдущим."
+    : creatingFor || resend.sendingAccountId !== null
+      ? "Дождитесь завершения выдачи предыдущего приглашения."
+      : undefined;
   const recipient = accountDialog?.isPrepared ? undefined : dialogRecipient;
   const currentEmployeeId =
     recipient?.addressee === "head" ? data?.head?.id : data?.hr?.employeeId;
@@ -214,6 +231,11 @@ function ConnectUnitView({
             : "Пока идёт отправка письма, выбор подразделения и повторная отправка в других строках недоступны."}
         </Typography.Text>
       )}
+      {invitationStatus && resend.sendingAccountId === null && (
+        <Typography.Text type="secondary" role="status">
+          {invitationStatus}
+        </Typography.Text>
+      )}
       {!unitId && (
         <Typography.Text type="secondary">
           Выберите подразделение, чтобы увидеть, чего ему не хватает.
@@ -251,6 +273,7 @@ function ConnectUnitView({
             data={data}
             resend={resend}
             isCurrent={!error}
+            isInvitationBlocked={invitationStatus !== undefined}
             onOpenAccount={(next) => {
               setRecipientChanged(false);
               setAccountDialog({ recipient: next, isPrepared: false });
@@ -262,7 +285,23 @@ function ConnectUnitView({
         <AccountModal
           key={recipient.employee.id}
           {...recipient}
-          prepareMail={prepareMail}
+          submitAvailability={{
+            disabledReason: error
+              ? "Обновите данные подразделения, чтобы выдать приглашение."
+              : creatingFor !== recipient
+                ? invitationStatus
+                : undefined,
+            canSubmit: () =>
+              activeRecipient.current === recipient && canIssueInvitation(),
+          }}
+          prepareMail={async (issue) => {
+            setCreatingFor(recipient);
+            try {
+              await prepareMail(issue);
+            } finally {
+              setCreatingFor(undefined);
+            }
+          }}
           isCloseCurrent={() => activeRecipient.current === recipient}
           onPrepared={(issued) => {
             setAccountDialog((current) =>
@@ -295,6 +334,7 @@ interface SetupRowsProps {
   data: UnitSetup;
   resend: InvitationResend;
   isCurrent: boolean;
+  isInvitationBlocked: boolean;
   onOpenAccount: (recipient: AccountRecipient) => void;
 }
 
@@ -303,6 +343,7 @@ function SetupRows({
   data,
   resend,
   isCurrent,
+  isInvitationBlocked,
   onOpenAccount,
 }: SetupRowsProps) {
   const { token } = antdTheme.useToken();
@@ -341,7 +382,7 @@ function SetupRows({
     if (account.state === "Invited") {
       return (
         <Button
-          disabled={!resend.canSend || resend.sendingAccountId !== null}
+          disabled={!resend.canSend || isInvitationBlocked}
           loading={resend.sendingAccountId === id}
           onClick={() => resend.send({ accountId: id, version })}
         >

@@ -1,4 +1,4 @@
-import { Button, Flex, Form, Input, Select, Space } from "antd";
+import { Button, Flex, Form, Input, Select, Space, Typography } from "antd";
 import type { ReactNode } from "react";
 import type { UserRole } from "../../app/featureContract";
 import { useFormSubmit } from "../../app/useFormSubmit";
@@ -31,6 +31,8 @@ interface UserFormProps {
   /** The server refusal to show under the roles, which keeps the selected roles as the administrator left them. */
   rolesError?: string;
   submitLabel: string;
+  /** Explains a blocked submission while keeping the fields editable. */
+  submitAvailability?: { disabledReason?: string; canSubmit: () => boolean };
   /** Saves the input; a rejection is shown on the fields it names and by the caller. */
   onSubmit: (input: UserInput) => Promise<unknown>;
   /** Leaves the form; omitted when `scenarioActions` carries the buttons. */
@@ -53,6 +55,7 @@ export function UserForm({
   lockedTo,
   rolesError,
   submitLabel,
+  submitAvailability,
   onSubmit,
   onCancel,
   onDirtyChange,
@@ -87,6 +90,17 @@ export function UserForm({
       <Input type="email" autoComplete="off" placeholder="name@example.com" />
     </Form.Item>
   );
+  const disabledReason = submitAvailability?.disabledReason;
+  const submitButton = (
+    <Button
+      type="primary"
+      htmlType="submit"
+      loading={isSubmitting}
+      disabled={disabledReason ? true : undefined}
+    >
+      {submitLabel}
+    </Button>
+  );
 
   return (
     <Form
@@ -96,7 +110,10 @@ export function UserForm({
       noValidate
       disabled={isSubmitting}
       initialValues={initialValues}
-      onFinish={submit}
+      onFinish={(values) => {
+        if (!disabledReason && submitAvailability?.canSubmit() !== false)
+          void submit(values);
+      }}
       onValuesChange={() => onDirtyChange?.(form.isFieldsTouched())}
     >
       {emailField}
@@ -119,6 +136,11 @@ export function UserForm({
           </Form.Item>
         </>
       )}
+      {disabledReason && (
+        <Typography.Paragraph type="secondary" role="status">
+          {disabledReason}
+        </Typography.Paragraph>
+      )}
       {scenarioActions ? (
         <Flex justify="space-between" align="center" gap="small" wrap>
           <Flex align="center" gap="small" wrap>
@@ -131,16 +153,12 @@ export function UserForm({
             style={{ marginInlineStart: "auto" }}
           >
             {scenarioActions.end}
-            <Button type="primary" htmlType="submit" loading={isSubmitting}>
-              {submitLabel}
-            </Button>
+            {submitButton}
           </Flex>
         </Flex>
       ) : (
         <Space>
-          <Button type="primary" htmlType="submit" loading={isSubmitting}>
-            {submitLabel}
-          </Button>
+          {submitButton}
           <Button onClick={() => onCancel?.()}>Отмена</Button>
         </Space>
       )}

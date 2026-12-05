@@ -17,6 +17,7 @@ interface CreateAccountFormProps {
   roles?: UserRole[];
   prepareMail: ReturnType<typeof useMailPreparation>;
   submitLabel: string;
+  submitAvailability?: ComponentProps<typeof UserForm>["submitAvailability"];
   /** Receives the created account and the outcome of issuing its invitation. */
   onCreated: (account: UserResponse) => void;
   onCancel?: () => void;
@@ -33,6 +34,7 @@ export function CreateAccountForm({
   roles,
   prepareMail,
   submitLabel,
+  submitAvailability,
   onCreated,
   onCancel,
   onEditsChange,
@@ -66,6 +68,7 @@ export function CreateAccountForm({
         isNew
         lockedTo={{ employeeId, roles }}
         submitLabel={submitLabel}
+        submitAvailability={submitAvailability}
         onSubmit={(input) => prepareMail(() => create.mutateAsync(input))}
         onCancel={onCancel}
         onDirtyChange={setIsDirty}
