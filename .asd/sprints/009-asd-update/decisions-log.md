@@ -124,6 +124,9 @@ A decision whose value must survive this sprint's archival is ALSO written into 
 - 2026-12-05 — route impl-test entry 12: standard, dispatch HEAD 921dbcf5.
 - 2026-12-05 — route impl-test entry 12 gate: runner, dispatch HEAD 6d1b7d23.
 - 2026-12-05 — impl-review wave-1/iter-08: combined CONCERNS, critical finding 1 о потере черновика после 412→404 направлен в impl review-fix. Critical reach: setup endpoint доступен GlobalAdmin и 404 означает отсутствие подразделения; 401/403 сохраняют очистку доступа, подготовленные ссылки не восстанавливать из удалённого подразделения.
+- 2026-12-05 — route review-fix wave-1/iter-08: standard, dispatch HEAD e370658c; risk change: security.
+- 2026-12-05 — route review-fix wave-1/iter-08 tests: standard, dispatch HEAD b0be38da.
+- 2026-12-05 — impl fix for wave-1/iter-08: finding 1 resolved in b0be38da; tests/evidence 2dd91952: 128/128 web и 19/19 backend, lint/build/check:api green; прежний код воспроизвёл потерю адреса в 3 случаях.
 - 2026-12-04 — impl-test entry 2: impacted set green (584 backend, 339 web), 1/0 tests
 - 2026-12-04 — impl-test entry 3: impacted set green (156 backend, 19 web), AC-11
 - 2026-12-04 — impl-test entry 4: impacted set green (298 web), 0/0 tests
