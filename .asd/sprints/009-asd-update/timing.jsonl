@@ -199,3 +199,17 @@
 {"op":"open","id":"fix3-impacted","kind":"suite","parent":"asd-tester impl#review-fix-3","start":"2026-12-05T00:00:32.976Z","attrs":{"scope":"impacted"}}
 {"op":"close","id":"fix3-impacted","kind":"suite","parent":"asd-tester impl#review-fix-3","start":"2026-12-05T00:00:32.976Z","end":"2026-12-05T00:01:10.274Z","outcome":"done","attrs":{"scope":"impacted"}}
 {"op":"close","id":"asd-tester impl#review-fix-3","kind":"dispatch","parent":"impl#5","start":"2026-12-04T23:46:39.171Z","end":"2026-12-05T00:02:31.144Z","outcome":"done","attrs":{"agent":"asd-tester","tier":"standard","model":"gpt-6.2-sol","context_bytes":71713}}
+{"op":"close","id":"impl#5","kind":"phase","parent":null,"start":"2026-12-04T23:33:01.025Z","end":"2026-12-05T00:02:31.329Z","outcome":"done","attrs":{}}
+{"op":"open","id":"impl-test#5","kind":"phase","parent":null,"start":"2026-12-05T00:02:31.329Z","attrs":{}}
+{"op":"open","id":"asd-tester impl-test#5","kind":"dispatch","parent":"impl-test#5","start":"2026-12-05T00:02:41.422Z","attrs":{"agent":"asd-tester","tier":"standard","model":"gpt-6.2-sol","context_bytes":70778}}
+{"op":"open","id":"entry5-pre-web","kind":"suite","parent":"asd-tester impl-test#5","start":"2026-12-05T00:03:33.939Z","attrs":{"scope":"impacted"}}
+{"op":"close","id":"entry5-pre-web","kind":"suite","parent":"asd-tester impl-test#5","start":"2026-12-05T00:03:33.939Z","end":"2026-12-05T00:04:37.348Z","outcome":"done","attrs":{"scope":"impacted"}}
+{"op":"open","id":"entry5-auth-proof","kind":"suite","parent":"asd-tester impl-test#5","start":"2026-12-05T00:05:37.324Z","attrs":{"scope":"named"}}
+{"op":"close","id":"entry5-auth-proof","kind":"suite","parent":"asd-tester impl-test#5","start":"2026-12-05T00:05:37.324Z","end":"2026-12-05T00:05:44.876Z","outcome":"done","attrs":{"scope":"named"}}
+{"op":"open","id":"entry5-auth-proof-2","kind":"suite","parent":"asd-tester impl-test#5","start":"2026-12-05T00:06:07.771Z","attrs":{"scope":"named"}}
+{"op":"close","id":"entry5-auth-proof-2","kind":"suite","parent":"asd-tester impl-test#5","start":"2026-12-05T00:06:07.771Z","end":"2026-12-05T00:06:16.360Z","outcome":"done","attrs":{"scope":"named"}}
+{"op":"open","id":"entry5-gate-web","kind":"suite","parent":"asd-tester impl-test#5","start":"2026-12-05T00:07:11.969Z","attrs":{"scope":"impacted"}}
+{"op":"close","id":"entry5-gate-web","kind":"suite","parent":"asd-tester impl-test#5","start":"2026-12-05T00:07:11.969Z","end":"2026-12-05T00:08:21.485Z","outcome":"done","attrs":{"scope":"impacted"}}
+{"op":"open","id":"entry5-gate-web-bounded","kind":"suite","parent":"asd-tester impl-test#5","start":"2026-12-05T00:09:08.383Z","attrs":{"scope":"impacted"}}
+{"op":"close","id":"entry5-gate-web-bounded","kind":"suite","parent":"asd-tester impl-test#5","start":"2026-12-05T00:09:08.383Z","end":"2026-12-05T00:10:54.495Z","outcome":"done","attrs":{"scope":"impacted"}}
+{"op":"close","id":"asd-tester impl-test#5","kind":"dispatch","parent":"impl-test#5","start":"2026-12-05T00:02:41.422Z","end":"2026-12-05T00:11:48.952Z","outcome":"done","attrs":{"agent":"asd-tester","tier":"standard","model":"gpt-6.2-sol","context_bytes":70778}}
