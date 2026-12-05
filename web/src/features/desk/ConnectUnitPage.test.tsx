@@ -371,6 +371,46 @@ describe("the manual invitation survives a temporary setup refresh failure and r
     expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(1);
   });
 
+  it("blocks a draft and stale actions on a background 404 before POST, including after a failed reread (AC-3, AC-5)", async () => {
+    const rows = { ...BOTH_PRESENT, headAccount: INVITED_HEAD_ACCOUNT };
+    serve(rows);
+    const user = renderPage();
+    await user.click(await screen.findByRole("button", { name: prepareLabel }));
+    const email = "original-hr@test.local";
+    await user.type(await screen.findByLabelText("E-mail"), email);
+
+    await refreshSetup(() => problem(404));
+    expect(await screen.findByText("Страница не найдена")).toBeVisible();
+    expect(screen.getByLabelText("E-mail")).toHaveValue(email);
+    expect(
+      screen.queryByRole("button", { name: "Создать приглашение" }),
+    ).toBeNull();
+
+    await refreshSetup(() => problem(500));
+    expect(await screen.findByText(/ошибки сервиса/)).toBeVisible();
+    expect(screen.queryByText(HEAD.fullName)).toBeNull();
+    expect(screen.queryByText(UNIT_NAME)).toBeNull();
+    expect(
+      screen.getByText(`Черновик для сотрудника ${HR.name}.`),
+    ).toBeVisible();
+    expect(screen.getByLabelText("E-mail")).toHaveValue(email);
+    const submit = screen.getByRole("button", { name: prepareLabel });
+    expect(submit).toBeDisabled();
+    await user.click(submit);
+
+    await refreshSetup(() =>
+      Response.json(
+        setupOf({ ...rows, hr: { ...NEW_HR, account: NO_ACCOUNT } }),
+      ),
+    );
+    expect(await screen.findByText(NEW_HR.name)).toBeVisible();
+    expect(screen.getByLabelText("E-mail")).toHaveValue(email);
+    expect(submit).toBeDisabled();
+    await user.click(submit);
+    expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(0);
+    expect(fakeApi.calls(RESEND_ROUTE)).toHaveLength(0);
+  });
+
   it.each([
     [
       "head disappears",
@@ -575,6 +615,91 @@ describe("a gap in the account of the unit's head or HR is closed on the spot fo
   );
 
   it.each(ACCOUNT_ROWS)(
+    "keeps the $who draft after 412 and a deleted-unit reread (AC-3, AC-5, AC-47)",
+    async ({ place, previousName, sent }) => {
+      serve();
+      fakeApi.on("GET /api/v1/career/org-units/u2/setup", () =>
+        Response.json({
+          ...setupOf(BOTH_PRESENT),
+          unit: [{ id: "u2", name: "Соседняя команда" }],
+        }),
+      );
+      const { router } = renderUnitRoute();
+      const user = userEvent.setup();
+      await openAccountDialog(user, place);
+      const dialog = await screen.findByRole("dialog");
+      await finishOpening(dialog);
+      const form = within(dialog);
+      const email = "original@test.local";
+      await user.type(form.getByLabelText("E-mail"), email);
+      const reads = fakeApi.calls(SETUP_ROUTE).length;
+      fakeApi.on(CREATE_ROUTE, () => {
+        fakeApi.on(SETUP_ROUTE, () => problem(404));
+        return problem(412);
+      });
+      await user.click(form.getByRole("button", { name: CREATE_LABEL }));
+
+      expect(await createdBody()).toEqual({ email, ...sent });
+      expect(await screen.findByText("Страница не найдена")).toBeVisible();
+      expect(fakeApi.calls(SETUP_ROUTE)).toHaveLength(reads + 1);
+      const address = screen.getByLabelText("E-mail");
+      expect(address).toHaveValue(email);
+      expect(
+        form.getByText(`Черновик для сотрудника ${previousName}.`),
+      ).toBeVisible();
+      expect(
+        form.getByText("Подразделение удалено. Приглашение выдать нельзя."),
+      ).toBeVisible();
+      const submit = form.getByRole("button", { name: CREATE_LABEL });
+      expect(submit).toBeDisabled();
+      await user.click(submit);
+      expect(screen.queryByText(UNIT_NAME)).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: "Изменить перечень" }),
+      ).toBeNull();
+      expect(screen.queryByLabelText("Текст сообщения")).toBeNull();
+
+      const stay = async () => {
+        const warning = await findConfirmation("Перейти без сохранения?");
+        await user.click(
+          within(warning).getByRole("button", { name: "Остаться" }),
+        );
+        await finishClosing(warning);
+        expect(address).toHaveValue(email);
+        expect(address).toBeVisible();
+      };
+      await user.click(form.getByRole("button", { name: "Закрыть" }));
+      await stay();
+      await user.keyboard("{Escape}");
+      await stay();
+      const navigate = () =>
+        act(() => router.navigate("/desk/connect-unit/u2"));
+      await navigate();
+      await stay();
+      expect(screen.queryByText("Соседняя команда")).toBeNull();
+
+      if (place === HEAD_ACCOUNT_ROW) {
+        await user.click(form.getByRole("button", { name: "Отмена" }));
+        await finishClosing(dialog);
+        expect(screen.queryByText("Перейти без сохранения?")).toBeNull();
+        await navigate();
+      } else {
+        await navigate();
+        const warning = await findConfirmation("Перейти без сохранения?");
+        await user.click(
+          within(warning).getByRole("button", {
+            name: "Перейти без сохранения",
+          }),
+        );
+      }
+      expect(await screen.findByText("Соседняя команда")).toBeVisible();
+      await openAccountDialog(user, place);
+      expect(await screen.findByLabelText("E-mail")).toHaveValue("");
+      expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(1);
+    },
+  );
+
+  it.each(ACCOUNT_ROWS)(
     "guards closing the stale $who draft and honors explicit Cancel (AC-3, AC-5, AC-47)",
     async ({ place, sent, replacement, next, previousName }) => {
       serve();
@@ -679,38 +804,46 @@ it("keeps the original address while the POST and deferred close are pending (AC
   });
 });
 
-it("keeps a stale address when issuance fails and clears it when unit access is lost (AC-3, AC-5)", async () => {
-  serve();
-  const pending = deferred<Response>();
-  const { replacement, next } = ACCOUNT_ROWS[HEAD_ACCOUNT_ROW];
-  fakeApi.on(CREATE_ROUTE, () => pending.promise);
-  const user = renderPage();
-  await openAccountDialog(user, HEAD_ACCOUNT_ROW);
-  const dialog = await screen.findByRole("dialog");
-  await finishOpening(dialog);
-  const form = within(dialog);
-  await user.type(form.getByLabelText("E-mail"), "original@test.local");
-  await user.click(form.getByRole("button", { name: CREATE_LABEL }));
-  expect(await createdBody()).toMatchObject({ employeeId: HEAD.id });
+it.each([401, 403])(
+  "keeps a stale address when issuance fails and clears it on setup %s (AC-3, AC-5)",
+  async (status) => {
+    serve();
+    const pending = deferred<Response>();
+    const { replacement, next } = ACCOUNT_ROWS[HEAD_ACCOUNT_ROW];
+    fakeApi.on(CREATE_ROUTE, () => pending.promise);
+    const user = renderPage();
+    await openAccountDialog(user, HEAD_ACCOUNT_ROW);
+    const dialog = await screen.findByRole("dialog");
+    await finishOpening(dialog);
+    const form = within(dialog);
+    await user.type(form.getByLabelText("E-mail"), "original@test.local");
+    await user.click(form.getByRole("button", { name: CREATE_LABEL }));
+    expect(await createdBody()).toMatchObject({ employeeId: HEAD.id });
 
-  await refreshSetup(() => Response.json(setupOf(replacement)));
-  expect(await screen.findByText(next.name)).toBeVisible();
-  pending.resolve(problem(409));
-  expect(await form.findByText("Учётная запись не создана")).toBeVisible();
-  await waitFor(() => expect(form.getByLabelText("E-mail")).toBeEnabled());
-  expect(form.getByLabelText("E-mail")).toHaveValue("original@test.local");
-  expect(
-    form.getByRole("button", { name: new RegExp(CREATE_LABEL) }),
-  ).toBeDisabled();
+    await refreshSetup(() => Response.json(setupOf(replacement)));
+    expect(await screen.findByText(next.name)).toBeVisible();
+    pending.resolve(problem(409));
+    expect(await form.findByText("Учётная запись не создана")).toBeVisible();
+    await waitFor(() => expect(form.getByLabelText("E-mail")).toBeEnabled());
+    expect(form.getByLabelText("E-mail")).toHaveValue("original@test.local");
+    expect(
+      form.getByRole("button", { name: new RegExp(CREATE_LABEL) }),
+    ).toBeDisabled();
 
-  await refreshSetup(() => problem(403));
-  expect(
-    await screen.findByText("Не удалось загрузить подразделение"),
-  ).toBeVisible();
-  await finishClosing(dialog);
-  expect(screen.queryByLabelText("E-mail")).toBeNull();
-  expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(1);
-});
+    await refreshSetup(() => problem(status));
+    expect(
+      await screen.findByText("Не удалось загрузить подразделение"),
+    ).toBeVisible();
+    await finishClosing(dialog);
+    expect(screen.queryByLabelText("E-mail")).toBeNull();
+    expect(screen.queryByText(next.name)).toBeNull();
+    expect(fakeApi.calls(CREATE_ROUTE)).toHaveLength(1);
+
+    await refreshSetup(() => Response.json(setupOf(replacement)));
+    await openAccountDialog(user, HEAD_ACCOUNT_ROW);
+    expect(await screen.findByLabelText("E-mail")).toHaveValue("");
+  },
+);
 
 const ONE_PRESENT = [
   {
