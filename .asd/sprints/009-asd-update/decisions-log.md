@@ -123,6 +123,7 @@ A decision whose value must survive this sprint's archival is ALSO written into 
 - 2026-12-05 — impl fix for wave-1/iter-07: finding 1 resolved in 69edfdce; verification 3fcd460f: 102 backend и 411 web, lint/build/check:api green; fail-first подтвердил обе гонки и UI. Ролевой контекст Head/Hr соответствует существующим формам, отклонений от согласованного объёма нет.
 - 2026-12-05 — route impl-test entry 12: standard, dispatch HEAD 921dbcf5.
 - 2026-12-05 — route impl-test entry 12 gate: runner, dispatch HEAD 6d1b7d23.
+- 2026-12-05 — impl-review wave-1/iter-08: combined CONCERNS, critical finding 1 о потере черновика после 412→404 направлен в impl review-fix. Critical reach: setup endpoint доступен GlobalAdmin и 404 означает отсутствие подразделения; 401/403 сохраняют очистку доступа, подготовленные ссылки не восстанавливать из удалённого подразделения.
 - 2026-12-04 — impl-test entry 2: impacted set green (584 backend, 339 web), 1/0 tests
 - 2026-12-04 — impl-test entry 3: impacted set green (156 backend, 19 web), AC-11
 - 2026-12-04 — impl-test entry 4: impacted set green (298 web), 0/0 tests
